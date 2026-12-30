@@ -1,5 +1,79 @@
 # Lecture 4K sur Mac M5
 
+## Série 25
+
+Le 30 décembre 2026 sur MacBook Air M5, Sillage `73c6d34` et VLC 3.0.24 décodent en logiciel les mêmes extraits de huit secondes à 25 images/s. Le profil de compilation M5 a été régénéré sur d’autres passages des mêmes sources. On alterne l’ordre des lecteurs entre les duels. Tous les passages de la campagne finale sont inclus. Le tableau principal utilise la session ouverte pour les deux modes. Les mesures en fenêtre utilisent l’écran et les haut-parleurs internes. [Environnement, exécutables et empreintes](mesures/provenance-25.json)
+
+### H.264 4K sous charge
+
+Les [quatre retards de la série 24](#essais-complémentaires-hors-classement) venaient d’un essai supplémentaire, lors d’un pic de charge de 21,75 sur le Mac. On ne peut pas rejouer à l’identique les tâches qui tournaient ce soir-là. Pour rendre l’essai reproductible, on décode maintenant en parallèle deux, quatre ou six copies du film 1080p pendant la lecture du 4K en mémoire. Chaque passage traite les 200 images. Le [protocole](tools/retards/README.md#charge-h264-sur-mac) fixe le nombre de décodages concurrents. Il laisse les autres tâches du Mac inchangées.
+
+Le témoin A utilise le H.264 de la série 24. Le candidat B utilise le H.264 de la série 25. Chaque série suit l’ordre A, B, B, A et contrôle les dates, le fichier et, séparément, les pixels RVB. Les chiffres ci-dessous portent sur les deux lectures de chaque version. Le CPU stabilisé est cumulé. Le démarrage et le pic mémoire sont les médianes.
+
+| Décodages de fond | Version | Images | Retards ≥ 40 ms | Pire retard | CPU stabilisé | Démarrage | Pic mémoire | Charge au départ |
+|---|---|---:|---:|---:|---:|---:|---:|---:|
+| [2](mesures/charge-25.jsonl) | A · témoin | 400 | 79 | 281,459 ms | 16,31 s | 0,465 s | 451,1 Mio | 8,45 à 9,51 |
+| [2](mesures/charge-25.jsonl) | B · Sillage 25 | 400 | 0 | 6,851 ms | 14,31 s | 0,730 s | 529,8 Mio | 10,49 à 10,51 |
+| [4](mesures/charge-forte-25.jsonl) | A · témoin | 400 | 0 | 10,384 ms | 17,90 s | 0,444 s | 451,0 Mio | 7,81 à 8,19 |
+| [4](mesures/charge-forte-25.jsonl) | B · Sillage 25 | 400 | 0 | 3,367 ms | 15,49 s | 0,776 s | 613,1 Mio | 7,78 à 7,85 |
+| [6](mesures/charge-six-25.jsonl) | A · témoin | 400 | 0 | 14,998 ms | 13,59 s | 0,372 s | 452,8 Mio | 2,13 à 4,51 |
+| [6](mesures/charge-six-25.jsonl) | B · Sillage 25 | 400 | 0 | 2,071 ms | 12,48 s | 0,680 s | 528,8 Mio | 3,33 à 3,79 |
+
+Le candidat livre ses 1 200 images sans retard de 40 ms, avec un maximum de 6,851 ms. Le témoin enregistre 79 retards sur un seul passage. Les charges au départ du candidat se situent entre 3,33 et 10,51. Le pic historique de 21,75 n’a pas été reproduit avec le candidat final. Ces tests montrent le coût supplémentaire de la réserve au démarrage et en mémoire. Ils ne garantissent pas la cadence sous toute charge.
+
+Une [version intermédiaire](mesures/essais-25.jsonl) avec quatre places en régime établi a livré 39 images en retard lors du troisième passage de son essai à deux décodages concurrents. Le premier retard est apparu à l’image 73 et le pire a atteint 433,577 ms à la réception de l’image, avant l’attente du minuteur. La campagne comparative a été interrompue au début de la première lecture et reprise intégralement avec le moteur corrigé. Les quinze places de réserve partagées ont ensuite suffi avec deux concurrents. Avec quatre concurrents, le réglage à quatre fils a connu 111 retards sur un passage et aucun sur l’autre. Le pic de 1 679,285 ms s’est produit à l’image 81. Le réglage à trois ou six fils et à priorité habituelle a ensuite tenu les deux passages à deux concurrents, puis cumulé 295 retards à quatre concurrents. Un autre essai a maintenu une priorité élevée à six fils, avec zéro retard sur 400 images. Cette priorité permanente a été écartée. La priorité conditionnelle avec la réserve de seize images a donné 112 retards sur 400 à quatre concurrents, contre 324 pour le témoin. Les essais intermédiaires restent hors classement.
+
+Les [16 traces de diagnostic](mesures/diagnostic-25.jsonl) à réserve partagée de seize images précèdent la correction du démarrage. Quatre ou six décodages de fond se relancent en boucle. Le plafond de fils varie entre trois et six. Le nombre de fils et la charge du Mac changent entre les passages, ce qui empêche d’attribuer tous les écarts au réglage. Dans le huitième essai à quatre concurrents, la deuxième image prend 535 ms et le délai initial de 500 ms libère le lot avant la décision à six images. Dans les traces, `n` est le plafond, `handoff` la décision éventuelle de bascule et `trace_us` donne pour chaque image, en microsecondes, la date vidéo, le temps depuis le départ, le temps des appels de décodage, la remise à la file et le temps depuis la remise précédente.
+
+- En H.264 3 840 × 2 160 sur fichier local, le Mac mesure le coût de quatre intervalles de vidéo à la fois. Il réserve 10 % du temps au rendu, plafonne le crédit à deux périodes et passe en parallèle lorsque le déficit dépasse une période. Une première image du groupe qui demande plus de six périodes déclenche la bascule immédiatement. Le plafond est de trois fils, ou de six si la durée de calcul atteint une fois et demie celle de la vidéo.
+- Le lecteur prépare six images, puis jusqu’à dix ou seize si la préparation est lente. Il contrôle le délai à chaque image. La limite initiale est de 1,6 s depuis la première image prête. À six images, si la réserve doit grandir, la limite devient le double du temps déjà écoulé, entre 0,9 et 1,6 s. L’ouverture et le premier décodage s’y ajoutent. Si les seize premières images prennent plus de temps que leur durée vidéo, le lecteur estime le nombre d’images supplémentaires nécessaires pour absorber le déficit sur quatre secondes. La limite de préparation passe alors à cinq secondes, contrôlée à chaque nouvelle image. La file prend la taille du premier lot, avec un minimum de seize et un maximum de 64 images, image en préparation comprise. En parallèle, sous huit images en réserve, les fils de décodage demandent la classe interactive de macOS. Dès que la réserve atteint huit images, les nouvelles tâches demandent à nouveau la priorité habituelle. Cette demande peut être refusée et peut augmenter la consommation d’énergie. Le premier lot utilise les mêmes places. Seize images représentent près de 190 Mio de plans 4:2:0 à huit bits et 64 images près de 760 Mio, hors références du codec et surfaces de rendu. Démarrage et mémoire peuvent augmenter.
+- La prédiction aux bords en H.264 réutilise les noyaux de l’intérieur de l’image. Sur le [décodeur isolé](tools/residus/avc-flux.rs), les [seize mesures préliminaires](mesures/bords-25.jsonl) donnent 3,6 % de CPU cumulé en moins en 1080p sur un fil et 1,7 % de moins en 4K sur deux fils. Chaque cas alterne les deux versions quatre fois chacune. Ces mesures précèdent le renforcement des contrôles d’indices. Elles ne mesurent pas le lecteur complet.
+- La prédiction Intra HEVC évaluée séparément en série 24 est intégrée au décodeur Rust. Le correctif historique n’est plus à appliquer.
+
+### Retards et régularité
+
+Le [journal commun](mesures/retards-25.jsonl) conserve les 48 lectures, y compris les répétitions. La première apparition de chaque image est comparée à son échéance et à une grille de 40 ms ancrée sur la première remise. L’écart absolu inclut les avances. Les absences sont comptées séparément. La sonde s’arrête à la remise au rendu. Le délai physique de l’écran reste inconnu.
+
+| Mode | Lecteur | Distinctes | Absentes | Répétées | Retards ≥ 40 ms | Retard max. | P95 absolu à 25 i/s | Max. absolu à 25 i/s | Avances / retards ≥ 40 ms à 25 i/s |
+|---|---|---:|---:|---:|---:|---:|---:|---:|---:|
+| Mémoire | Sillage | 2400 | 0 | 0 | 0 | 0,176 ms | 0,040 ms | 0,176 ms | 0 / 0 |
+| Mémoire | VLC | 2388 | 12 | 0 | 0 | 7,325 ms | 13,141 ms | 17,312 ms | 0 / 0 |
+| Fenêtre et son | Sillage | 2400 | 0 | 0 | 0 | 5,239 ms | 4,739 ms | 5,224 ms | 0 / 0 |
+| Fenêtre et son | VLC | 2400 | 0 | 12 | 0 | 7,617 ms | 26,503 ms | 30,772 ms | 0 / 0 |
+
+### Dernière image en mémoire
+
+Sur les douze passages instrumentés de VLC, la dernière image manque à la sortie mémoire lors de 12 lectures. Aucune autre position ne manque dans ce mode pour VLC. Le [banc de référence](tools/perf-vlc.c) demande l’arrêt lorsque libVLC signale la fin de lecture. Un [contrôle supplémentaire](mesures/fin-vlc-25.jsonl) hors classement attend encore 250 ms avant de demander l’arrêt, une fois par film. La dernière image manque alors dans 4 cas sur quatre. Ces compteurs décrivent les remises observées en mémoire. Ils ne permettent pas de conclure que le décodeur a omis cette image ou que la fenêtre de VLC aurait présenté le même comportement.
+
+### Session du Mac
+
+Le [premier essai de fluidité en mémoire](mesures/retards-mixte-25.jsonl) et les [mesures CPU correspondantes](mesures/perf-mixte-25.jsonl) ont commencé avec la session verrouillée. Le Mac a été déverrouillé pendant les dernières lectures HEVC 4K du test de performance. Après le début du banc en fenêtre, nous avons décidé de refaire intégralement le banc mémoire avec le même état de session que la fenêtre, avant de connaître le résultat de cette seconde série. Ce sont ces nouvelles lectures qui figurent au tableau. Le matériel, les quatre fichiers et les exécutables sont identiques. La charge du système et l’ordre des essais ont pu influencer les résultats.
+
+Dans le [premier essai](mesures/bilan-mixte-25.md), le CPU stabilisé cumulé atteint 33,19 s pour Sillage et 31,89 s pour VLC, soit 4,1 % de plus. Sillage gagne 3 duels sur 12 en régime stabilisé et 12 sur 12 sur la lecture complète. Les deux lecteurs livrent 2 400 images distinctes sans retard de 40 ms. Le pire écart absolu à la grille de 25 i/s est de 4,230 ms pour Sillage et 24,837 ms pour VLC. Ces passages ne sont pas cumulés avec la session ouverte.
+
+### CPU du lecteur
+
+Les [mesures mémoire](mesures/bilan-25.md) portent sur l’intervalle entre les rappels 10 et 185. Les [mesures en fenêtre avec son](mesures/bilan-av-25.md) portent sur la période de 0,6 à 7,4 s après le signal de lecture. Les 16 échauffements sont conservés dans les fichiers et exclus des scores. Chaque lecteur réalise douze passages par mode. Le temps CPU total inclut le démarrage et la fermeture.
+
+| Sortie | Codec | CPU stabilisé Sillage | VLC | Écart face à VLC | Duels gagnés sur CPU stabilisé | Sur CPU total | Charge au départ |
+|---|---|---:|---:|---:|---:|---:|---:|
+| [Mémoire](mesures/perf-25.jsonl) | H.264 | 16,41 s | 16,84 s | 2,6 % de moins | 3/6 | 6/6 | 1,74 à 2,10 |
+| [Mémoire](mesures/perf-25.jsonl) | HEVC | 15,77 s | 19,07 s | 17,3 % de moins | 6/6 | 6/6 | 1,17 à 1,93 |
+| [Mémoire](mesures/perf-25.jsonl) | Ensemble | 32,18 s | 35,91 s | 10,4 % de moins | 9/12 | 12/12 | 1,17 à 2,10 |
+| [Fenêtre et son](mesures/fenetre-25.jsonl) | H.264 | 15,25 s | 18,16 s | 16,0 % de moins | 5/6 | 6/6 | 1,96 à 5,55 |
+| [Fenêtre et son](mesures/fenetre-25.jsonl) | HEVC | 14,24 s | 18,62 s | 23,5 % de moins | 6/6 | 6/6 | 3,17 à 7,50 |
+| [Fenêtre et son](mesures/fenetre-25.jsonl) | Ensemble | 29,49 s | 36,78 s | 19,8 % de moins | 11/12 | 12/12 | 1,96 à 7,50 |
+
+Les douze passages CPU de chaque mode ont réussi les contrôles de restitution de Sillage. Le H.264 4K représente les quatre défaites en CPU stabilisé. En mémoire, l’écart cumulé est de 0,25 s sur trois lectures. En fenêtre, le troisième passage demande 3,79 s contre 3,71 s pour VLC. Le CPU total reste inférieur à celui de VLC sur chacun des 24 passages.
+
+### Fidélité et périmètre
+
+Les tests de cette série comprennent 173 tests du lecteur, 282 du décodeur H.264, 273 du décodeur HEVC et sept contrôles de l’analyse des horodatages. Les tests de corpus des décodeurs, y compris ceux normalement ignorés, ont été exécutés sur le Mac.
+
+Les [16 contrôles](mesures/controle-25.jsonl) couvrent 800 images filmées et 672 images synthétiques, en 8 et 10 bits. Les 1 472 images de chaque décodeur correspondent à FFmpeg sur les trois plans YUV au même rang. La colorimétrie après composition par macOS n’est pas évaluée. Les compteurs audio observent les trames de Sillage et les blocs remis à AudioUnit par VLC à des étapes différentes. Ils ne mesurent pas directement le son entendu.
+
+Le lecteur et les décodeurs sont écrits en Rust. Ils utilisent les [services du système](TIERS.md) pour les horloges, la fenêtre et le son. FFmpeg, libVLC et les sondes C et Objective-C sont des outils externes du banc. [Reproduire les mesures](tools/retards/README.md)
+
 ## Série 24
 
 Le 30 décembre 2026 sur MacBook Air M5, quatre films de 8 s à 25 images/s, trois duels par film et par mode. Le lecteur Rust et VLC 3.0.24 décodent en logiciel. Le comparatif porte sur ces fichiers et cette machine. L’ordre de passage alterne entre les duels. Les campagnes de fluidité et de performance utilisent les mêmes exécutables Sillage. [Versions et empreintes](mesures/provenance-24.json).
@@ -87,7 +161,7 @@ Les [88 mesures supplémentaires](mesures/essais-24.jsonl) explorent les limites
 
 Dans `charge`, a trace la décision de la version publiée, b tient compte de la marge de décodage accumulée avant de passer en parallèle et c ajoute l’envoi par lots. La charge a baissé au fil des lectures. Les variantes b et c n’ont pas connu le même pic. Dans `ouverture`, A est le lecteur publié et B évite une surface noire de départ. Les huit lectures avec son ont livré 1 600 images sans saut ni retard de 40 ms. L’effet sur le pic mémoire varie selon les passages.
 
-**Variante HEVC.** Le [correctif Intra](tools/residus/intra-24.patch) est expérimental. Il s’applique au moteur de la série 24 (révision `4b628a2`) avec `git apply tools/residus/intra-24.patch` depuis la racine du dépôt. Les quatre fichiers conservent les [licences du décodeur HEVC](codecs/ORIGINES.md). Pour revenir au témoin, utiliser `git apply -R tools/residus/intra-24.patch` sans modifier ces fichiers entre-temps. Ce correctif reste inactif dans la distribution ordinaire.
+**Variante HEVC.** Le [correctif Intra](tools/residus/intra-24.patch) est expérimental. Il s’applique au moteur de la série 24 (révision `4b628a2`) avec `git apply tools/residus/intra-24.patch` depuis la racine du dépôt. Les quatre fichiers conservent les [licences du décodeur HEVC](codecs/ORIGINES.md). Pour revenir au témoin, utiliser `git apply -R tools/residus/intra-24.patch` sans modifier ces fichiers entre-temps. Ce correctif était inactif dans la distribution de la série 24. La série 25 l’intègre directement.
 
 Intra modifie la prédiction, les échantillons de référence et l’écriture des résidus en Rust. Sur la sonde `brut`, A désigne le décodeur publié et B la variante, avec deux fils et sans limitation de cadence. Huit lectures par définition alternent dans l’ordre ABBA BAAB. En 4K, le cumul CPU baisse de 2,8 % avec B mais la médiane augmente de 1,7 %. Les 273 tests HEVC passent. Sur le même corpus de contrôle, les 1 472 images des deux codecs restent identiques à la référence.
 
