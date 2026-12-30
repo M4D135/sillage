@@ -19,7 +19,7 @@ use crate::dpb::DecodedPicture;
 use crate::error::DecodeError;
 use crate::inter_pred;
 use crate::intra_pred::{
-    ReferenceAvailability, add_residual, build_reference_samples, filter_reference_samples,
+    ReferenceAvailability, add_residual_at, build_reference_samples, filter_reference_samples,
     predict_angular, predict_dc, predict_planar,
 };
 use crate::inverse_transform::apply_inverse_transform;
@@ -339,9 +339,9 @@ pub struct PictureState<P: Pixel> {
     /// Which CTBs are decoded (in every mode; see `rowfilter::DecodedRows`).
     pub decoded_rows: crate::rowfilter::DecodedRows,
     /// A wavefront worker's state: blocks are written to the planes one
-    /// row at a time (see `with_block`).
+    /// row at a time (see `write_block`).
     pub row_exact: bool,
-    /// Scratch block for `with_block`.
+    /// Scratch block for `write_block`.
     pub block_buf: Vec<P>,
 }
 
@@ -680,39 +680,45 @@ pub(crate) struct TableGeometries {
     pub ctb: crate::shared::Geometry,
 }
 
-/// Run `f(dst, dst_stride)` on the `w` x `h` block of `plane` whose first
-/// sample is `plane[off]` (row stride `stride`).
+/// Let `f(dst, dst_stride)` write the `w` x `h` block of `plane` whose first
+/// sample is `plane[off]` (row stride `stride`). `f` must write every sample
+/// of the block and read none, as a prediction does: what `dst` holds before
+/// is unspecified.
 ///
 /// Normally `dst` is the plane range from the block's first to its last
 /// sample. A wavefront worker (`row_exact`) must not do that: such a range
 /// also covers the start of the block's last row, which can be the bottom
 /// sample row of the CTB row, read at the same time by the row below (as
-/// intra references). It gets a copy in `buf` instead, read and written
-/// back one exact row at a time.
-pub(crate) fn with_block<P: Pixel, R>(
+/// intra references). There `dst` is a block in `buf`, copied to the plane
+/// one exact row at a time.
+///
+/// A residual, which needs the samples already there, is added in the plane
+/// itself, also one exact row at a time (`intra_pred::add_residual_at`).
+pub(crate) fn write_block<P: Pixel>(
     plane: &mut SharedTable<P>,
     buf: &mut Vec<P>,
     row_exact: bool,
     off: usize,
     stride: usize,
     (w, h): (usize, usize),
-    f: impl FnOnce(&mut [P], usize) -> R,
-) -> R {
+    f: impl FnOnce(&mut [P], usize),
+) {
     if h == 0 || w == 0 {
         return f(&mut [], stride);
     }
     if !row_exact {
         return f(&mut plane[off..off + (h - 1) * stride + w], stride);
     }
-    buf.clear();
-    for j in 0..h {
-        buf.extend_from_slice(&plane[off + j * stride..off + j * stride + w]);
+    // Only grows, so it settles at the largest block.
+    if buf.len() < w * h {
+        buf.resize(w * h, P::zero());
     }
-    let r = f(&mut buf[..], w);
-    for j in 0..h {
-        plane[off + j * stride..off + j * stride + w].copy_from_slice(&buf[j * w..(j + 1) * w]);
+    let block = &mut buf[..w * h];
+    f(block, w);
+    for (j, row) in block.chunks_exact(w).enumerate() {
+        let start = off + j * stride;
+        plane[start..start + w].copy_from_slice(row);
     }
-    r
 }
 
 /// `buf` (or a new buffer) holding `n` copies of `value`. Works on `Vec`s
@@ -4612,21 +4618,19 @@ fn decode_chroma_residuals<P: Pixel>(
             }
         }
         let dst_stride = state.uv_stride;
-        let (bit_depth_c, row_exact) = (state.bit_depth_c, state.row_exact);
+        let bit_depth_c = state.bit_depth_c;
         let dst_plane = if c_idx == 1 {
             &mut state.u_plane
         } else {
             &mut state.v_plane
         };
-        let dst_offset = y_c * dst_stride + x_c;
-        with_block(
+        add_residual_at(
             dst_plane,
-            &mut state.block_buf,
-            row_exact,
-            dst_offset,
+            y_c * dst_stride + x_c,
             dst_stride,
-            (size_c, size_c),
-            |dst, stride| add_residual(dst, stride, &residual, log2_trafo_size_c, bit_depth_c),
+            &residual,
+            log2_trafo_size_c,
+            bit_depth_c,
         );
         state.coeff_buf = residual;
     }
@@ -4679,6 +4683,9 @@ fn predict_intra_luma<P: Pixel>(
     constrained_intra_pred_flag: bool,
     cu_transquant_bypass: bool,
 ) -> Result<(), DecodeError> {
+    if mode > 34 {
+        return Err(DecodeError::Unsupported("invalid intra prediction mode"));
+    }
     let size = 1usize << log2_size;
     let pic_w = state.width as usize;
     let pic_h = state.height as usize;
@@ -4721,36 +4728,30 @@ fn predict_intra_luma<P: Pixel>(
     let dst_stride = state.y_stride;
     let dst_offset = (y0 as usize) * dst_stride + (x0 as usize);
     let bit_depth = state.bit_depth;
-    with_block(
+    write_block(
         &mut state.y_plane,
         &mut state.block_buf,
         state.row_exact,
         dst_offset,
         dst_stride,
         (size, size),
-        |dst, stride| {
-            match mode {
-                0 => predict_planar(dst, stride, &top, &left, log2_size, bit_depth),
-                1 => predict_dc(dst, stride, &top, &left, log2_size, edge_filters, bit_depth),
-                // The angular edge filters apply to component 0 only; passing a
-                // chroma index turns them off.
-                2..=34 => predict_angular(
-                    dst,
-                    stride,
-                    &top,
-                    &left,
-                    log2_size,
-                    mode,
-                    if edge_filters { 0 } else { 1 },
-                    bit_depth,
-                ),
-                _ => {
-                    return Err(DecodeError::Unsupported("invalid intra prediction mode"));
-                }
-            }
-            Ok(())
+        |dst, stride| match mode {
+            0 => predict_planar(dst, stride, &top, &left, log2_size, bit_depth),
+            1 => predict_dc(dst, stride, &top, &left, log2_size, edge_filters, bit_depth),
+            // The angular edge filters apply to component 0 only; passing a
+            // chroma index turns them off.
+            _ => predict_angular(
+                dst,
+                stride,
+                &top,
+                &left,
+                log2_size,
+                mode,
+                if edge_filters { 0 } else { 1 },
+                bit_depth,
+            ),
         },
-    )?;
+    );
     Ok(())
 }
 
@@ -4866,23 +4867,7 @@ fn compute_luma_avail_inner<P: Pixel>(
     let y_tb = (y0 >> min_tb_log2) as i32 & tb_mask;
     let size_in_tbs = (size >> min_tb_log2) as i32;
 
-    let zscan = |x: i32, y: i32| -> i32 {
-        if x < 0 || y < 0 {
-            return -1;
-        }
-        let mut val = 0i32;
-        for i in 0..log2_diff {
-            let m = 1i32 << i;
-            if x & m != 0 {
-                val += m * m;
-            }
-            if y & m != 0 {
-                val += 2 * m * m;
-            }
-        }
-        val
-    };
-
+    let zscan = zscan_in_ctb;
     let cur_z = zscan(x_tb, y_tb);
 
     let up_right = cand_up_right && cur_z > zscan((x_tb + size_in_tbs) & tb_mask, y_tb - 1);
@@ -4907,6 +4892,20 @@ fn compute_luma_avail_inner<P: Pixel>(
     // blocks unavailable), not per direction here.
     let _ = constrained_intra_pred;
     avail
+}
+
+/// Position in Z-scan order of the 4x4 block at column `x` and row `y` of
+/// its CTB: the bits of `x` and `y`, interleaved. -1 off the left or top
+/// edge of the CTB, before every block of it. A CTB has up to 16 of these
+/// blocks per side.
+#[inline]
+fn zscan_in_ctb(x: i32, y: i32) -> i32 {
+    /// The bits of a coordinate, at even positions.
+    const SPREAD: [i32; 16] = [0, 1, 4, 5, 16, 17, 20, 21, 64, 65, 68, 69, 80, 81, 84, 85];
+    if x < 0 || y < 0 {
+        return -1;
+    }
+    SPREAD[x as usize & 15] + 2 * SPREAD[y as usize & 15]
 }
 
 /// Per-sample "from an intra block" flags for constrained intra prediction
@@ -4955,6 +4954,9 @@ fn predict_intra_chroma<P: Pixel>(
     mode: u8,
     constrained_intra_pred_flag: bool,
 ) -> Result<(), DecodeError> {
+    if mode > 34 {
+        return Err(DecodeError::Unsupported("invalid intra prediction mode"));
+    }
     let size = 1usize << log2_size;
     let pic_w_c = (state.width >> state.chroma_shift_w) as usize;
     let pic_h_c = (state.height >> state.chroma_shift_h) as usize;
@@ -5028,34 +5030,28 @@ fn predict_intra_chroma<P: Pixel>(
             &mut state.v_plane
         };
         let dst_offset = y_c * dst_stride + x_c;
-        with_block(
+        write_block(
             plane,
             &mut state.block_buf,
             row_exact,
             dst_offset,
             dst_stride,
             (size, size),
-            |dst, stride| {
-                match mode {
-                    0 => predict_planar(dst, stride, &top, &left, log2_size, bit_depth_c),
-                    1 => predict_dc(dst, stride, &top, &left, log2_size, false, bit_depth_c),
-                    2..=34 => predict_angular(
-                        dst,
-                        stride,
-                        &top,
-                        &left,
-                        log2_size,
-                        mode,
-                        c_idx,
-                        bit_depth_c,
-                    ),
-                    _ => {
-                        return Err(DecodeError::Unsupported("invalid intra prediction mode"));
-                    }
-                }
-                Ok(())
+            |dst, stride| match mode {
+                0 => predict_planar(dst, stride, &top, &left, log2_size, bit_depth_c),
+                1 => predict_dc(dst, stride, &top, &left, log2_size, false, bit_depth_c),
+                _ => predict_angular(
+                    dst,
+                    stride,
+                    &top,
+                    &left,
+                    log2_size,
+                    mode,
+                    c_idx,
+                    bit_depth_c,
+                ),
             },
-        )?;
+        );
     }
     Ok(())
 }
@@ -5089,7 +5085,9 @@ fn apply_residual_to_luma<P: Pixel>(
     is_intra: bool,
     keep_for_ccp: bool,
 ) {
-    let size = 1usize << log2_size;
+    let dst_stride = state.y_stride;
+    let dst_offset = (y0 as usize) * dst_stride + (x0 as usize);
+    let bit_depth = state.bit_depth;
     if let Some(wide) = &block.coeffs_wide {
         // Extended precision with coefficients beyond 16 bits.
         let residual_pixels = crate::inverse_transform::inverse_transform_ext(
@@ -5099,17 +5097,13 @@ fn apply_residual_to_luma<P: Pixel>(
             block.log2_range,
             log2_size == 2 && is_intra,
         );
-        let dst_stride = state.y_stride;
-        let dst_offset = (y0 as usize) * dst_stride + (x0 as usize);
-        let bit_depth = state.bit_depth;
-        with_block(
+        add_residual_at(
             &mut state.y_plane,
-            &mut state.block_buf,
-            state.row_exact,
             dst_offset,
             dst_stride,
-            (size, size),
-            |dst, stride| add_residual(dst, stride, &residual_pixels, log2_size, bit_depth),
+            &residual_pixels,
+            log2_size,
+            bit_depth,
         );
         if keep_for_ccp {
             state.ccp_luma_residual = residual_pixels;
@@ -5136,17 +5130,13 @@ fn apply_residual_to_luma<P: Pixel>(
     }
     // When transform_skip, the dequantized coefficients ARE the spatial
     // residual — skip IDCT, add directly (HEVC spec 8.6.4).
-    let dst_stride = state.y_stride;
-    let dst_offset = (y0 as usize) * dst_stride + (x0 as usize);
-    let bit_depth = state.bit_depth;
-    with_block(
+    add_residual_at(
         &mut state.y_plane,
-        &mut state.block_buf,
-        state.row_exact,
         dst_offset,
         dst_stride,
-        (size, size),
-        |dst, stride| add_residual(dst, stride, residual_pixels, log2_size, bit_depth),
+        residual_pixels,
+        log2_size,
+        bit_depth,
     );
     if keep_for_ccp {
         // Copy into the persistent buffer, which keeps its allocation.
@@ -5731,5 +5721,73 @@ mod tests {
         assert_eq!(qp_c_from_qp_i(qp_i), 0);
         let qp_i = (51 + 5 + 3).clamp(0, 57); // 57 (clamped)
         assert_eq!(qp_c_from_qp_i(qp_i), 51); // 57 - 6
+    }
+
+    /// `write_block` puts exactly the samples `f` writes into the plane,
+    /// directly and through the scratch block of a wavefront worker, which
+    /// keeps samples of the blocks before.
+    #[test]
+    fn sillage_v24_write_block_writes_exactly_the_block() {
+        let (stride, off) = (80, 3 * 80 + 8);
+        let before: Vec<u8> = (0..stride * 72).map(|i| (i % 251) as u8).collect();
+        let mut buf = Vec::new();
+        for (w, h) in [
+            (4, 4),
+            (64, 64),
+            (2, 8),
+            (12, 16),
+            (64, 16),
+            (8, 4),
+            (0, 4),
+            (4, 0),
+        ] {
+            let sample = |x: usize, y: usize| (7 * x + 13 * y + w) as u8;
+            let mut expected = before.clone();
+            for (y, x) in (0..h).flat_map(|y| (0..w).map(move |x| (y, x))) {
+                expected[off + y * stride + x] = sample(x, y);
+            }
+            for row_exact in [false, true] {
+                let mut plane = SharedTable::from(before.clone());
+                write_block(
+                    &mut plane,
+                    &mut buf,
+                    row_exact,
+                    off,
+                    stride,
+                    (w, h),
+                    |dst, dst_stride| {
+                        for (y, x) in (0..h).flat_map(|y| (0..w).map(move |x| (y, x))) {
+                            dst[y * dst_stride + x] = sample(x, y);
+                        }
+                    },
+                );
+                assert_eq!(plane.into_vec(), expected, "{w}x{h}, row_exact {row_exact}");
+            }
+        }
+    }
+
+    /// The Z-scan positions of the intra availability check match a bit by
+    /// bit interleaving, for every CTB size and off its edges.
+    #[test]
+    fn sillage_v24_zscan_in_ctb_matches_interleaving() {
+        for log2_diff in 2..=4 {
+            let blocks = 1i32 << log2_diff;
+            for (y, x) in (-1..blocks).flat_map(|y| (-1..blocks).map(move |x| (y, x))) {
+                let mut expected = 0;
+                for i in 0..log2_diff {
+                    let m = 1i32 << i;
+                    if x & m != 0 {
+                        expected += m * m;
+                    }
+                    if y & m != 0 {
+                        expected += 2 * m * m;
+                    }
+                }
+                if x < 0 || y < 0 {
+                    expected = -1;
+                }
+                assert_eq!(zscan_in_ctb(x, y), expected, "({x}, {y})");
+            }
+        }
     }
 }

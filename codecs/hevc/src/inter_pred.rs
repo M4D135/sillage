@@ -1482,11 +1482,12 @@ pub fn motion_compensation_pu<P: Pixel>(
 
         if !weighted_pred_flag {
             // Non-weighted uni-prediction: MC directly into the picture planes
-            // (through `with_block`, which a wavefront worker needs).
+            // (through `write_block`, which a wavefront worker needs; MC
+            // writes every sample of the block).
             let row_exact = state.row_exact;
             let ref_y = ref_plane::<P>(ref_list, 0, ref_rows(y0, h, mv.y));
             let y_off = (y0 as usize) * y_stride + (x0 as usize);
-            crate::cu_tree::with_block(
+            crate::cu_tree::write_block(
                 &mut state.y_plane,
                 &mut state.block_buf,
                 row_exact,
@@ -1525,7 +1526,7 @@ pub fn motion_compensation_pu<P: Pixel>(
             let mv_x_c = chroma_mv(mv.x, csw);
             let mv_y_c = chroma_mv(mv.y, csh);
 
-            crate::cu_tree::with_block(
+            crate::cu_tree::write_block(
                 &mut state.u_plane,
                 &mut state.block_buf,
                 row_exact,
@@ -1552,7 +1553,7 @@ pub fn motion_compensation_pu<P: Pixel>(
                     )
                 },
             );
-            crate::cu_tree::with_block(
+            crate::cu_tree::write_block(
                 &mut state.v_plane,
                 &mut state.block_buf,
                 row_exact,

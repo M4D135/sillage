@@ -30,7 +30,8 @@
 //! - a worker writes only elements of the CTB it is decoding, each range
 //!   within one table row (a range over several rows covers the start of
 //!   its last row, which can be the CTB row's bottom row, read by the row
-//!   below: Miri found this; blocks go through `cu_tree::with_block`);
+//!   below: Miri found this; predictions go through `cu_tree::write_block`,
+//!   residuals are added row by row);
 //! - a worker reads elements of CTBs in its own CTB row, or of CTBs in rows
 //!   above that are finished: row `r` decodes CTB `c` only after row `r - 1`
 //!   has finished CTB `c + 1` (published through [`RowProgress`]);
