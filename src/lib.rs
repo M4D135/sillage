@@ -159,14 +159,58 @@ fn uhd_lookahead_is_bounded_by_resolution() {
 // La décision de paralléliser arrive après quatre intervalles. Attendre
 // la sixième image, dans la limite du délai, couvre le lancement des nouveaux
 // fils avant de démarrer l'horloge de présentation. Le surcoût ne concerne
-// que le premier lot AVC UHD, pas la file en régime établi.
+// que le premier lot AVC UHD.
 const AVC_PRIME: usize = 6;
+// Même plafond pour le lot initial et la file pendant la lecture. Chaque
+// place contient une seule image 4:2:0 à huit bits, hors références du codec.
+const AVC_UHD_BYTES: usize = 3 * UHD_BYTES;
+const AVC_UHD_FRAMES: usize = AVC_UHD_BYTES / (UHD as usize * 3 / 2);
+
+// En AVC UHD le premier lot est déjà entièrement décodé. Le transmettre
+// image par image le fait entrer dans le même quota que la suite du film.
+fn send_video_batch<T>(
+    tx: &std::sync::mpsc::SyncSender<Vec<T>>,
+    batch: &mut Vec<T>,
+    individual: bool,
+) -> Option<()> {
+    if individual && batch.len() > 1 {
+        for picture in batch.drain(..) {
+            tx.send(vec![picture]).ok()?;
+        }
+    } else {
+        tx.send(std::mem::take(batch)).ok()?;
+    }
+    Some(())
+}
+
+#[test]
+fn avc_prime_shares_queue_capacity_and_respects_cancellation() {
+    use std::sync::mpsc::sync_channel;
+    let (tx, rx) = sync_channel(AVC_UHD_FRAMES - 1);
+    std::thread::scope(|scope| {
+        let task = scope.spawn(move || {
+            send_video_batch(&tx, &mut (0..AVC_UHD_FRAMES).collect(), true)?;
+            send_video_batch(&tx, &mut vec![AVC_UHD_FRAMES], true)
+        });
+        for i in 0..=AVC_UHD_FRAMES {
+            assert_eq!(rx.recv().unwrap(), vec![i]);
+        }
+        assert_eq!(task.join().unwrap(), Some(()));
+    });
+    let (tx, rx) = sync_channel(1);
+    let mut group = vec![1, 2, 3];
+    assert_eq!(send_video_batch(&tx, &mut group, false), Some(()));
+    assert_eq!(rx.recv().unwrap(), vec![1, 2, 3]);
+    drop(rx);
+    assert_eq!(send_video_batch(&tx, &mut vec![4, 5], true), None);
+}
+
 fn avc_start_limit(first: i64, current: i64, elapsed: std::time::Duration) -> usize {
     if !slow_start(first, current, elapsed) {
         return AVC_PRIME;
     }
     if elapsed.as_micros() > current.saturating_sub(first) as u128 {
-        16
+        AVC_UHD_FRAMES
     } else {
         10
     }
@@ -731,6 +775,8 @@ impl Input {
             24
         } else if hd {
             5
+        } else if avc_uhd {
+            AVC_UHD_FRAMES - 1
         } else if mac_uhd {
             uhd_slots(pixels, codec == Some(CODEC_ID_HEVC))
         } else {
@@ -783,7 +829,7 @@ impl Input {
                     let mut priming = mac_uhd || group.is_some();
                     let send = |batch: &mut Vec<video::Prepared>, budget: &mut usize| {
                         let count = batch.len();
-                        tx.send(std::mem::take(batch)).ok()?;
+                        send_video_batch(&tx, batch, avc_uhd)?;
                         if hd {
                             *budget = if full_hd { 3 } else { 6 } * mib;
                         }
@@ -832,7 +878,7 @@ impl Input {
                                         now - first,
                                     );
                                     if limit > AVC_PRIME {
-                                        budget = 3 * UHD_BYTES;
+                                        budget = AVC_UHD_BYTES;
                                         due = Some(first + std::time::Duration::from_millis(900));
                                     }
                                 }
