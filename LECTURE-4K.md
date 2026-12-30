@@ -79,6 +79,29 @@ Les [16 contrôles de pixels](mesures/controle-24.jsonl) couvrent 800 images fil
 
 [Reproduire le contrôle](tools/retards/README.md)
 
+### Essais complémentaires hors classement
+
+Les [88 mesures supplémentaires](mesures/essais-24.jsonl) explorent les limites du lecteur et des variantes de travail. Elles ne changent ni les exécutables ni les scores du comparatif. Le journal conserve l’ordre dans chaque essai. Les trois derniers essais concernent uniquement le HEVC.
+
+**Charge du Mac.** Sur 16 lectures en mémoire avec la sonde `chambre` sur Mac, les 3 200 images ont été livrées. Au premier passage H.264 4K avec le réglage témoin, la charge de départ était de 21,75 pour 10 cœurs logiques. Quatre images ont atteint 40 ms de retard, la première au rang 5 et la pire au rang 8 en comptant à partir de 1. Le retard maximal était déjà de 134,574 ms à la réception de l’image, avant l’attente du minuteur. Pour les images prêtes à temps, le retard maximal au réveil était de 3,293 ms. La sonde a relevé le passage au décodage parallèle à 160 ms de vidéo. Ces observations ne suffisent pas à isoler la cause.
+
+Dans `charge`, a trace la décision de la version publiée, b tient compte de la marge de décodage accumulée avant de passer en parallèle et c ajoute l’envoi par lots. La charge a baissé au fil des lectures. Les variantes b et c n’ont pas connu le même pic. Dans `ouverture`, A est le lecteur publié et B évite une surface noire de départ. Les huit lectures avec son ont livré 1 600 images sans saut ni retard de 40 ms. L’effet sur le pic mémoire varie selon les passages.
+
+**Variante HEVC.** Le [correctif Intra](tools/residus/intra-24.patch) est expérimental. Il s’applique au moteur de la série 24 (révision `4b628a2`) avec `git apply tools/residus/intra-24.patch` depuis la racine du dépôt. Les quatre fichiers conservent les [licences du décodeur HEVC](codecs/ORIGINES.md). Pour revenir au témoin, utiliser `git apply -R tools/residus/intra-24.patch` sans modifier ces fichiers entre-temps. Ce correctif reste inactif dans la distribution ordinaire.
+
+Intra modifie la prédiction, les échantillons de référence et l’écriture des résidus en Rust. Sur la sonde `brut`, A désigne le décodeur publié et B la variante, avec deux fils et sans limitation de cadence. Huit lectures par définition alternent dans l’ordre ABBA BAAB. En 4K, le cumul CPU baisse de 2,8 % avec B mais la médiane augmente de 1,7 %. Les 273 tests HEVC passent. Sur le même corpus de contrôle, les 1 472 images des deux codecs restent identiques à la référence.
+
+Les essais `memoire` et `fenetre` remettent le lecteur à 25 images/s. Le tableau additionne le CPU stabilisé de trois lectures après un échauffement par lecteur (tour 0). L’ordre de passage tourne entre les trois lecteurs. La dernière colonne indique le retard maximal selon le compteur du lecteur expérimental. Ces essais CPU ne mesurent pas les dates de présentation de VLC. Le champ `frames` de VLC en fenêtre est le maximum du compteur interne observé par le [banc CPU](tools/fenetre-vlc.m), pas un décompte des images distinctes. Seules les séries instrumentées du classement permettent de comparer les retards et les images manquantes.
+
+| HEVC | Sillage publié | Intra | VLC | CPU Intra face à VLC | Duels CPU gagnés par Intra contre VLC | Retard max. Intra |
+|---|---:|---:|---:|---:|---:|---:|
+| Mémoire · 2160p | 15,46 s | 🟢 **11,91 s** | 12,88 s | 7,5 % de moins | 3/3 | 1,866 ms |
+| Mémoire · 1080p | 5,06 s | 🟢 **4,44 s** | 5,56 s | 20,1 % de moins | 3/3 | 13,789 ms |
+| Fenêtre et son · 2160p | 11,96 s | 🟢 **11,28 s** | 14,51 s | 22,3 % de moins | 3/3 | 2,652 ms |
+| Fenêtre et son · 1080p | 7,19 s | 🟢 **6,54 s** | 7,23 s | 9,5 % de moins | 2/3 | 2,710 ms |
+
+En mémoire en 4K, le premier passage de Sillage publié consomme 7,44 s de CPU contre 3,88 s et 4,14 s aux deux suivants. La comparaison de trois passages reste sensible à cette variation. En 1080p avec son, le deuxième duel se joue à 0,01 s (2,42 s contre 2,43 s), soit la résolution du compteur CPU. Ce duel ne donne pas une avance solide. Le troisième est perdu de 0,04 s (2,76 s contre 2,72 s). Aucune mesure de cette variante n’est attribuée au lecteur publié.
+
 ## Série 23
 
 ### Retard mesuré à la remise au rendu

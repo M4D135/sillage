@@ -85,9 +85,11 @@ Le **retard** mesure le dépassement de l’échéance du lecteur. **À 25 i/s**
 
 Le **P95** est le seuil sous lequel se situent 95 % des observations. Sur la grille fixe, Sillage gagne 12 duels sur 12 dans chaque mode au P95 de l’écart absolu. Pour le pire écart de chaque lecture, il en gagne 9 sur 12 en mémoire et 12 sur 12 en fenêtre.
 
-Un pic de charge sur le Mac a pénalisé une lecture VLC en fenêtre. L’[analyse des neuf paires à charge plus faible](LECTURE-4K.md#effet-de-la-charge-du-mac) donne un écart maximal à 25 i/s de **5,477 ms pour Sillage et 16,648 ms pour VLC**, avances comprises. Le tableau conserve toutes les lectures.
+Un pic de charge sur le Mac a pénalisé une lecture VLC en fenêtre. L’[analyse des neuf paires à charge plus faible](LECTURE-4K.md#effet-de-la-charge-du-mac) donne un écart maximal à 25 i/s de **5,477 ms pour Sillage et 16,648 ms pour VLC**, avances comprises. Le tableau conserve toutes les lectures. Lors d’un [essai séparé sous forte charge](LECTURE-4K.md#essais-complémentaires-hors-classement), le témoin Rust a eu quatre retards en H.264 4K.
 
 La [série 24](LECTURE-4K.md#série-24) sépare les 48 lectures de performance après échauffement des [48 lectures instrumentées](mesures/retards-24.jsonl) pour la fluidité. Les lignes marquées ² viennent des lectures instrumentées. Les compteurs de trames audio se situent à deux endroits différents. Leur écart ne suffit pas à établir une coupure. Le [contrôle des pixels](mesures/controle-24.jsonl) compare les plans YUV à FFmpeg avant conversion pour l’écran.
+
+Sur les [douze duels HEVC supplémentaires](LECTURE-4K.md#essais-complémentaires-hors-classement), la variante expérimentale Intra utilise **15,0 % de CPU stabilisé en moins** que VLC au cumul (34,17 s contre 40,18 s). Elle gagne **11 duels sur 12** (6/6 en mémoire et 5/6 en fenêtre). Un duel se joue à 0,01 s, la résolution du compteur. Le tableau ci-dessus reste celui du lecteur publié.
 
 ## Détail des mesures
 
