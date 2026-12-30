@@ -4,7 +4,7 @@ Le lecteur Rust et VLC tournent dans des processus distincts. Les fichiers C et 
 
 ## Reproduire les mesures
 
-On utilise les [quatre films du banc](../../LECTURE-4K.md), la version arm64 de [VLC 3.0.24](https://download.videolan.org/pub/videolan/vlc/3.0.24/macosx/), les [sources de la même version](https://download.videolan.org/pub/videolan/vlc/3.0.24/vlc-3.0.24.tar.xz) et les [empreintes de contrôle](../../mesures/provenance-23.json). La campagne publiée réutilise le profil M5 de la série 22. Un autre profil peut modifier les résultats.
+On utilise les [quatre films du banc](../../LECTURE-4K.md), la version arm64 de [VLC 3.0.24](https://download.videolan.org/pub/videolan/vlc/3.0.24/macosx/), les [sources de la même version](https://download.videolan.org/pub/videolan/vlc/3.0.24/vlc-3.0.24.tar.xz) et les [empreintes de contrôle](../../mesures/provenance-24.json). La campagne publiée réutilise le profil M5 de la série 22. Un autre profil peut modifier les résultats.
 
 Depuis la racine du dépôt, définir les chemins absolus vers le dossier de compilation Cargo, VLC.app, les sources extraites de VLC, FFmpeg, le dossier des films (`video`, `son`, `flux`) et un dossier vide pour les résultats. Le contrôle de session vérifie l’écran et les haut-parleurs internes du MacBook Air. Le banc ouvre des fenêtres et joue le signal audio des films.
 
@@ -19,7 +19,25 @@ python3 tools/retards/analyser.py "$LAB" > "$LAB/retards.jsonl"
 python3 tools/retards/test_analyser.py
 ```
 
-Le banc conserve les sorties de chaque lecture dans le dossier de résultats. L’analyse refuse les images inconnues, les dates incohérentes et les duels incomplets. Chaque événement publié contient le numéro d’image, le moment de sa remise puis son échéance en microsecondes. Les numéros commencent à zéro. Le résumé se recalcule avec `stats` et `group` dans [analyser.py](analyser.py). Le temps `ready_us` inclut la réception du message par le processus de mesure. Le comparatif du démarrage et du CPU reste celui de la série 22.
+Le banc conserve les sorties de chaque lecture dans le dossier de résultats. L’analyse refuse les images inconnues, les dates incohérentes et les duels incomplets. Chaque événement publié contient le numéro d’image, le moment de sa remise puis son échéance en microsecondes. Les numéros commencent à zéro. Le résumé se recalcule avec `stats` et `group` dans [analyser.py](analyser.py). Le temps `ready_us` inclut la réception du message par le processus de mesure. Les [bancs mémoire](../comparer-perf.py) et [fenêtre](../fenetre.py) de la série 24 mesurent le démarrage et le CPU séparément, sans les sondes d’horodatage.
+
+Les champs `fixed_max_us`, `fixed_late` et `fixed_early` mesurent le retard maximal, les retards et les avances d’au moins 40 ms à partir de la première image. Les champs `fixed_abs_median_us`, `fixed_abs_p95_us` et `fixed_abs_max_us` expriment les écarts absolus sur cette même grille. Chacun se recalcule sans exécuter les lecteurs.
+
+```sh
+PYTHONPATH=tools/retards python3 -B - <<'PYTHON'
+import json
+from analyser import group, stats
+with open('mesures/retards-24.jsonl') as stream:
+    rows = list(map(json.loads, stream))
+for r in rows:
+    assert stats(r['events']).items() <= r.items()
+for mode in ('video', 'son'):
+    for player in ('Rust', 'VLC'):
+        subset = [r for r in rows if r['mode'] == mode and r['player'] == player]
+        assert len(subset) == 12
+        print(mode, player, group(subset))
+PYTHON
+```
 
 Les [points de mesure et les limites](../../LECTURE-4K.md#série-23) distinguent le délai selon l’horloge du lecteur et le décalage selon une grille fixe de 40 ms. Les compteurs propres à chaque sortie sont conservés sans les convertir en pertes supposées.
 

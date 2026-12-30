@@ -7,6 +7,10 @@ Les deux bibliothèques sont des versions locales modifiées. Les versions des p
 | [rust_h264 0.6.1](https://github.com/roticv/rust_h264/tree/64363352b2796624da4d86b7b4ee3ff2ba9f69e7) · [MIT](avc/LICENSE-MIT) · [Apache-2.0](avc/LICENSE-APACHE) | `49a852e1544c48fba7d072620420c602f195092e3774655584ef5e4e6fd056a9` |
 | [rust_h265 0.5.0](https://github.com/roticv/rust_h265/tree/81ac0ad248ce9e7edd74a7410db0daa147d68d25) · [MIT](hevc/LICENSE-MIT) · [Apache-2.0](hevc/LICENSE-APACHE) | `136c8cbd70fc2e95b3d40a089a06f8af6a5d913aae29954ef26faf78369773f6` |
 
+## 30 décembre 2026 · Passage du H.264 progressif au décodage parallèle
+
+Dans [le décodeur ordonné](avc/src/decoder.rs), Sillage termine l’image à la frontière entre deux images progressives. [Le décodeur parallèle](avc/src/threading.rs) reprend les paramètres SPS et PPS et le tampon des images de référence. Les images déjà terminées conservent leurs métadonnées et le lecteur rétablit l’ordre de présentation. Les flux entrelacés restent sur le décodeur initial. Les tests comparent les trois plans et les dates avant et après le changement.
+
 ## 30 décembre 2026 · Interpolation diagonale H.264
 
 Dans [le chemin NEON](avc/src/simd/neon.rs), le filtre vertical à six coefficients utilise des entiers signés de 16 bits. Pour chaque bloc de seize pixels, les six dernières lignes suffisent au calcul de la diagonale et du quart de pixel associé. Le décalage et la saturation sont vérifiés face à la version scalaire, notamment sur les [64 combinaisons de lignes extrêmes](avc/src/simd/mod.rs). Les licences et les attributions d’origine restent applicables.

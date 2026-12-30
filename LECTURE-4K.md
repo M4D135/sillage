@@ -1,5 +1,84 @@
 # Lecture 4K sur Mac M5
 
+## Série 24
+
+Le 30 décembre 2026 sur MacBook Air M5, quatre films de 8 s à 25 images/s, trois duels par film et par mode. Le lecteur Rust et VLC 3.0.24 décodent en logiciel. Le comparatif porte sur ces fichiers et cette machine. L’ordre de passage alterne entre les duels. Les campagnes de fluidité et de performance utilisent les mêmes exécutables Sillage. [Versions et empreintes](mesures/provenance-24.json).
+
+### Les six retards HEVC 4K en mémoire
+
+Les six images du deuxième passage de la [série 23](mesures/retards-23.jsonl) dépassaient 40 ms de retard. Voici le retard de ces mêmes images, en millisecondes, sur les trois nouvelles lectures. La numérotation commence à zéro.
+
+| Image | Série 23 · passage 2 | Série 24 · passage 1 | Passage 2 | Passage 3 |
+|---:|---:|---:|---:|---:|
+| 91 | 72,837 | 0,019 | 0,016 | 0,020 |
+| 95 | 54,920 | 0,027 | 0,015 | 0,612 |
+| 97 | 44,878 | 0,029 | 0,012 | 0,017 |
+| 99 | 77,192 | 0,085 | 0,014 | 0,022 |
+| 100 | 42,622 | 0,028 | 0,017 | 0,021 |
+| 101 | 45,642 | 0,018 | 0,021 | 0,017 |
+
+Sur les 600 images HEVC 4K en mémoire, Sillage livre 600 images distinctes. Le pire retard atteint 26,319 ms et aucune image n’atteint 40 ms.
+
+- Sur Mac, la file HEVC 4K des fichiers locaux peut passer de quatre à neuf images après le premier lot. Les cinq places supplémentaires représentent environ 59 Mio de plans 4:2:0 à 8 bits en 3 840 × 2 160. Les références du codec et l’affichage s’ajoutent à cette réserve.
+- En mémoire, le minuteur dort en plusieurs étapes bloquantes sur une même échéance absolue. En fenêtre, la première image locale attend le début réel du flux audio estimé par l’horodatage de sortie. Une lecture en pause garde son aperçu.
+- De la Full HD à l’UHD sur Mac, le décodage commence sur un fil. Toutes les quatre périodes, Sillage compare le temps de calcul au temps du film. Dès 75 % en HD, il passe en parallèle. En UHD, il attend deux groupes consécutifs à 75 % ou un groupe à 100 %. La transition conserve les références de décodage et les dates. Cette stratégie concerne les fichiers locaux. Elle peut coûter du temps au démarrage.
+
+### Retard à la remise au rendu
+
+Les [48 lectures instrumentées](mesures/retards-24.jsonl) incluent tous les passages. Le seuil de retard est de 40 ms. Les résultats utilisent les premières apparitions distinctes, sans remplacer une absence par une répétition ni imputer de date aux images manquantes. La [méthode de la série 23](#série-23) précise les deux points de mesure. Le délai physique de l’écran reste inconnu.
+
+| Mode | Lecteur | Distinctes | Absentes | Répétitions | Médiane (ms) | P95 (ms) | Maximum (ms) | ≥ 40 ms |
+|---|---|---:|---:|---:|---:|---:|---:|---:|
+| Mémoire | Rust | 2 400 | 0 | 0 | 0,023 | 0,073 | 26,319 | 0 |
+| Mémoire | VLC | 2 390 | 10 | 0 | 1,261 | 4,076 | 29,506 | 0 |
+| Fenêtre et son | Rust | 2 400 | 0 | 0 | 0,443 | 0,559 | 5,496 | 0 |
+| Fenêtre et son | VLC | 2 400 | 0 | 14 | 1,298 | 3,730 | 2889,366 | 2 |
+
+### Grille commune à 25 images/s
+
+Pour chaque lecture, on prend la première image reçue comme origine. À chaque image suivante, on soustrait de l’instant de remise les 40 ms attendues par numéro d’image écoulé. Une absence ne décale donc pas la grille. Le retard maximal correspond à la colonne « Écart maximal à 25 i/s » de la série 23. Les écarts absolus comptent aussi les avances, même lorsque l’horloge du lecteur se recale. Le P95 est la valeur de rang ⌈0,95 × N⌉ après tri des N observations.
+
+| Mode | Lecteur | Retard max. (ms) | Écart absolu médian (ms) | P95 absolu (ms) | Maximum absolu (ms) | Retards ≥ 40 ms | Avances ≥ 40 ms |
+|---|---|---:|---:|---:|---:|---:|---:|
+| Mémoire | Rust | 26,319 | 0,023 | 0,073 | 26,319 | 0 | 0 |
+| Mémoire | VLC | 30,970 | 8,598 | 12,645 | 30,970 | 0 | 0 |
+| Fenêtre et son | Rust | 2,532 | 0,331 | 5,036 | 5,477 | 0 | 0 |
+| Fenêtre et son | VLC | 53,979 | 7,958 | 13,891 | 53,979 | 1 | 0 |
+
+### Effet de la charge du Mac
+
+La charge moyenne sur une minute est passée de 6,16 au départ de Sillage à 20,71 au départ de VLC sur le deuxième duel H.264 1080p en fenêtre. VLC y a démarré en 11,60 s et signalé sept pertes de tampon audio. Ce passage reste dans tous les résultats principaux. L’écart maximal ne mesure donc pas à lui seul une différence intrinsèque entre lecteurs.
+
+Vérification complémentaire après observation de la pointe, sans modifier le classement. On ne garde ici que les paires dont les quatre relevés de charge, au début et à la fin de chaque lecture, restent au plus à 10, le nombre de cœurs logiques du Mac. Ce seuil ne garantit pas une machine au repos.
+
+| Mode | Lecteur | Duels retenus | Écart absolu médian à 25 i/s (ms) | Maximum absolu (ms) | Retard maximal selon le lecteur (ms) |
+|---|---|---:|---:|---:|---:|
+| Mémoire | Rust | 9 | 0,022 | 26,319 | 26,319 |
+| Mémoire | VLC | 9 | 8,131 | 30,970 | 29,506 |
+| Fenêtre et son | Rust | 9 | 0,440 | 5,477 | 5,496 |
+| Fenêtre et son | VLC | 9 | 6,478 | 16,648 | 8,123 |
+
+### CPU, mémoire et démarrage
+
+Les campagnes de performance emploient les bancs de la [série 22](#série-22-du-30-décembre-2026). Chaque mode exclut un échauffement par film et par lecteur, soit 8 lectures sur 32. Le CPU stabilisé additionne le temps utilisateur et système entre les rappels 10 et 185 en mémoire et entre 0,6 s et 7,4 s après le signal de lecture en fenêtre. Les lectures continuent à 25 images/s. Le CPU total inclut démarrage et arrêt. Le pic mémoire est le maximum résident du processus. Le premier rappel en mémoire et le signal de lecture en fenêtre ne mesurent pas la même étape. La campagne CPU utilise directement les modules de l’application VLC en lecture seule. La campagne instrumentée dispose d’un cache des modules dans son répertoire de mesure. Le coût de chargement des modules entre dans le démarrage et le CPU total, ce qui empêche de les interpréter comme du temps de décodage seul.
+
+Le contrôle de l’écran interne a interrompu le banc en fenêtre après les dix premiers relevés, entre l’échauffement H.264 4K et le premier duel sur ce film. Après vérification de la configuration, le banc a repris au premier relevé manquant avec les mêmes exécutables. Les dix premiers relevés sont conservés sans changement.
+
+| Mode | CPU gagné | CPU Rust | CPU VLC | Écart Rust | CPU total gagné | Images Rust | Charge au départ |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| [Mémoire](mesures/perf-24.jsonl) | 4/12 | 40,01 s | 32,77 s | 22,1 % de plus | 10/12 | 2 400 | 4,25 à 7,14 |
+| [Fenêtre et son](mesures/fenetre-24.jsonl) | 3/12 | 56,02 s | 47,87 s | 17,0 % de plus | 10/12 | 2 400 | 6,53 à 23,19 |
+
+Le [banc mémoire](mesures/bilan-24.md) ne relève aucun retard Rust d’au moins 40 ms. Le [banc avec son](mesures/bilan-av-24.md) ne relève ni saut d’image, ni sous-alimentation audio, ni perte d’horodatage côté Rust. Ces compteurs internes restent distincts des mesures communes à la remise au rendu. Les deux campagnes ne s’additionnent pas dans le comparatif.
+
+### Son et fidélité
+
+Sur les lectures instrumentées en fenêtre, chaque lecteur sort du son stéréo à 48 kHz. Sillage compte ses trames stéréo, VLC celles des blocs remis à AudioUnit. Le décompte des alertes utilise les sous-alimentations signalées par Sillage et les pertes de tampons signalées par VLC. Les alertes ne donnent pas la durée de silence entendue.
+
+Les [16 contrôles de pixels](mesures/controle-24.jsonl) couvrent 800 images filmées et 672 images synthétiques, en 8 et 10 bits. Les 1 472 images de chaque décodeur sont identiques à FFmpeg sur les trois plans YUV au même rang. Le contrôle ne mesure pas la colorimétrie après composition par macOS. Le logiciel de lecture et les décodeurs sont écrits en Rust. Ils utilisent les services d’horloge, de fenêtre et d’audio du système. FFmpeg, libVLC et les sondes C et Objective-C sont des outils de comparaison externes.
+
+[Reproduire le contrôle](tools/retards/README.md)
+
 ## Série 23
 
 ### Retard mesuré à la remise au rendu
