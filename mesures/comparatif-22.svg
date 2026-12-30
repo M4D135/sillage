@@ -1,0 +1,183 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="936" height="934" viewBox="0 0 936 934" role="img" aria-labelledby="titre description">
+<title id="titre">Sillage Rust et VLC sur Mac M5 avec fenêtre et son</title>
+<desc id="description">La coche verte signale la meilleure valeur comparable. Les tirets indiquent les données absentes. Une version en texte figure sous le tableau.</desc>
+<style>text { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "Helvetica Neue", Arial, sans-serif; font-variant-numeric: tabular-nums }</style>
+<rect x="0" y="0" width="936" height="934" rx="0" fill="#ffffff"/>
+<rect x="0" y="0" width="936" height="48" rx="0" fill="#14283d"/>
+<text x="20" y="31" text-anchor="start" font-size="18" font-weight="650" fill="#ffffff">Statistique</text>
+<text x="411" y="31" text-anchor="middle" font-size="18" font-weight="650" fill="#ffffff">Sillage Rust</text>
+<text x="610" y="31" text-anchor="middle" font-size="18" font-weight="650" fill="#ffffff">VLC 3.0.24</text>
+<text x="821" y="31" text-anchor="middle" font-size="18" font-weight="650" fill="#ffffff">Rust face à VLC</text>
+<rect x="0" y="48" width="936" height="36" rx="0" fill="#e3ebf2"/>
+<text x="20" y="72" text-anchor="start" font-size="17" font-weight="700" fill="#233e59">Performance globale</text>
+<g data-group="Performance globale"/>
+<g>
+<rect x="0" y="122" width="936" height="1" rx="0" fill="#e5eaf0"/>
+<text x="20" y="109" text-anchor="start" font-size="17" font-weight="400" fill="#203145">CPU stabilisé cumulé</text>
+<rect x="320" y="88" width="182" height="30" rx="6" fill="#d7f7e5"/>
+<path d="M333 103l5 5 9-11" fill="none" stroke="#087342" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="417" y="109" text-anchor="middle" font-size="17" font-weight="700" fill="#006532">46,79 s</text>
+<text x="610" y="109" text-anchor="middle" font-size="17" font-weight="400" fill="#2d4056">48,86 s</text>
+<text x="821" y="109" text-anchor="middle" font-size="17" font-weight="500" fill="#30465c">4,2 % de moins</text>
+</g>
+<g>
+<rect x="0" y="161" width="936" height="1" rx="0" fill="#e5eaf0"/>
+<text x="20" y="148" text-anchor="start" font-size="17" font-weight="400" fill="#203145">CPU total cumulé</text>
+<rect x="320" y="127" width="182" height="30" rx="6" fill="#d7f7e5"/>
+<path d="M333 142l5 5 9-11" fill="none" stroke="#087342" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="417" y="148" text-anchor="middle" font-size="17" font-weight="700" fill="#006532">62,00 s</text>
+<text x="610" y="148" text-anchor="middle" font-size="17" font-weight="400" fill="#2d4056">90,96 s</text>
+<text x="821" y="148" text-anchor="middle" font-size="17" font-weight="500" fill="#30465c">31,8 % de moins</text>
+</g>
+<g>
+<rect x="0" y="200" width="936" height="1" rx="0" fill="#e5eaf0"/>
+<text x="20" y="187" text-anchor="start" font-size="17" font-weight="400" fill="#203145">Démarrage médian</text>
+<rect x="320" y="166" width="182" height="30" rx="6" fill="#d7f7e5"/>
+<path d="M333 181l5 5 9-11" fill="none" stroke="#087342" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="417" y="187" text-anchor="middle" font-size="17" font-weight="700" fill="#006532">0,41 s</text>
+<text x="610" y="187" text-anchor="middle" font-size="17" font-weight="400" fill="#2d4056">0,83 s</text>
+<text x="821" y="187" text-anchor="middle" font-size="17" font-weight="500" fill="#30465c">50,7 % de moins</text>
+</g>
+<g>
+<rect x="0" y="239" width="936" height="1" rx="0" fill="#e5eaf0"/>
+<text x="20" y="226" text-anchor="start" font-size="17" font-weight="400" fill="#203145">Durée médiane par lecture</text>
+<rect x="320" y="205" width="182" height="30" rx="6" fill="#d7f7e5"/>
+<path d="M333 220l5 5 9-11" fill="none" stroke="#087342" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="417" y="226" text-anchor="middle" font-size="17" font-weight="700" fill="#006532">8,50 s</text>
+<text x="610" y="226" text-anchor="middle" font-size="17" font-weight="400" fill="#2d4056">9,82 s</text>
+<text x="821" y="226" text-anchor="middle" font-size="17" font-weight="500" fill="#30465c">13,4 % de moins</text>
+</g>
+<g>
+<rect x="0" y="278" width="936" height="1" rx="0" fill="#e5eaf0"/>
+<text x="20" y="265" text-anchor="start" font-size="17" font-weight="400" fill="#203145">Pic mémoire médian</text>
+<rect x="320" y="244" width="182" height="30" rx="6" fill="#d7f7e5"/>
+<path d="M333 259l5 5 9-11" fill="none" stroke="#087342" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="417" y="265" text-anchor="middle" font-size="17" font-weight="700" fill="#006532">439,6 Mio</text>
+<text x="610" y="265" text-anchor="middle" font-size="17" font-weight="400" fill="#2d4056">468,2 Mio</text>
+<text x="821" y="265" text-anchor="middle" font-size="17" font-weight="500" fill="#30465c">6,1 % de moins</text>
+</g>
+<rect x="0" y="279" width="936" height="36" rx="0" fill="#e3ebf2"/>
+<text x="20" y="303" text-anchor="start" font-size="17" font-weight="700" fill="#233e59">Fluidité, son et qualité d’image</text>
+<g data-group="Fluidité, son et qualité d’image"/>
+<g>
+<rect x="0" y="353" width="936" height="1" rx="0" fill="#e5eaf0"/>
+<text x="20" y="340" text-anchor="start" font-size="17" font-weight="400" fill="#203145">Lectures sans incident signalé</text>
+<text x="411" y="340" text-anchor="middle" font-size="17" font-weight="400" fill="#2d4056">12/12  ·  100 %</text>
+<text x="610" y="340" text-anchor="middle" font-size="17" font-weight="400" fill="#2d4056">12/12  ·  100 %</text>
+<text x="821" y="340" text-anchor="middle" font-size="17" font-weight="500" fill="#30465c">Égalité</text>
+</g>
+<g>
+<rect x="0" y="392" width="936" height="1" rx="0" fill="#e5eaf0"/>
+<text x="20" y="379" text-anchor="start" font-size="17" font-weight="400" fill="#203145">Sauts ou pertes vidéo déclarés</text>
+<text x="411" y="379" text-anchor="middle" font-size="17" font-weight="400" fill="#2d4056">0</text>
+<text x="610" y="379" text-anchor="middle" font-size="17" font-weight="400" fill="#2d4056">0</text>
+<text x="821" y="379" text-anchor="middle" font-size="17" font-weight="500" fill="#30465c">Égalité</text>
+</g>
+<g>
+<rect x="0" y="431" width="936" height="1" rx="0" fill="#e5eaf0"/>
+<text x="20" y="418" text-anchor="start" font-size="17" font-weight="400" fill="#203145">Lectures avec incident audio</text>
+<text x="411" y="418" text-anchor="middle" font-size="17" font-weight="400" fill="#2d4056">0/12</text>
+<text x="610" y="418" text-anchor="middle" font-size="17" font-weight="400" fill="#2d4056">0/12</text>
+<text x="821" y="418" text-anchor="middle" font-size="17" font-weight="500" fill="#30465c">Égalité</text>
+</g>
+<g>
+<rect x="0" y="470" width="936" height="1" rx="0" fill="#e5eaf0"/>
+<text x="20" y="457" text-anchor="start" font-size="17" font-weight="400" fill="#203145">Images remises au rendu</text>
+<text x="411" y="457" text-anchor="middle" font-size="17" font-weight="400" fill="#2d4056">2 400 / 2 400</text>
+<text x="610" y="457" text-anchor="middle" font-size="17" font-weight="400" fill="#667587">—</text>
+<text x="821" y="457" text-anchor="middle" font-size="17" font-weight="500" fill="#667587">—</text>
+</g>
+<g>
+<rect x="0" y="509" width="936" height="1" rx="0" fill="#e5eaf0"/>
+<text x="20" y="496" text-anchor="start" font-size="17" font-weight="400" fill="#203145">Retard vidéo maximal</text>
+<text x="411" y="496" text-anchor="middle" font-size="17" font-weight="400" fill="#2d4056">1,699 ms</text>
+<text x="610" y="496" text-anchor="middle" font-size="17" font-weight="400" fill="#667587">—</text>
+<text x="821" y="496" text-anchor="middle" font-size="17" font-weight="500" fill="#667587">—</text>
+</g>
+<g>
+<rect x="0" y="548" width="936" height="1" rx="0" fill="#e5eaf0"/>
+<text x="20" y="535" text-anchor="start" font-size="17" font-weight="400" fill="#203145">Images identiques à FFmpeg¹</text>
+<text x="411" y="535" text-anchor="middle" font-size="17" font-weight="400" fill="#2d4056">1 472 / 1 472</text>
+<text x="610" y="535" text-anchor="middle" font-size="17" font-weight="400" fill="#667587">—</text>
+<text x="821" y="535" text-anchor="middle" font-size="17" font-weight="500" fill="#667587">—</text>
+</g>
+<rect x="0" y="549" width="936" height="36" rx="0" fill="#e3ebf2"/>
+<text x="20" y="573" text-anchor="start" font-size="17" font-weight="700" fill="#233e59">CPU stabilisé par film</text>
+<g data-group="CPU stabilisé par film"/>
+<g>
+<rect x="0" y="623" width="936" height="1" rx="0" fill="#e5eaf0"/>
+<text x="20" y="610" text-anchor="start" font-size="17" font-weight="400" fill="#203145">H.264 1080p</text>
+<text x="411" y="610" text-anchor="middle" font-size="17" font-weight="400" fill="#2d4056">2,47 s</text>
+<rect x="519" y="589" width="182" height="30" rx="6" fill="#d7f7e5"/>
+<path d="M532 604l5 5 9-11" fill="none" stroke="#087342" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="616" y="610" text-anchor="middle" font-size="17" font-weight="700" fill="#006532">2,21 s</text>
+<text x="821" y="610" text-anchor="middle" font-size="17" font-weight="500" fill="#30465c">11,8 % de plus</text>
+</g>
+<g>
+<rect x="0" y="662" width="936" height="1" rx="0" fill="#e5eaf0"/>
+<text x="20" y="649" text-anchor="start" font-size="17" font-weight="400" fill="#203145">H.264 4K</text>
+<rect x="320" y="628" width="182" height="30" rx="6" fill="#d7f7e5"/>
+<path d="M333 643l5 5 9-11" fill="none" stroke="#087342" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="417" y="649" text-anchor="middle" font-size="17" font-weight="700" fill="#006532">5,71 s</text>
+<text x="610" y="649" text-anchor="middle" font-size="17" font-weight="400" fill="#2d4056">7,28 s</text>
+<text x="821" y="649" text-anchor="middle" font-size="17" font-weight="500" fill="#30465c">21,6 % de moins</text>
+</g>
+<g>
+<rect x="0" y="701" width="936" height="1" rx="0" fill="#e5eaf0"/>
+<text x="20" y="688" text-anchor="start" font-size="17" font-weight="400" fill="#203145">HEVC 1080p</text>
+<text x="411" y="688" text-anchor="middle" font-size="17" font-weight="400" fill="#2d4056">2,45 s</text>
+<rect x="519" y="667" width="182" height="30" rx="6" fill="#d7f7e5"/>
+<path d="M532 682l5 5 9-11" fill="none" stroke="#087342" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="616" y="688" text-anchor="middle" font-size="17" font-weight="700" fill="#006532">2,21 s</text>
+<text x="821" y="688" text-anchor="middle" font-size="17" font-weight="500" fill="#30465c">10,9 % de plus</text>
+</g>
+<g>
+<rect x="0" y="740" width="936" height="1" rx="0" fill="#e5eaf0"/>
+<text x="20" y="727" text-anchor="start" font-size="17" font-weight="400" fill="#203145">HEVC 4K</text>
+<rect x="320" y="706" width="182" height="30" rx="6" fill="#d7f7e5"/>
+<path d="M333 721l5 5 9-11" fill="none" stroke="#087342" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="417" y="727" text-anchor="middle" font-size="17" font-weight="700" fill="#006532">4,02 s</text>
+<text x="610" y="727" text-anchor="middle" font-size="17" font-weight="400" fill="#2d4056">4,45 s</text>
+<text x="821" y="727" text-anchor="middle" font-size="17" font-weight="500" fill="#30465c">9,7 % de moins</text>
+</g>
+<rect x="0" y="741" width="936" height="36" rx="0" fill="#e3ebf2"/>
+<text x="20" y="765" text-anchor="start" font-size="17" font-weight="700" fill="#233e59">Pic mémoire par film</text>
+<g data-group="Pic mémoire par film"/>
+<g>
+<rect x="0" y="815" width="936" height="1" rx="0" fill="#e5eaf0"/>
+<text x="20" y="802" text-anchor="start" font-size="17" font-weight="400" fill="#203145">H.264 1080p</text>
+<text x="411" y="802" text-anchor="middle" font-size="17" font-weight="400" fill="#2d4056">273,9 Mio</text>
+<rect x="519" y="781" width="182" height="30" rx="6" fill="#d7f7e5"/>
+<path d="M532 796l5 5 9-11" fill="none" stroke="#087342" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="616" y="802" text-anchor="middle" font-size="17" font-weight="700" fill="#006532">261,8 Mio</text>
+<text x="821" y="802" text-anchor="middle" font-size="17" font-weight="500" fill="#30465c">4,6 % de plus</text>
+</g>
+<g>
+<rect x="0" y="854" width="936" height="1" rx="0" fill="#e5eaf0"/>
+<text x="20" y="841" text-anchor="start" font-size="17" font-weight="400" fill="#203145">H.264 4K</text>
+<text x="411" y="841" text-anchor="middle" font-size="17" font-weight="400" fill="#2d4056">703,8 Mio</text>
+<rect x="519" y="820" width="182" height="30" rx="6" fill="#d7f7e5"/>
+<path d="M532 835l5 5 9-11" fill="none" stroke="#087342" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="616" y="841" text-anchor="middle" font-size="17" font-weight="700" fill="#006532">646,0 Mio</text>
+<text x="821" y="841" text-anchor="middle" font-size="17" font-weight="500" fill="#30465c">8,9 % de plus</text>
+</g>
+<g>
+<rect x="0" y="893" width="936" height="1" rx="0" fill="#e5eaf0"/>
+<text x="20" y="880" text-anchor="start" font-size="17" font-weight="400" fill="#203145">HEVC 1080p</text>
+<text x="411" y="880" text-anchor="middle" font-size="17" font-weight="400" fill="#2d4056">338,5 Mio</text>
+<rect x="519" y="859" width="182" height="30" rx="6" fill="#d7f7e5"/>
+<path d="M532 874l5 5 9-11" fill="none" stroke="#087342" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="616" y="880" text-anchor="middle" font-size="17" font-weight="700" fill="#006532">290,5 Mio</text>
+<text x="821" y="880" text-anchor="middle" font-size="17" font-weight="500" fill="#30465c">16,5 % de plus</text>
+</g>
+<g>
+<rect x="0" y="932" width="936" height="1" rx="0" fill="#e5eaf0"/>
+<text x="20" y="919" text-anchor="start" font-size="17" font-weight="400" fill="#203145">HEVC 4K</text>
+<rect x="320" y="898" width="182" height="30" rx="6" fill="#d7f7e5"/>
+<path d="M333 913l5 5 9-11" fill="none" stroke="#087342" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="417" y="919" text-anchor="middle" font-size="17" font-weight="700" fill="#006532">550,6 Mio</text>
+<text x="610" y="919" text-anchor="middle" font-size="17" font-weight="400" fill="#2d4056">770,3 Mio</text>
+<text x="821" y="919" text-anchor="middle" font-size="17" font-weight="500" fill="#30465c">28,5 % de moins</text>
+</g>
+<rect x="0.5" y="0.5" width="935" height="933" fill="none" stroke="#cad6e0"/>
+</svg>

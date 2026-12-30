@@ -1,5 +1,49 @@
 # Lecture 4K sur Mac M5
 
+## Série 22 du 30 décembre 2026
+
+Le [comparatif](README.md) porte sur les mêmes quatre extraits de huit secondes à 25 images/s. Le Mac M5 décode en logiciel, avec trois duels par extrait et un échauffement exclu par lecteur. Les deux modes utilisent la même révision. La colonne CPU cumule les douze intervalles stabilisés, entre les rappels 10 et 185 en mémoire et entre 0,6 et 7,4 s après le signal de lecture en fenêtre. Les victoires sont comptées par paire. La charge du Mac varie au cours des mesures.
+
+| Mode | Duels gagnés en CPU stabilisé | CPU Rust | CPU VLC | Écart Rust | Duels gagnés en CPU total | Images Rust | Retard maximal Rust | Charge au départ |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|
+| [Mémoire](mesures/perf-22.jsonl) | 0/12 | 40,32 s | 34,02 s | 18,5 % de plus | 12/12 | 2 400 | 19,825 ms | 3,26 à 5,02 |
+| [Fenêtre et son](mesures/fenetre-22.jsonl) | 6/12 | 46,79 s | 48,86 s | 4,2 % de moins | 12/12 | 2 400 | 1,699 ms | 4,15 à 17,57 |
+
+Le [bilan mémoire](mesures/bilan-22.md) confirme que les 2 400 images respectent le seuil de 40 ms, y compris les 600 images HEVC 1080p. Le [bilan fenêtre et son](mesures/bilan-av-22.md) ne relève aucun saut, aucune sous-alimentation audio ni perte d’horodatage pour Sillage. VLC ne signale aucune perte vidéo ou audio. Les rappels VLC ne mesurent pas le nombre exact d’images distinctes à l’écran.
+
+### Les 266 retards en mémoire
+
+Les [266 retards de la série 20](mesures/perf-20.jsonl) portaient tous sur le HEVC 1080p. Le compteur signale une image livrée au moins 40 ms après son échéance. Il ne faut pas additionner ces retards aux sauts de la fenêtre.
+
+Sur les fichiers locaux Mac dès 1 920 × 1 080, le décodeur utilise deux fils HEVC et jusqu’à trois fils AVC progressif, puis jusqu’à cinq fils AVC en UHD. Entre la Full HD et l’UHD, deux lots peuvent attendre la présentation. En 1080p, chaque lot contient au plus quatre images après le démarrage. Si les trois premières images consomment au moins 75 % du temps qui les sépare à l’écran, la première réserve peut atteindre seize images, 64 Mio ou 640 ms de préparation. Le lecteur vérifie ces bornes à chaque image terminée. Il conserve les dates d’origine. Ce réglage ne s’applique ni au direct ni à tvOS.
+
+[Diagnostic de charge](mesures/reserve-22.jsonl) sur le Mac M5, avec d’autres travaux simultanés. Chaque exécution de l’exemple Rust `chambre` lit un MP4 en mémoire, à cadence réelle et sans son. La version `serie20` est le témoin. La variante `reserve` comprend le nouveau décodage parallèle HD, la réserve et la conversion RGB, avant la modification du filtre AVC. Les 14 exécutions sont toutes conservées. La charge au départ allait de 26,28 à 33,12 lors du diagnostic. La série principale en mémoire s’est déroulée sous une charge bien plus faible. Elle ne démontre donc pas une disparition des retards dans toutes les conditions.
+
+| Film | Images par version | Retards du témoin | Retards avec réserve | Démarrage médian, témoin → réserve | Pic mémoire médian, témoin → réserve |
+|---|---:|---:|---:|---:|---:|
+| H.264 1080p | 600 | 518 | 0 | 366 → 136 ms | 104 → 145 Mio |
+| HEVC 1080p | 600 | 76 | 0 | 332 → 167 ms | 138 → 147 Mio |
+| H.264 4K | 200 | 177 | 174 | 917 → 746 ms | 456 → 484 Mio |
+
+La réserve HD coûte de la mémoire. L’essai 4K sous charge reste insuffisant, avec 1,673 s de retard maximal sur le nouveau lecteur. Ces mesures dépendent de la charge du Mac et ne comptent pas dans les duels contre VLC.
+
+### Contrôle des pixels
+
+En H.264, le filtre diagonal NEON réutilise six lignes de sommes intermédiaires. Le test différentiel compare notamment les 64 combinaisons extrêmes de ces lignes avec le calcul scalaire. La conversion RGB NEON utilise des calculs entiers centrés sur 128. Le test exhaustif compare les 16 777 216 triplets YUV 8 bits au calcul scalaire. Le test macOS relit les trois surfaces après rotation et compare chaque pixel au rendu RGB, y compris le canal d’opacité. Le mode fenêtre convertit directement les images complètes vers la surface partagée si les dimensions sont compatibles. Le repli RGB couvre le redimensionnement et les modifications partielles.
+
+Les [huit flux](mesures/pixels-19.jsonl) et les [huit cas synthétiques](mesures/blocs-20.jsonl) ont été revérifiés avec les décodeurs de cette série. Les fichiers de contrôle sont identiques aux précédents. Les 1 472 images représentent 6 337 585 152 octets YUV comparés à FFmpeg. Ce contrôle indépendant ne mesure pas la qualité de sortie de VLC.
+
+Les 277 tests AVC et les 267 tests HEVC passent, y compris les cas ignorés par défaut. Les suites du lecteur comptent 143 tests sans interface et 163 avec interface, tous réussis.
+
+Le décodage, les files et la conversion de Sillage sont écrits en Rust. Les [liaisons système](mesures/provenance-22.json) incluent les interfaces natives de macOS pour la fenêtre, le son et l’horloge. Les outils de référence emploient libVLC et FFmpeg séparément. La série réutilise le profil de compilation de la série 20 et les mêmes fichiers de test.
+
+Les outils de référence ont été recompilés avec les mêmes sources et le même disque de distribution de VLC. Le chemin de liaison vers libVLC est propre à chaque compilation. Pour recalculer les scores depuis les mesures brutes, lancer les deux commandes suivantes.
+
+```sh
+cargo run --locked --release --example bilan -- --film --duel < mesures/perf-22.jsonl
+cargo run --locked --release --example bilan_av -- --film < mesures/fenetre-22.jsonl
+```
+
 ## Série 20 du 30 décembre 2026
 
 Le [comparatif](README.md) oppose la version Rust de Sillage à libVLC 3.0.24 arm64 en décodage logiciel. Chaque série comprend un échauffement et trois lectures par lecteur pour chacun des quatre films de huit secondes. L’ordre des lecteurs alterne. Les scores excluent les échauffements. Les plages de charge incluent les échauffements et sont relevées au début de chaque passage.

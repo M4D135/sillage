@@ -1,0 +1,89 @@
+{
+  "date": "2026-12-30",
+  "plateforme": "Apple M5",
+  "macOS": "27.2.1",
+  "rustc": "rustc 1.96.1 (31fca3adb 2026-06-26)",
+  "cargo": "cargo 1.96.1 (356927216 2026-06-26)",
+  "xcode": "Xcode 27.3\nBuild version 27C47",
+  "libvlc": "3.0.24",
+  "dmg": "64a89d93cdd30b0e97131743e246373db82d6826ea882d265d46d74b136da2b7",
+  "mac_m5": {
+    "perf": "dcd3b17df158467a78896b17d31386f3d7f35528f2102159bc51723f0fdcb989",
+    "sillage": "6379e617dbeaf3037f9777c1308f12de151a0079ea9b2193b35136ab56aa8c50"
+  },
+  "liens": {
+    "perf": [
+      "/System/Library/Frameworks/Security.framework/Versions/A/Security",
+      "/System/Library/Frameworks/ApplicationServices.framework/Versions/A/ApplicationServices",
+      "/System/Library/Frameworks/CoreGraphics.framework/Versions/A/CoreGraphics",
+      "/System/Library/Frameworks/CoreVideo.framework/Versions/A/CoreVideo",
+      "/System/Library/Frameworks/Carbon.framework/Versions/A/Carbon",
+      "/System/Library/Frameworks/CoreFoundation.framework/Versions/A/CoreFoundation",
+      "/System/Library/Frameworks/AppKit.framework/Versions/C/AppKit",
+      "/System/Library/Frameworks/Foundation.framework/Versions/C/Foundation",
+      "/usr/lib/libSystem.B.dylib",
+      "/usr/lib/libobjc.A.dylib",
+      "/System/Library/Frameworks/QuartzCore.framework/Versions/A/QuartzCore",
+      "/System/Library/Frameworks/IOSurface.framework/Versions/A/IOSurface",
+      "/usr/lib/libiconv.2.dylib",
+      "/System/Library/Frameworks/ColorSync.framework/Versions/A/ColorSync",
+      "/System/Library/Frameworks/CoreServices.framework/Versions/A/CoreServices"
+    ],
+    "sillage": [
+      "/System/Library/Frameworks/CoreGraphics.framework/Versions/A/CoreGraphics",
+      "/System/Library/Frameworks/Security.framework/Versions/A/Security",
+      "/System/Library/Frameworks/ApplicationServices.framework/Versions/A/ApplicationServices",
+      "/System/Library/Frameworks/CoreVideo.framework/Versions/A/CoreVideo",
+      "/System/Library/Frameworks/Carbon.framework/Versions/A/Carbon",
+      "/System/Library/Frameworks/CoreFoundation.framework/Versions/A/CoreFoundation",
+      "/System/Library/Frameworks/AppKit.framework/Versions/C/AppKit",
+      "/System/Library/Frameworks/Foundation.framework/Versions/C/Foundation",
+      "/usr/lib/libSystem.B.dylib",
+      "/usr/lib/libobjc.A.dylib",
+      "/System/Library/Frameworks/QuartzCore.framework/Versions/A/QuartzCore",
+      "/System/Library/Frameworks/IOSurface.framework/Versions/A/IOSurface",
+      "/usr/lib/libiconv.2.dylib",
+      "/System/Library/Frameworks/AudioToolbox.framework/Versions/A/AudioToolbox",
+      "/System/Library/Frameworks/CoreAudio.framework/Versions/A/CoreAudio",
+      "/System/Library/Frameworks/ColorSync.framework/Versions/A/ColorSync",
+      "/System/Library/Frameworks/CoreServices.framework/Versions/A/CoreServices"
+    ]
+  },
+  "profile": "ba589411dbb2c149de42cb202bcf890e7aaf1706de0bf9dd9fc568e5e98443ce",
+  "training": {
+    "264.mp4": "98270753026959c8ee18d44c79b088721f84921a9152965fd29734c08ef8ea22",
+    "265.mp4": "2cc66aba86b1c2a0d39395c42c7e79aead35e5e9bb464188dbb2c5a7486a3470"
+  },
+  "source": {
+    "Cargo.lock": "db427062410b39fa64f6b39ef6eef2274306be38b274c0ad354c60a665f31a26",
+    "Cargo.toml": "62f15168ecef54538e8274f5a33bf618704afea1ad1d39bfdacdcdecb6a15214",
+    "support/profil.rs": "cd0e6d69de87931075c2ed13b9ae4933db3956c55a63e1ddf9431c24220b025c",
+    "src/video.rs": "84ae107959026f27d275649dda76d8282809ed0a6437801f9abf87aebd5c7213",
+    "src/lib.rs": "f8ddd7e276f6b1e543abd7d8b7283f59f275e6edc3356866152ab9c20e1517ad",
+    "src/desktop.rs": "376b5dde1b6d2500e4eb0ca3b7b8ce3acd448c65476f553273ab94890aa32816",
+    "examples/perf.rs": "fb4e1086b45bd809fbe80b9a3edf0c8d387f4f30738c292dee6a20982c3acc2b",
+    "tools/fenetre.py": "1e745bff570ab0b6d2e8b1db0ad28a2e1fbc87afbf08956750b4c735ee9cfea9",
+    "tools/comparer-perf.py": "56594e8ca1af7b0fb62f6997d04ecbda14c4edd50a343a433c60ef2944b29250",
+    "tools/residus/pixels.rs": "350420b150437be90815e67630045ad4e49f20988ea057932c1bb5d30bf1c2ae",
+    "codecs/avc/src/picture_sync.rs": "307ecc0d1f3744842eaec955de4dff1b2eb9e2c4d3d975d26ad4bdd801853a80",
+    "codecs/hevc/src/inter_pred.rs": "b5fab58e2294ff7a7300898cb7f99039599fa4e618b34e9f308d5f1f7254e7c0",
+    "tools/residus/pixels.py": "9877e45c22cde8779f88cf303446c18ec6a9f960482a2631aeaa4f0e761bc7fb",
+    "codecs/avc/src/threading.rs": "5c3faa89cebee65d438ccb33766150441d047a110e246b4102945fcaefeaf9cd",
+    "codecs/hevc/src/parallel.rs": "0a8f49f35fae98c4387d233dccfdb9c328ed403ed643419b7ca6d15d1a679ebd",
+    "codecs/hevc/src/decoder.rs": "b6aaaa8cf9be35f029d0c8928186b361ae704d3e10d6f27fdbcef3fccda37928",
+    "src/macos.rs": "264eaf8d4ae7b17b5758df334c9b02f73b13b7d72c55169c8c743dab4decd644",
+    "src/window.rs": "3a15a9e74c1e174242e3b7995f47e6a010d24c5997f8e4c7475c9bcc2fc35bf0",
+    "examples/surface.rs": "cd03147507cc88b1228d49ab6388bcd7c80806217859fb9eec94521fc59e1f3e",
+    "codecs/avc/src/simd/mod.rs": "ee0a1c4e8d91adfe9e4c72624078940da576ea4423a8281c12b72c88b9477e96",
+    "codecs/avc/src/simd/neon.rs": "a8c6ed919641100ceda9db76796ac1ba1a8e246b9b43ec5ef5f63ce45ab13906",
+    "examples/chambre.rs": "227799aa623a250c89ea6132adc2e966e752de1e9634bfd48a4875a779dea6a4",
+    "tools/fenetre-vlc.m": "283537311a7e2217708cbf4dbc6319e19937893fed721d2e9eb0257137725fca",
+    "tools/perf-vlc.c": "122c6541bf759a9b4d64845e205a5047d254b1e2f1ba3b2d2408e8a8f5a9ac46",
+    "examples/bilan.rs": "8808e65759b96d95e1fac4e311d78001a5bdb120a749ec9017d6013a7b4cf421",
+    "examples/bilan_av.rs": "2c0f0f3511a03bf5a47fb89a61c8f482cf6d33f04f0da32785fc17b309f3e417"
+  },
+  "outils": {
+    "perf-vlc": "fa25088bc17fa1a2ca0fe32673754b302c9d48f31a65de0b9b19b642b853b3dd",
+    "fenetre-vlc": "fd6b0127b26994c5f15aeb8415ecc38646e5e0169f47952b1f73e9c19c3dc279"
+  }
+}
