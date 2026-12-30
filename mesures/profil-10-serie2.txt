@@ -1,0 +1,41 @@
+Sillage 0.10.0 · H.264 1080p ×32 · sans suppression des symboles
+Sort by top of stack, same collapsed (when >= 5):
+        rust_h264::cabac::CabacReader::decode_residual_cabac_field::h6d33347f04d6c9fe  (in perf-symbols)        611
+        rust_h264::chroma::_$LT$impl$u20$rust_h264..slice_context..SliceContext$LT$P$GT$$GT$::decode_chroma_residual_cabac::h9f3c84e7735d22ae  (in perf-symbols)        316
+        rust_h264::decode_cabac::_$LT$impl$u20$rust_h264..slice_context..SliceContext$LT$P$GT$$GT$::decode_cabac_mb::hb6bc2dd99b339e1f  (in perf-symbols)        295
+        rust_h264::deblock::filter_frame_inner::hfd578d2c2deb29c1  (in perf-symbols)        279
+        rust_h264::decoder::run_slice_px::hf8a4395c456239f3  (in perf-symbols)        241
+        _dyld_start  (in dyld)        182
+        rust_h264::simd::neon::deblock_luma_lines::h2d257ac08fa03b2b  (in perf-symbols)        169
+        rust_h264::slice_context::SliceContext$LT$P$GT$::derive_direct_mvs::h2f66da0e41729c8f  (in perf-symbols)        122
+        rust_h264::cabac::CabacReader::decode_intra_mb_type::h6b7947a5f7baf4f1  (in perf-symbols)        120
+        rust_h264::inter_pred::luma_mc_stride::h8d07c31b44033d02  (in perf-symbols)        106
+        sillage::video::Picture::render::h9e2e2ab54d6094a2  (in perf-symbols)        97
+        mach_msg2_trap  (in dyld)        75
+        _platform_memcmp  (in libsystem_platform.dylib)        66
+        rust_h264::chroma::_$LT$impl$u20$rust_h264..slice_context..SliceContext$LT$P$GT$$GT$::predict_chroma_part::h34ac4e00403bab22  (in perf-symbols)        66
+        rust_h264::slice_context::SliceContext$LT$P$GT$::decode_b_skip_mb::h6f9029b0fb601ded  (in perf-symbols)        65
+        rust_h264::slice_context::SliceContext$LT$P$GT$::finalize_mb_info_range::h41738f10d91d7ef9  (in perf-symbols)        62
+        rust_h264::slice_context::SliceContext$LT$P$GT$::stationary_skip::h9add3dc23cec364e  (in perf-symbols)        50
+        rust_h264::slice_context::SliceContext$LT$P$GT$::reconstruct_luma_4x4_block::h584d02a685870833  (in perf-symbols)        35
+
+Sillage 0.10.0 · H.265 1080p ×32 · sans suppression des symboles
+Sort by top of stack, same collapsed (when >= 5):
+        rust_h265::residual_coding::decode_residual_coding::h6b46642f1718c482  (in perf-symbols)        944
+        rust_h265::inter_pred::motion_compensation_pu::h767cae12cd019d41  (in perf-symbols)        372
+        rust_h265::cu_tree::decode_prediction_unit::hd271f5a7a764355f  (in perf-symbols)        355
+        sillage::video::Picture::render::h9e2e2ab54d6094a2  (in perf-symbols)        241
+        _platform_memmove  (in libsystem_platform.dylib)        200
+        rust_h265::inter_pred::mc_luma_i16::h564fab58ea46ac7f  (in perf-symbols)        198
+        rust_h265::cu_tree::decode_coding_unit::h1d4964a1456e1d79  (in perf-symbols)        144
+        rust_h265::cu_tree::refill::hb66f214685ac3432  (in perf-symbols)        139
+        _platform_memcmp  (in libsystem_platform.dylib)        135
+        rust_h265::inter_pred::motion_compensation_pu::_$u7b$$u7b$closure$u7d$$u7d$::he8180ad8b146faa1  (in perf-symbols)        132
+        rust_h265::sao::sao_band_filter::h626e8aa53397b7e1  (in perf-symbols)        129
+        rust_h265::cu_tree::decode_transform_unit::h1ec3870afc9a86b6  (in perf-symbols)        97
+        rust_h265::sao::sao_edge_filter::h4fabc9c17dfe7a54  (in perf-symbols)        82
+        rust_h265::deblock::luma_vertical_edges::he2f4e55cf9be6dc3  (in perf-symbols)        78
+        rust_h265::inter_pred::motion_compensation_pu::_$u7b$$u7b$closure$u7d$$u7d$::hedc6136ad54c1f52  (in perf-symbols)        75
+        rust_h265::nal::remove_emulation_prevention::h84e13147fddd4fe8  (in perf-symbols)        56
+        rust_h265::inter_pred::copy_integer::h799aa76ef83b43b2  (in perf-symbols)        54
+        rust_h265::inter_pred::mc_chroma::hc1f8b0e3c1f39bbe  (in perf-symbols)        47

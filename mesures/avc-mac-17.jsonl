@@ -1,0 +1,16 @@
+{"variant": "base", "trial": 1, "cpu_s": 1.3655299999999992, "wall_s": 1.0851514589994622, "height": 1080, "threads": 2, "frames": 200, "fps": 184.30606929691197, "yuv_crc32": "6bd7172f"}
+{"variant": "rows", "trial": 1, "cpu_s": 1.3356720000000006, "wall_s": 0.8326187919992663, "height": 1080, "threads": 2, "frames": 200, "fps": 240.20596450839685, "yuv_crc32": "6bd7172f"}
+{"variant": "rows", "trial": 2, "cpu_s": 1.337364, "wall_s": 0.8343766250000044, "height": 1080, "threads": 2, "frames": 200, "fps": 239.699907700553, "yuv_crc32": "6bd7172f"}
+{"variant": "base", "trial": 2, "cpu_s": 1.373175999999999, "wall_s": 1.0902173750000657, "height": 1080, "threads": 2, "frames": 200, "fps": 183.44965379036265, "yuv_crc32": "6bd7172f"}
+{"variant": "base", "trial": 3, "cpu_s": 1.3731990000000014, "wall_s": 1.0904253340013383, "height": 1080, "threads": 2, "frames": 200, "fps": 183.41466743632583, "yuv_crc32": "6bd7172f"}
+{"variant": "rows", "trial": 3, "cpu_s": 1.3427949999999989, "wall_s": 0.8363931249987218, "height": 1080, "threads": 2, "frames": 200, "fps": 239.12200378297663, "yuv_crc32": "6bd7172f"}
+{"variant": "rows", "trial": 4, "cpu_s": 1.3961450000000006, "wall_s": 0.8639370830005646, "height": 1080, "threads": 2, "frames": 200, "fps": 231.4983393297279, "yuv_crc32": "6bd7172f"}
+{"variant": "base", "trial": 4, "cpu_s": 1.3771900000000006, "wall_s": 1.0935509169994475, "height": 1080, "threads": 2, "frames": 200, "fps": 182.89043234381106, "yuv_crc32": "6bd7172f"}
+{"variant": "base", "trial": 1, "cpu_s": 5.047318999999998, "wall_s": 3.9735066249995725, "height": 2160, "threads": 2, "frames": 200, "fps": 50.33337524635976, "yuv_crc32": "695d827b"}
+{"variant": "rows", "trial": 1, "cpu_s": 4.957909000000001, "wall_s": 3.003490958000839, "height": 2160, "threads": 2, "frames": 200, "fps": 66.5891799897818, "yuv_crc32": "695d827b"}
+{"variant": "rows", "trial": 2, "cpu_s": 5.129435999999998, "wall_s": 3.098296541000309, "height": 2160, "threads": 2, "frames": 200, "fps": 64.55160032403757, "yuv_crc32": "695d827b"}
+{"variant": "base", "trial": 2, "cpu_s": 5.105193, "wall_s": 4.019190041999536, "height": 2160, "threads": 2, "frames": 200, "fps": 49.76126978571546, "yuv_crc32": "695d827b"}
+{"variant": "base", "trial": 3, "cpu_s": 5.456204, "wall_s": 4.282009041000492, "height": 2160, "threads": 2, "frames": 200, "fps": 46.7070475762634, "yuv_crc32": "695d827b"}
+{"variant": "rows", "trial": 3, "cpu_s": 5.1014630000000025, "wall_s": 3.092522082999494, "height": 2160, "threads": 2, "frames": 200, "fps": 64.67213317552653, "yuv_crc32": "695d827b"}
+{"variant": "rows", "trial": 4, "cpu_s": 5.1999429999999975, "wall_s": 3.1430924579999555, "height": 2160, "threads": 2, "frames": 200, "fps": 63.63159934762658, "yuv_crc32": "695d827b"}
+{"variant": "base", "trial": 4, "cpu_s": 5.268696000000006, "wall_s": 4.164207166000779, "height": 2160, "threads": 2, "frames": 200, "fps": 48.028350182221125, "yuv_crc32": "695d827b"}

@@ -1,0 +1,43 @@
+bilan relevé complet accepté
+bilan temps CPU identique rejeté
+bilan user_s rejeté
+bilan sha256 rejeté
+bilan frames rejeté
+bilan max_late_us rejeté
+bilan fps_10_185 rejeté
+bilan late_frames rejeté
+bilan ordre modifié rejeté
+bilan relevé tronqué rejeté
+bilan_av relevé complet accepté
+bilan_av temps CPU identique rejeté
+bilan_av user_s rejeté
+bilan_av sha256 rejeté
+bilan_av frames rejeté
+bilan_av max_late_us rejeté
+bilan_av draws rejeté
+bilan_av dac_frames rejeté
+bilan_av mute rejeté
+bilan_av underruns rejeté
+bilan_av stamps_s rejeté
+bilan_av ordre modifié rejeté
+bilan_av relevé tronqué rejeté
+bilan_codec relevé complet accepté
+bilan_codec frames rejeté
+bilan_codec threads rejeté
+bilan_codec trial rejeté
+bilan_codec version rejeté
+bilan_codec height rejeté
+bilan_codec codec rejeté
+bilan_codec yuv_crc32 rejeté
+bilan_codec cpu_s rejeté
+bilan_codec relevé tronqué rejeté
+bilan_codec ajout rejeté
+bilan_codec ordre modifié rejeté
+bilan_codec HEVC 720p CPU 0.12-M5 × 1 rejeté
+bilan_codec HEVC 720p CPU 0.12-M5 × 2 rejeté
+bilan_codec HEVC 720p CPU 0.13-M5 × 1 rejeté
+bilan_codec HEVC 720p CPU 0.13-M5 × 2 rejeté
+bilan_codec HEVC 1080p CPU 0.12-M5 × 1 rejeté
+bilan_codec HEVC 1080p CPU 0.12-M5 × 2 rejeté
+bilan_codec HEVC 1080p CPU 0.13-M5 × 1 rejeté
+bilan_codec HEVC 1080p CPU 0.13-M5 × 2 rejeté

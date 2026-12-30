@@ -1,0 +1,105 @@
+# Décodeurs intégrés à Sillage
+
+Les deux bibliothèques sont des versions locales modifiées. Les versions des paquets indiquent leur base amont. Les manifestes privés utilisent uniquement les bibliothèques, sans les exemples ni leurs dépendances graphiques. Les 62 fichiers Rust des deux dossiers `src` ont été repris des paquets vérifiés. Les README et les textes MIT et Apache-2.0 de chaque projet sont conservés à l’identique. Les références aux exemples et aux commandes dans ces deux README concernent les dépôts d’origine.
+
+| Base amont et révision | Empreinte SHA-256 du paquet Cargo |
+|---|---|
+| [rust_h264 0.6.1](https://github.com/roticv/rust_h264/tree/64363352b2796624da4d86b7b4ee3ff2ba9f69e7) · [MIT](avc/LICENSE-MIT) · [Apache-2.0](avc/LICENSE-APACHE) | `49a852e1544c48fba7d072620420c602f195092e3774655584ef5e4e6fd056a9` |
+| [rust_h265 0.5.0](https://github.com/roticv/rust_h265/tree/81ac0ad248ce9e7edd74a7410db0daa147d68d25) · [MIT](hevc/LICENSE-MIT) · [Apache-2.0](hevc/LICENSE-APACHE) | `136c8cbd70fc2e95b3d40a089a06f8af6a5d913aae29954ef26faf78369773f6` |
+
+## Modifications locales du 29 décembre 2026
+
+- AVC, `cabac.rs`, `decoder.rs` et `dpb.rs`. La table CABAC de 8 Kio fournit les transitions, le décalage et la plage déjà renormalisée du symbole le moins probable. Un test de seuil donne le décalage du symbole le plus probable. Évite une copie quand une image ne sert pas de référence et ne requiert aucune opération de gestion de la mémoire.
+- AVC, `inter_pred.rs` et `simd/neon.rs`. Interpolation des chromas sur un seul axe, pondérations implicites et cas neutres. La suggestion du Spark sous Glimmer a été adaptée au noyau NEON existant. Les positions aux bords conservent le calcul par échantillon.
+- AVC, `slice_context.rs` et `deblock.rs`. Écriture directe des macroblocs sans mouvement et sans résidu en 8 bits 4:2:0 progressif, avec contrôles des références et des poids. Les index identiques ne demandent qu’une recherche de référence. Le filtre évite les arêtes internes sans coefficients dont la force est nulle.
+- HEVC, `cabac.rs` et `cabac_tables.rs`. Même précalcul de la plage et du décalage dans les entrées de 64 bits de la table des transitions. Les deux bibliothèques vérifient ces changements contre leur calcul de référence.
+- HEVC, `inter_pred.rs`. Copie directe des échantillons entiers en 8 bits à l’intérieur des plans. Moyenne directe lorsque les deux références restent immobiles et que les deux poids sont implicites et égaux. Le chemin conserve les attentes de fin de filtrage des lignes de référence.
+- HEVC, `sao.rs`. Filtrage par bande sur les échantillons contigus et calcul des voisins uniquement si nécessaire, avec une contribution d’Antigravity adaptée pour saturer les additions.
+
+### 30 décembre 2026 · H.264 en parallèle
+
+- Dans `avc/src/deblock.rs`, `decoder.rs`, `dpb.rs` et `mv_pred.rs`, le décodeur publie les quatre indicateurs de mouvement quasi nul par macrobloc avec les lignes de référence terminées. Une prédiction spatiale directe peut les consulter sans attendre l’image complète. Cela concerne les références progressives à tranche unique avec inférence 8×8. La prédiction temporelle et les cas sans indicateur continuent de consulter la table complète.
+- Dans `avc/src/threading.rs`, les images progressives à tranche unique qui ne servent pas de référence évitent une seconde allocation des plans. Le filtrage des arêtes reste actif. Un test différentiel vérifie les quatre coins, les deux listes de prédiction et l’abandon d’une image. Le lecteur Mac utilise `with_spatial_rows(false)` pour éviter le surcoût observé en lecture 4K à vitesse normale. Sur tvOS la publication par ligne reste active. Les deux modes sont confrontés au décodeur série sur le corpus amont. Voir les [mesures AVC](../AVC-CHAMBRE.md).
+
+### Sillage 0.15
+
+Les bases et les licences restent celles du tableau ci-dessus. Les adaptations portent sur les fichiers suivants.
+
+- Dans `avc/src/inter_pred.rs`, `avc/src/simd/{mod,neon,scalar,x86}.rs`, `avc/src/slice_context.rs` et `avc/src/mv_pred.rs`, la compensation de mouvement luminance fractionnaire traite des blocs complets de largeurs 4, 8 et 16 en NEON (fenêtre glissante verticale, filtres horizontaux à deux chargements `vext`/`vextq`, passe séparable 2D, pondérations unidirectionnelles et bidirectionnelles vectorisées, écriture directe en mémoire avec pas de ligne et réutilisation verticale chroma 1D). Un test différentiel (`sillage_v15_block_and_weights_match_scalar`) couvre ces noyaux contre la référence scalaire. Les blocs hors limites et les autres architectures conservent leur repli sûr.
+- Dans `avc/src/decode_cabac.rs`, la pondération s’applique à la partition utile. Dans `avc/src/cabac.rs`, le rechargement du registre lit une paire big-endian (avec test sur paires complètes, partielles et absentes) et `get_cabac_bypass_bits` groupe les lectures de contournement (MVD et suffixes Exp-Golomb des résiduels), vérifié par le test différentiel `avc_bypass_bits_matches_loop`.
+- Dans `avc/src/deblock.rs`, deux prédictions uniformes permettent une seule comparaison du mouvement par bord sans ignorer les coefficients non nuls, `QpMemo` passe à un cache direct à 4 entrées et les paramètres d’arêtes uniformes 8/10 bits (`LANES == 4`) sont précalculés en table `const`.
+- Dans `avc/src/threading.rs`, un pool persistant de fils de travail remplace la création d’un fil par image.
+- Dans `hevc/src/inter_pred.rs`, la première passe du filtre bidimensionnel conserve des lignes contiguës à la largeur du bloc, et l’arrondi/moyenne bidirectionnelle 8 bits (`PixelSink::done`, `bi_average_row`) utilise des noyaux NEON sans branchement. Dans `hevc/src/residual_coding.rs`, la table 2D `group` des sous-blocs est remplacée par un masque de bits `u64`.
+
+Les [comparaisons YUV](../mesures/plans-15.jsonl) portent sur le code lié au lecteur M5. Les corpus amont restent externes.
+
+### Sillage 0.14
+
+- En AVC, `cabac.rs` sélectionne une fois par bloc la table des niveaux supérieurs à un. La lecture unaire conserve le contexte localement et écrit son état final une fois. Le décalage et la recharge des lectures de contournement sont partagés. Ces changements adaptent une proposition de Glimmer sur le Spark. Le calcul principal des transitions est inchangé.
+- En HEVC, `cabac.rs` décode deux bits de contournement par deux lectures successives et reprend la division groupée dès trois bits. Le test différentiel de la version précédente vérifie la position et les registres du lecteur.
+- Dans `deblock.rs`, chaque mot de 64 bits rassemble les forces des deux moitiés de quatre arêtes de luminance. Le filtre traite les arêtes actives dans l’ordre initial. Les deux orientations ont chacune leur parcours. Le filtre écrit les deux côtés ensemble lorsque les deux sont modifiables. Le test compare les positions et les deux forces à des lectures indépendantes.
+- Dans `sao.rs`, le calcul des plans utiles par rangée reprend une proposition d’Antigravity. La copie inclut les voisins verticaux et diagonaux, ainsi que toutes les rangées en présence de blocs protégés. Le chemin NEON traite les contours 8 bits par groupes de seize échantillons, avec une addition saturée et un test différentiel contre la formule scalaire. Les autres profondeurs conservent leur chemin générique.
+- En HEVC, `cu_tree.rs` construit sur la pile les candidats à la fusion jusqu’à l’indice demandé. Le plafond de cinq vient de l’en-tête de tranche. Dans les tests unitaires, chaque sélection est comparée à celle de la liste complète. Dans `sao.rs`, les corrections de bande 8 bits utilisent aussi NEON, avec vérification des 32 origines de bande, des saturations et des fins de ligne.
+- En HEVC, `residual_coding.rs` spécialise le même calcul pour les transformations 8 bits sans matrice de mise à l’échelle, contournement, adaptation Rice persistante, alignement CABAC ou précision étendue. Un test différentiel compare les coefficients et l’état du décodeur arithmétique sur 384 entrées.
+- En AVC, `mv_pred.rs` calcule la médiane des deux composantes par minimum et maximum. Deux voisins de référence zéro et de même mouvement donnent directement la médiane, avant la correction par le bloc colocalisé. Dans `slice_context.rs`, une prédiction spatiale écrite à l’identique sur les seize blocs évite une seconde comparaison. Dans `decoder.rs` et `decode_cabac.rs`, un macrobloc sauté d’une image vierge conserve les différences de mouvement déjà nulles. Les tranches complémentaires les remettent à zéro explicitement.
+- Dans le filtre AVC `deblock.rs`, deux arêtes de chrominance à huit échantillons partagent les seize voies du même calcul si les paramètres sont identiques. Les indices de quantification différents, les plans tronqués et les profondeurs supérieures gardent leur chemin individuel. Le test différentiel couvre les deux directions. La carte des coefficients significatifs dans `cabac.rs` utilise directement la position pour les contextes linéaires. Les tables des blocs 8×8 et des coefficients continus en 4:2:2 restent actives.
+- Dans le filtre AVC, un macrobloc inter sans résidu, de mouvement uniforme, peut aussi être ignoré en entier si chaque voisin présent à gauche ou en haut a les mêmes propriétés, les mêmes références, les mêmes POC et les mêmes vecteurs. Les tests comparent les arêtes ignorées au calcul normal des forces de bord.
+
+### Sillage 0.13
+
+- En AVC, `deblock.rs` et `slice_context.rs` conservent une prédiction unique quand les deux listes et les deux vecteurs sont identiques sur les seize blocs. Les autres macroblocs stockent seize prédictions. Les deux tables de POC restent développées pour la prédiction temporelle.
+- Les changements du filtre, adaptés de la proposition d’Antigravity, portent sur les forces de bord entre macroblocs uniformes sans résidu, la réutilisation des paramètres de quantification et les paramètres Cb/Cr. La mémoïsation reste locale à une invocation pour un type de pixel et deux décalages de chrominance fixes.
+- En HEVC, `decoder.rs` copie une plage contiguë par plan quand le recadrage est uniquement vertical. Le chemin par lignes reste actif si la largeur change. Le test couvre le monochrome, le 4:2:0, le 4:2:2 et le 4:4:4.
+- Dans `cabac.rs`, une adaptation de la proposition de Glimmer sur le Spark traite directement les lectures de zéro ou un bit. Deux à quatre bits peuvent être lus sans recharge quand le bit sentinelle reste dans les seize bits de poids faible. Le test différentiel vérifie aussi la position et les registres de fin.
+
+### Sillage 0.12
+
+- En HEVC, `cabac.rs` recharge les registres par paires d’octets, avec remplissage par zéro lorsqu’un octet manque.
+- Les sources du décodeur AVC retenu restent identiques à celles de la 0.11. Les variantes de recharge CABAC et de déquantification des coefficients chromatiques introduisaient un surcoût mesuré. Les résultats des [32 essais isolés](../mesures/avc-isolation-12.jsonl) et le correctif exploratoire `tools/residus/avc-essai-12.patch` restent disponibles dans le dépôt.
+- En HEVC, `residual_coding.rs` permute à la compilation les cinq tables de contextes selon les trois ordres de parcours. Dans un groupe, chaque décision écrit à l’indice courant et seule une décision positive fait avancer cet indice. La position zéro reste implicite quand les quinze autres positions d’un groupe intérieur codé sont nulles.
+- Dans `inter_pred.rs`, la proposition d’Antigravity pour les bords réplique les extrémités et copie la partie intérieure sur huit bits. Les plans incomplets et les profondeurs supérieures gardent la lecture scalaire. Quand les deux références désignent exactement la même image et que leurs vecteurs coïncident, la prédiction double sans pondération se réduit à une prédiction simple. Les tests comparent les bords et les arrondis aux formules scalaires. La copie des blocs entiers choisit sa largeur avant la boucle de lignes.
+- Dans `sao.rs`, les plans dont les cinq corrections sont nulles ne nécessitent aucun filtrage. Cette adaptation d’une piste du Spark attend la lecture des trois plans, car Cr hérite du type et de la direction de Cb avant de recevoir ses propres corrections. Une copie de référence reste nécessaire pour les voisins des autres blocs.
+
+### Sillage 0.11
+
+- En AVC, `decoder.rs` et `decode_cabac.rs` gardent le contexte entre macroblocs séquentiels, isolent la prédiction des blocs sautés et évitent de recopier des métadonnées aussitôt remplacées. Une image sans usage comme référence garde les identifiants nécessaires au filtre et économise les deux tableaux de prédiction temporelle. Le décodeur refuse une promotion incohérente en référence en cours d’image.
+- En AVC, `slice_context.rs` exploite les vecteurs directs déjà nuls et partage le calcul des références hors MBAFF. Dans `chroma.rs`, les deux plans partagent les mêmes voisins hors MBAFF. Un bloc avec seulement un coefficient constant reçoit directement cette valeur après arrondi.
+- En AVC, `deblock.rs` calcule ensemble les quatre forces d’une arête et partage les paramètres de quantification des arêtes internes, à partir du travail d’Antigravity. Le test différentiel compare 4 096 vecteurs de quatre forces au calcul individuel.
+- En AVC, `mv_pred.rs` court-circuite la recherche du second voisin lorsque le premier impose déjà un vecteur P nul. Pour une prédiction B directe spatiale, deux voisins de la même tranche qui donnent des références et vecteurs nuls dans les deux listes suffisent à fixer les deux médianes. `slice_context.rs` traite explicitement la pondération à parts égales. `deblock.rs` répartit chaque seuil entre les lignes du segment et évite les filtres à seuil nul. Le test différentiel compare les 625 combinaisons de quatre forces sur 52 indices, pour deux profondeurs et deux tailles de segments.
+- En HEVC, `deblock.rs` évite des lectures de voisinage quand la force est nulle. Il laisse de côté les arêtes dont le seuil bêta est nul et les demi-arêtes protégées des deux côtés.
+- En HEVC, `cabac.rs` groupe jusqu’à seize décisions équiprobables, avec une seule recharge possible. Le chemin bit à bit reste disponible pour les autres cas. Le test compare les bits, la plage, le registre et la position de lecture après 673 200 combinaisons.
+- En HEVC, `residual_coding.rs` partage l’état des voisins entre la détection du groupe et la carte des coefficients. Pour les groupes sans reste à décoder, à échelle uniforme et sans contournement de la quantification, le décodeur calcule directement les niveaux et la parité du signe caché. Les autres cas conservent le traitement complet.
+
+- En HEVC, le traitement des groupes à un coefficient dans `residual_coding.rs` reprend une proposition du Spark sous Glimmer, adaptée au décodeur local. Les groupes concernés n’ont pas de signe caché. Le calcul spécialisé conserve l’ordre des décisions CABAC et l’alignement du signe. Il exclut les matrices particulières, le contournement de la quantification, les coefficients élargis et l’adaptation persistante du paramètre de Rice.
+- En HEVC, `decoder.rs` et `slice.rs` reconnaissent le cas où toutes les pondérations actives sont neutres. Pour chaque plan des deux listes, le poids doit être exactement la puissance de deux du dénominateur et le décalage doit être nul. Le test vérifie les arrondis des prédictions simple et double de 8 à 12 bits.
+
+## Tests avec les corpus amont
+
+`cargo test --release --locked` lance les tests de Sillage avec ses médias synthétiques. Les tests internes des bibliothèques demandent en plus les dossiers `testdata` correspondants, absents des paquets Cargo. Ces médias externes de validation restent hors du ZIP et du dépôt. Une commande `--workspace` exige aussi ces fichiers.
+
+Pour reproduire le contrôle complet, depuis le dépôt, définir `corpus` vers un nouvel emplacement de travail et exécuter dans Bash les commandes suivantes. Elles vérifient les archives avant d’extraire les seuls dossiers de test. Laisser les liens absents avant exécution.
+
+```bash
+set -eu
+mkdir "${corpus:?dossier de travail absolu}"
+for c in 264 265; do
+    if [ "$c" = 264 ]; then
+        rev=64363352b2796624da4d86b7b4ee3ff2ba9f69e7
+        hash=61ba756e4983541ed161b2bff6ed8ac032eb6715751a8013b805ead9f26cbe49
+        path=avc
+    else
+        rev=81ac0ad248ce9e7edd74a7410db0daa147d68d25
+        hash=45d3c7ad081d6615a557d5fa1def221649bd48b59ec4272b64962d5585df5bea
+        path=hevc
+    fi
+    curl -fsSL "https://codeload.github.com/roticv/rust_h$c/tar.gz/$rev" -o "$corpus/$c.tar.gz"
+    printf '%s  %s\n' "$hash" "$corpus/$c.tar.gz" | shasum -a 256 -c -
+    mkdir "$corpus/$c"
+    tar -xzf "$corpus/$c.tar.gz" -C "$corpus/$c" --strip-components=1 "rust_h$c-$rev/testdata"
+    test ! -e "codecs/$path/testdata"
+    ln -s "$corpus/$c/testdata" "codecs/$path/testdata"
+done
+RUST_H265_WPP_DIR="$corpus/265/testdata" cargo test --release --locked -p rust_h264 -p rust_h265 --lib -- --include-ignored --test-threads=2
+unlink codecs/avc/testdata
+unlink codecs/hevc/testdata
+```

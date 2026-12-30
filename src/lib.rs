@@ -1,0 +1,708 @@
+//! Lecture locale et HLS par piste. Une lecture indépendante par piste borne les files de restitution.
+#![deny(unsafe_code)]
+#[cfg(any(target_os = "tvos", all(feature = "desktop", target_os = "macos")))]
+#[allow(unsafe_code)]
+mod apple_clock;
+#[cfg(all(feature = "desktop", target_os = "macos"))]
+#[allow(unsafe_code)]
+pub mod macos;
+mod subtitles;
+mod webvtt;
+pub use subtitles::Subtitles;
+mod dash;
+mod fragment;
+mod hls;
+mod timed_text;
+mod timing;
+mod transport;
+mod ts;
+pub use ts::pcr::PcrMonitor;
+mod video;
+pub use transport::Media;
+
+use anyhow::{Context, Result, bail, ensure};
+use std::fs::File;
+use std::path::Path;
+use symphonia::core::{
+    codecs::video::well_known::{CODEC_ID_H264, CODEC_ID_HEVC, extra_data::*},
+    formats::{FormatReader, Track, TrackType, probe::Hint, well_known::FORMAT_ID_ISOMP4},
+    io::MediaSourceStream,
+    packet::Packet,
+};
+use symphonia::default::{get_codecs, get_probe};
+use timing::Timing;
+pub use video::{Frame, rgb_crc};
+
+/// Une livraison ordonnée au fil de présentation.
+pub struct VideoUpdate {
+    pub pts: i64,
+    data: UpdateData,
+}
+enum UpdateData {
+    Ready(Frame),
+    Yuv(video::Prepared),
+}
+impl From<Frame> for VideoUpdate {
+    fn from(frame: Frame) -> Self {
+        Self {
+            pts: frame.pts,
+            data: UpdateData::Ready(frame),
+        }
+    }
+}
+impl VideoUpdate {
+    /// Fournir le tampon de l’image précédente, vide pour la première.
+    pub fn apply(self, pixels: Vec<u32>) -> Result<Frame> {
+        match self.data {
+            UpdateData::Ready(f) => Ok(f),
+            UpdateData::Yuv(p) => {
+                let mut frame = p.render(pixels)?;
+                frame.pts = self.pts;
+                Ok(frame)
+            }
+        }
+    }
+}
+use video::Video;
+
+pub type Stereo = [f32; 2];
+
+pub fn open(path: &Path) -> Result<Box<dyn FormatReader>> {
+    let file = File::open(path).with_context(|| format!("Ouverture de {}", path.display()))?;
+    ensure!(file.metadata()?.is_file(), "Fichier local ordinaire requis");
+    let stream = MediaSourceStream::new(Box::new(file), Default::default());
+    let mut hint = Hint::new();
+    if let Some(ext) = path.extension().and_then(|s| s.to_str()) {
+        hint.with_extension(ext);
+    }
+    let probe = |s| get_probe().probe(&hint, s, Default::default(), Default::default());
+    match probe(stream) {
+        Err(symphonia::core::errors::Error::DecodeError(
+            "isomp4 (hvcC): atom size is greater than 1 kb",
+        )) => {
+            let src = timing::MovieView::x265(path)?;
+            Ok(probe(MediaSourceStream::new(
+                Box::new(src),
+                Default::default(),
+            ))?)
+        }
+        result => Ok(result?),
+    }
+}
+
+enum Reader {
+    File(Box<dyn FormatReader>),
+    Transport(Box<transport::Feed>),
+    Fragment(Box<fragment::Feed>),
+}
+
+pub struct Input {
+    reader: Reader,
+    start: i64,
+    pub duration_us: Option<i64>,
+    track: Track,
+    time: Timing,
+    pub subtitles: Subtitles,
+    pub grayscale: bool,
+}
+
+impl Input {
+    pub fn select(path: &Path, kind: TrackType, id: Option<u32>) -> Result<Option<Self>> {
+        Media::new(path, None)?.select(kind, id, 0)
+    }
+
+    fn local(path: &Path, kind: TrackType, id: Option<u32>, start: i64) -> Result<Option<Self>> {
+        let mut reader = open(path)?;
+        let track = match id {
+            Some(id) => reader
+                .tracks()
+                .iter()
+                .find(|t| t.id == id && t.track_type() == Some(kind))
+                .with_context(|| format!("Piste {kind:?} {id} introuvable"))?,
+            None => match reader.default_track(kind) {
+                Some(t) => t,
+                None => return Ok(None),
+            },
+        }
+        .clone();
+        let mut time = if reader.format_info().format == FORMAT_ID_ISOMP4 {
+            Timing::read(path, track.id, start, kind == TrackType::Video)?
+        } else {
+            Timing::default()
+        };
+        let duration_us = time.duration_us.or_else(|| {
+            let t = track.time_base?;
+            let n = track.duration?.get();
+            (i128::from(n) * i128::from(t.numer.get()) * 1_000_000 / i128::from(t.denom.get()))
+                .try_into()
+                .ok()
+        });
+        // Une piste MP4 peut finir avant sa voisine, notamment après une édition vide.
+        if time.duration_us.is_some_and(|end| start >= end) {
+            return Ok(None);
+        }
+        if time.seek.1 > 0 {
+            use symphonia::core::{
+                formats::{SeekMode, SeekTo},
+                units::Timestamp,
+            };
+            let seek = SeekTo::Timestamp {
+                ts: Timestamp::new(time.seek.1),
+                track_id: track.id,
+            };
+            match reader.seek(SeekMode::Accurate, seek) {
+                Ok(hit)
+                    if hit.actual_ts.get() == time.seek.1
+                        || kind == TrackType::Audio && hit.actual_ts.get() <= time.seek.1 =>
+                {
+                    time.skip_samples(time.seek.0)?;
+                }
+                _ => {
+                    reader = open(path)?;
+                    time.seek = (0, 0);
+                }
+            }
+        }
+        Ok(Some(Self {
+            reader: Reader::File(reader),
+            start,
+            duration_us,
+            track,
+            time,
+            subtitles: Subtitles::default(),
+            grayscale: false,
+        }))
+    }
+
+    fn interval(&self) -> (i64, i64) {
+        let (start, end) = match &self.reader {
+            Reader::Fragment(feed) => feed.interval(),
+            Reader::Transport(feed) => (feed.video_floor, i64::MAX),
+            _ => (0, i64::MAX),
+        };
+        (
+            start.max(self.start),
+            end.min(self.time.duration_us.unwrap_or(i64::MAX)),
+        )
+    }
+
+    fn packet(&mut self) -> Result<Option<(i64, Packet, bool)>> {
+        let reader = match &mut self.reader {
+            Reader::Transport(feed) => {
+                return feed.packet(&mut self.track, &mut self.time.duration_us);
+            }
+            Reader::Fragment(feed) => {
+                return feed.packet(&mut self.track, &mut self.time.duration_us);
+            }
+            Reader::File(reader) => reader,
+        };
+        let base = self.track.time_base.context("Base de temps absente")?;
+        while let Some(p) = reader.next_packet()? {
+            if p.track_id == self.track.id {
+                let pts = self
+                    .time
+                    .pts(p.pts.get(), base.numer.get(), base.denom.get())?;
+                ensure!(
+                    pts.unsigned_abs() <= 604_800_000_000,
+                    "Horodatage hors de la plage de 7 jours"
+                );
+                return Ok(Some((pts, p, false)));
+            }
+        }
+        Ok(None)
+    }
+
+    /// Fournit du PCM stéréo à fréquence native, recalé sur zéro. false arrête la lecture.
+    pub fn audio(mut self, mut emit: impl FnMut(u32, &[Stereo]) -> Result<bool>) -> Result<()> {
+        let params = self
+            .track
+            .codec_params
+            .as_ref()
+            .and_then(|p| p.audio())
+            .context("Piste non audio")?;
+        let mut decoder = get_codecs().make_audio_decoder(params, &Default::default())?;
+        let mut emitted = false;
+        let mut samples = Vec::<f32>::new();
+        let mut block = Vec::new();
+        let mut next = 0i64;
+        let mut rate = 0;
+        let base = self.track.time_base.context("Base de temps absente")?;
+        while let Some((pts, p, reset)) = self.packet()? {
+            if reset {
+                decoder.reset();
+            }
+            let buf = decoder.decode(&p)?;
+            let channels = buf.spec().channels().count();
+            ensure!(
+                (1..=2).contains(&channels),
+                "Seuls mono et stéréo sont pris en charge"
+            );
+            let hz = buf.spec().rate();
+            ensure!(
+                (8000..=384000).contains(&hz) && (rate == 0 || rate == hz),
+                "Fréquence audio invalide ou variable"
+            );
+            if rate == 0 {
+                next = sample_at(self.start, hz);
+            }
+            rate = hz;
+            samples.resize(buf.samples_interleaved(), 0.0);
+            buf.copy_to_slice_interleaved(&mut samples);
+            if samples.is_empty() {
+                continue;
+            }
+            let at = sample_at(pts, hz);
+            if at + (samples.len() / channels) as i64 <= next {
+                continue;
+            }
+            // Les PTS Matroska sont souvent arrondis à la milliseconde.
+            let tolerance = (hz as i64 * base.numer.get() as i64 / base.denom.get() as i64)
+                .min(hz as i64 / 500);
+            let start = if emitted && (at - next).abs() <= tolerance {
+                next
+            } else {
+                at
+            };
+            ensure!(
+                start - next <= 60 * hz as i64,
+                "Discontinuité audio supérieure à 60 s"
+            );
+            let (lo, hi) = self.interval();
+            let hi = match &self.reader {
+                Reader::Fragment(feed) => hi.min(feed.audio_end().unwrap_or(hi)),
+                _ => hi,
+            };
+            let limit = sample_at(hi, hz);
+            let floor = sample_at(lo, hz);
+            if start + (samples.len() / channels) as i64 <= floor {
+                continue;
+            }
+            while next < start.max(floor).min(limit) {
+                let n = (start.max(floor).min(limit) - next).min(2048) as usize;
+                if !emit(hz, &[[0.0; 2]; 2048][..n])? {
+                    return Ok(());
+                }
+                next += n as i64;
+                emitted = true;
+            }
+            if next >= limit {
+                continue;
+            }
+            let skip = (next - start).max(0) as usize;
+            block.clear();
+            for frame in samples
+                .chunks_exact(channels)
+                .skip(skip)
+                .take((limit - next) as usize)
+            {
+                ensure!(frame.iter().all(|v| v.is_finite()), "PCM non fini");
+                block.push([frame[0], frame[channels - 1]]);
+            }
+            if !block.is_empty() && !emit(hz, &block)? {
+                return Ok(());
+            }
+            emitted |= !block.is_empty();
+            next += block.len() as i64;
+        }
+        ensure!(emitted, "Aucun échantillon audio à cette position");
+        Ok(())
+    }
+
+    fn local_pixels(&self) -> u32 {
+        if !matches!(self.reader, Reader::File(_)) {
+            return 0;
+        }
+        self.track
+            .codec_params
+            .as_ref()
+            .and_then(|p| p.video())
+            .map_or(0, |p| {
+                u32::from(p.width.unwrap_or(0)) * u32::from(p.height.unwrap_or(0))
+            })
+    }
+
+    fn decoder(&self) -> Result<Video> {
+        let params = self
+            .track
+            .codec_params
+            .as_ref()
+            .and_then(|p| p.video())
+            .context("Piste non vidéo")?;
+        let config_id = match params.codec {
+            CODEC_ID_H264 => VIDEO_EXTRA_DATA_ID_AVC_DECODER_CONFIG,
+            CODEC_ID_HEVC => VIDEO_EXTRA_DATA_ID_HEVC_DECODER_CONFIG,
+            _ => bail!("Codec vidéo non pris en charge ({})", params.codec),
+        };
+        let transport = matches!(self.reader, Reader::Transport(_));
+        let config = params.extra_data.iter().find(|e| e.id == config_id);
+        let hevc = params.codec == CODEC_ID_HEVC;
+        let decoder = if transport {
+            Video::annex_b(hevc)
+        } else {
+            Video::new(
+                hevc,
+                &config.context("Configuration AVC/HEVC absente")?.data,
+                // Sur l’Apple TV HD, un seul fil ne tient pas le débit du
+                // montage 720p. Le direct conserve son chemin à faible latence.
+                self.local_pixels()
+                    >= if cfg!(target_os = "tvos") {
+                        1280 * 720
+                    } else {
+                        3840 * 2160
+                    },
+            )?
+        };
+        Ok(decoder)
+    }
+    /// Les images livrées sont triées par PTS, en microsecondes.
+    pub fn video(self, mut emit: impl FnMut(Frame) -> Result<bool>) -> Result<()> {
+        self.render(false, |f| Ok((emit(f)?, Vec::new())))
+    }
+
+    /// Emprunte chaque image pendant le rappel. Le lecteur peut réutiliser sa
+    /// mémoire au retour. Pour conserver des images, utiliser `video`.
+    /// La réserve des fichiers locaux est bornée. Aucun délai ajouté au direct.
+    pub fn video_ref(self, mut emit: impl FnMut(&Frame) -> Result<bool>) -> Result<()> {
+        self.render(true, |f| Ok((emit(&f)?, f.pixels)))
+    }
+
+    fn render(
+        mut self,
+        recycle: bool,
+        mut emit: impl FnMut(Frame) -> Result<(bool, Vec<u32>)>,
+    ) -> Result<()> {
+        let mut pixels = Vec::new();
+        let mut previous_picture = None;
+        let mut subtitles = std::mem::take(&mut self.subtitles);
+        let grayscale = self.grayscale;
+        let start = self.start;
+        let reuse = recycle && !grayscale && subtitles.is_empty();
+        let mut last = None;
+        let mut show = |mut frame: Frame| -> Result<(bool, Vec<u32>)> {
+            ensure!(
+                last.is_none_or(|t| t < frame.pts),
+                "PTS vidéo dupliqué ou désordonné"
+            );
+            last = Some(frame.pts);
+            if grayscale {
+                for p in &mut frame.pixels {
+                    let luma =
+                        (77 * (*p >> 16 & 255) + 150 * (*p >> 8 & 255) + 29 * (*p & 255) + 128)
+                            >> 8;
+                    *p = luma * 0x010101;
+                }
+            }
+            subtitles.prepare(frame.pts)?;
+            subtitles.draw(&mut frame);
+            frame.pts -= start;
+            emit(frame)
+        };
+        if !matches!(self.reader, Reader::File(_)) {
+            return self.decode(|picture| {
+                let frame =
+                    picture.render(std::mem::take(&mut pixels), previous_picture.as_ref())?;
+                previous_picture = reuse.then_some(picture);
+                let (keep, returned) = show(frame)?;
+                pixels = returned;
+                Ok(keep)
+            });
+        }
+
+        self.batches(reuse, |picture| {
+            let frame = picture.render(std::mem::take(&mut pixels))?;
+            let (keep, returned) = show(frame)?;
+            pixels = returned;
+            Ok(keep)
+        })
+    }
+
+    /// Présentation progressive pour les fenêtres. Appliquer les mises à jour
+    /// dans l’ordre, même si une image intermédiaire ne passe pas à l’écran.
+    pub fn video_updates(self, mut emit: impl FnMut(VideoUpdate) -> Result<bool>) -> Result<()> {
+        if self.grayscale || !self.subtitles.is_empty() || !matches!(self.reader, Reader::File(_)) {
+            return self.video(|frame| emit(frame.into()));
+        }
+        let start = self.start;
+        let mut last = None;
+        self.batches(true, |picture| {
+            let pts = picture.pts - start;
+            ensure!(
+                last.is_none_or(|t| t < pts),
+                "PTS vidéo dupliqué ou désordonné"
+            );
+            last = Some(pts);
+            emit(VideoUpdate {
+                pts,
+                data: UpdateData::Yuv(picture),
+            })
+        })
+    }
+
+    fn batches(
+        self,
+        reuse: bool,
+        mut emit: impl FnMut(video::Prepared) -> Result<bool>,
+    ) -> Result<()> {
+        // La TV HD doit pouvoir anticiper un changement de plan. La réserve
+        // ne concerne que les fichiers locaux HD avec réemploi du tampon.
+        let pixels = self.local_pixels();
+        let tv_file = cfg!(target_os = "tvos") && reuse;
+        let full_hd = tv_file && pixels == 1920 * 1080;
+        let hd = full_hd || (tv_file && pixels == 1280 * 720);
+        // Une ouverture sous charge peut épuiser le délai avant même
+        // que la réserve AVC soit suffisante. Le plafond de 24 images
+        // et le budget de 72 Mio restent prioritaires.
+        let avc_full_hd = full_hd
+            && self
+                .track
+                .codec_params
+                .as_ref()
+                .and_then(|p| p.video())
+                .is_some_and(|p| p.codec == CODEC_ID_H264);
+        // Après amorçage, livrer les images 1080p une par une.
+        // La première image prête ne doit pas attendre la fin d’un lot.
+        let slots = if full_hd {
+            24
+        } else if hd {
+            5
+        } else {
+            0
+        };
+        std::thread::scope(|scope| {
+            let (tx, rx) = std::sync::mpsc::sync_channel(slots);
+            let worker = std::thread::Builder::new()
+                .name("sillage-video".into())
+                .spawn_scoped(scope, move || {
+                    #[cfg(any(target_os = "tvos", all(feature = "desktop", target_os = "macos")))]
+                    apple_clock::video_worker();
+                    // Amorcer 16 à 24 images au maximum, puis transmettre
+                    // par lots de une ou quatre. Le rendez-vous sans file est
+                    // conservé partout ailleurs, notamment en UHD.
+                    let mib = 1024 * 1024;
+                    let mut budget = if full_hd {
+                        72
+                    } else if hd {
+                        24
+                    } else if pixels >= 3840 * 2160 {
+                        64
+                    } else {
+                        32
+                    } * mib;
+                    let mut reference = video::History::default();
+                    let mut batch = Vec::new();
+                    let mut bytes = 0;
+                    // Regrouper les trois premiers petits lots (1 + 2 + 4)
+                    // avant de démarrer la présentation des fichiers locaux.
+                    // En lecture sans réemploi, livrer immédiatement.
+                    let mut limit = if full_hd {
+                        24
+                    } else if hd {
+                        16
+                    } else if reuse {
+                        7
+                    } else {
+                        1
+                    };
+                    // Le délai de préparation commence à la première image
+                    // décodée, après ouverture et réordonnancement.
+                    let mut due = None;
+                    let send = |batch: &mut Vec<video::Prepared>, budget: &mut usize| {
+                        let count = batch.len();
+                        tx.send(std::mem::take(batch)).ok()?;
+                        if hd {
+                            *budget = if full_hd { 3 } else { 6 } * mib;
+                        }
+                        Some((
+                            if full_hd {
+                                1
+                            } else if hd {
+                                4
+                            } else {
+                                (count + 1).next_power_of_two().min(24)
+                            },
+                            Some(
+                                std::time::Instant::now()
+                                    + std::time::Duration::from_millis(if hd {
+                                        160
+                                    } else {
+                                        20 * count as u64
+                                    }),
+                            ),
+                        ))
+                    };
+                    let result = self.decode(|picture| {
+                        let picture = video::Prepared::from_picture(picture, &mut reference, reuse);
+                        let n = picture.bytes();
+                        if !batch.is_empty() && bytes + n > budget {
+                            let Some(next) = send(&mut batch, &mut budget) else {
+                                return Ok(false);
+                            };
+                            (limit, due) = next;
+                            bytes = 0;
+                        }
+                        bytes += n;
+                        batch.push(picture);
+                        let now = std::time::Instant::now();
+                        let deadline = *due.get_or_insert_with(|| {
+                            now + std::time::Duration::from_millis(if avc_full_hd {
+                                2000
+                            } else if full_hd {
+                                1000
+                            } else if hd {
+                                700
+                            } else {
+                                150
+                            })
+                        });
+                        if batch.len() >= limit || bytes + n > budget || now >= deadline {
+                            let Some(next) = send(&mut batch, &mut budget) else {
+                                return Ok(false);
+                            };
+                            (limit, due) = next;
+                            bytes = 0;
+                        }
+                        Ok(true)
+                    });
+                    if !batch.is_empty() {
+                        let _ = send(&mut batch, &mut budget);
+                    }
+                    result
+                })?;
+            for batch in rx {
+                for picture in batch {
+                    if !emit(picture)? {
+                        return Ok(());
+                    }
+                }
+            }
+            worker
+                .join()
+                .map_err(|_| anyhow::anyhow!("Arrêt du décodeur vidéo"))?
+        })
+    }
+
+    fn decode(mut self, mut deliver: impl FnMut(video::Picture) -> Result<bool>) -> Result<()> {
+        let mut decoder = self.decoder()?;
+        let mut pending = Vec::new();
+        let mut decoded = false;
+        let mut active_floor = 0;
+        loop {
+            let mut previous = self.interval();
+            let packet = self.packet()?;
+            let current = self.interval();
+            let reset = packet.as_ref().is_some_and(|p| p.2);
+            if reset
+                && let Reader::Transport(feed) = &self.reader
+                && feed.video_floor != active_floor
+            {
+                active_floor = feed.video_floor;
+                if active_floor > 0 {
+                    previous.1 = previous.1.min(active_floor);
+                    pending.retain(|f: &video::Picture| f.pts < previous.1);
+                }
+            }
+            let frames = if packet.is_none() || reset {
+                decoder.finish()?
+            } else {
+                Vec::new()
+            };
+            let incoming = if let Some((pts, p, _)) = &packet {
+                if reset {
+                    decoder = self.decoder()?;
+                }
+                decoder.push(*pts, &p.data)?
+            } else {
+                Vec::new()
+            };
+            for (frame, (lo, hi)) in frames
+                .into_iter()
+                .map(|f| (f, previous))
+                .chain(incoming.into_iter().map(|f| (f, current)))
+            {
+                if (lo..hi).contains(&frame.pts) {
+                    let i = pending.partition_point(|f: &video::Picture| f.pts >= frame.pts);
+                    pending.insert(i, frame);
+                }
+            }
+            let keep = if packet.is_some() { decoder.hold() } else { 0 };
+            while pending.len() > keep {
+                decoded = true;
+                if !deliver(pending.pop().context("File vidéo vide")?)? {
+                    return Ok(());
+                }
+            }
+            if packet.is_none() {
+                break;
+            }
+        }
+        ensure!(decoded, "Aucune image");
+        Ok(())
+    }
+}
+
+pub fn sample_at(us: i64, rate: u32) -> i64 {
+    ((us as i128 * rate as i128 + 500_000).div_euclid(1_000_000)) as i64
+}
+
+/// Attend une échéance monotone sans reporter la date après une préemption.
+pub fn wait_until_presentation(due: std::time::Instant) {
+    if due <= std::time::Instant::now() {
+        return;
+    }
+    #[cfg(any(target_os = "tvos", all(feature = "desktop", target_os = "macos")))]
+    apple_clock::wait_until(due);
+    #[cfg(not(any(target_os = "tvos", all(feature = "desktop", target_os = "macos"))))]
+    std::thread::sleep(due.saturating_duration_since(std::time::Instant::now()));
+}
+
+/// Attente relative pour les appelants qui ne possèdent pas de date absolue.
+pub fn wait_for_presentation(delay: std::time::Duration) {
+    if let Some(due) = std::time::Instant::now().checked_add(delay) {
+        wait_until_presentation(due);
+    } else {
+        std::thread::sleep(delay);
+    }
+}
+
+#[test]
+fn presentation_wait_never_returns_early() {
+    use std::time::{Duration, Instant};
+    for delay in [
+        Duration::ZERO,
+        Duration::from_micros(1),
+        Duration::from_millis(5),
+    ] {
+        let now = Instant::now();
+        wait_for_presentation(delay);
+        assert!(now.elapsed() >= delay);
+        let due = Instant::now() + delay;
+        wait_until_presentation(due);
+        assert!(Instant::now() >= due);
+        wait_until_presentation(due);
+    }
+}
+
+pub fn micros(frames: u64, rate: u32) -> i64 {
+    (frames as u128 * 1_000_000 / rate as u128) as i64
+}
+
+#[test]
+fn bounded_reordering_delivers_before_eight_packets() -> Result<()> {
+    for name in ["tests/media/b264.mp4", "tests/media/b265.mp4"] {
+        let mut input = Input::select(Path::new(name), TrackType::Video, None)?.unwrap();
+        let mut decoder = input.decoder()?;
+        let mut pending = Vec::new();
+        for n in 1..=7 {
+            let (pts, p, reset) = input.packet()?.unwrap();
+            assert!(!reset);
+            pending.extend(decoder.push(pts, &p.data)?);
+            if pending.len() > decoder.hold() {
+                assert_eq!(pending.iter().map(|p| p.pts).min(), Some(0));
+                println!("{name} première image après {n} paquets");
+                break;
+            }
+        }
+        assert!(pending.len() > decoder.hold(), "{name}");
+    }
+    Ok(())
+}

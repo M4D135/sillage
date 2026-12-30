@@ -1,0 +1,9 @@
+fichier	option	fin	affichages	flashs	max_choix_spu	images_avec_texte	première	dernière	dernière_impulsion_échantillon
+tests/segments/fragment.mp4	:sub-language=fra	ended	144	2	0	0	0	0	259200
+tests/segments/texte.mp4	:sub-language=fra	ended	137	2	3	0	0	0	228480
+tests/segments/texte-mp4.mpd	:sub-language=fra	ended	143	2	3	0	0	0	0
+tests/segments/texte-mp4.m3u8	:sub-language=fra	ended	144	2	3	0	0	0	259200
+tests/segments/groupes.m3u8	:sub-language=fra	ended	144	2	0	0	0	0	249600
+tests/segments/texte.mp4	:sub-language=eng	ended	144	2	3	0	0	0	259200
+tests/segments/texte.mp4	:sub-track=0	ended	137	2	3	0	0	0	228480
+tests/segments/texte.mp4	:sub-track=1	ended	144	2	3	0	0	0	259200

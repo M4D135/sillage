@@ -1,0 +1,137 @@
+--- a/src/residual_coding.rs
++++ b/src/residual_coding.rs
+@@ -286,18 +286,41 @@
+     cabac.decode_bin(&mut contexts.state[ctx::SIGNIFICANT_COEFF_GROUP_FLAG + inc])
+ }
+ 
+-/// Decode `sig_coeff_flag` for `(x_c, y_c)` within the sub-block, using the
+-/// pre-computed `ctx_idx_map` and `scf_offset` (HEVC spec 9.3.4.2.5).
+-fn decode_sig_coeff_flag(
+-    cabac: &mut CabacReader,
+-    contexts: &mut CabacContexts,
+-    x_c: u8,
+-    y_c: u8,
+-    scf_offset: usize,
+-    ctx_idx_map: &[u8; 16],
+-) -> u32 {
+-    let inc = ctx_idx_map[((y_c as usize) << 2) + x_c as usize] as usize + scf_offset;
+-    cabac.decode_bin(&mut contexts.state[ctx::SIGNIFICANT_COEFF_FLAG + inc])
++// Combine the scan offsets and context map once, instead of two indexed
++// reads plus a coordinate-to-offset conversion for each significant bin.
++const fn scan_contexts(xs: [u8; 16], ys: [u8; 16]) -> [[u8; 16]; 5] {
++    let mut t = [[0; 16]; 5];
++    let mut k = 0;
++    while k < 80 {
++        let n = k % 16;
++        t[k / 16][n] = SIG_CTX_IDX_MAP[k / 16 * 16 + ys[n] as usize * 4 + xs[n] as usize];
++        k += 1;
++    }
++    t
++}
++
++static SCAN_CTX: [[[u8; 16]; 5]; 3] = [
++    scan_contexts(DIAG_SCAN_4X4_X, DIAG_SCAN_4X4_Y),
++    scan_contexts(HORIZ_SCAN_4X4_X, HORIZ_SCAN_4X4_Y),
++    scan_contexts(VERT_SCAN_4X4_X, VERT_SCAN_4X4_Y),
++];
++
++#[test]
++fn sillage_scan_contexts_follow_spec() {
++    for (mode, x, y) in [
++        (ScanOrder::Diag, DIAG_SCAN_4X4_X, DIAG_SCAN_4X4_Y),
++        (ScanOrder::Horiz, HORIZ_SCAN_4X4_X, HORIZ_SCAN_4X4_Y),
++        (ScanOrder::Vert, VERT_SCAN_4X4_X, VERT_SCAN_4X4_Y),
++    ] {
++        for class in 0..5 {
++            for n in 0..16 {
++                assert_eq!(
++                    SCAN_CTX[mode as usize][class][n],
++                    SIG_CTX_IDX_MAP[class * 16 + y[n] as usize * 4 + x[n] as usize]
++                );
++            }
++        }
++    }
+ }
+ 
+ /// Decode `sig_coeff_flag` at the (0, 0) position of a sub-block — uses just
+@@ -682,6 +705,7 @@
+ 
+     // 8×8 grid of CG flags. The largest TU is 32×32 → 8×8 sub-blocks.
+     let mut significant_coeff_group_flag = [[false; 8]; 8];
++    let sigs = &SCAN_CTX[scan_idx as usize];
+     let mut greater1_ctx: u32 = 1;
+     // Bounding box of the coefficient groups that hold coefficients, in
+     // groups: lets the inverse transform skip all-zero rows and columns.
+@@ -753,15 +777,12 @@
+             }
+             if single_sig_ctx {
+                 // Every position maps to 2: contexts 42 (luma) / 43 (chroma).
+-                ctx_idx_map_p = (&SIG_CTX_IDX_MAP[64..80]).try_into().unwrap();
++                ctx_idx_map_p = &sigs[4];
+                 scf_offset = if c_idx == 0 { 40 } else { 41 };
+             } else if log2_trafo_size == 2 {
+-                ctx_idx_map_p = (&SIG_CTX_IDX_MAP[0..16]).try_into().unwrap();
++                ctx_idx_map_p = &sigs[0];
+             } else {
+-                let map_idx = ((prev_sig + 1) << 4) as usize;
+-                ctx_idx_map_p = (&SIG_CTX_IDX_MAP[map_idx..map_idx + 16])
+-                    .try_into()
+-                    .unwrap();
++                ctx_idx_map_p = &sigs[prev_sig as usize + 1];
+                 if c_idx == 0 {
+                     if x_cg > 0 || y_cg > 0 {
+                         scf_offset += 3;
+@@ -781,10 +802,8 @@
+             // Iterate scan positions n_end_initial..=1, decoding sig_coeff_flag.
+             let mut n = n_end_initial;
+             while n > 0 {
+-                let x_c = scan_x_off[n as usize];
+-                let y_c = scan_y_off[n as usize];
+-                if decode_sig_coeff_flag(cabac, contexts, x_c, y_c, scf_offset, ctx_idx_map_p) != 0
+-                {
++                let inc = ctx_idx_map_p[n as usize] as usize + scf_offset;
++                if cabac.decode_bin(&mut contexts.state[ctx::SIGNIFICANT_COEFF_FLAG + inc]) != 0 {
+                     significant_coeff_flag_idx[nb_significant_coeff_flag as usize] = n as u8;
+                     nb_significant_coeff_flag += 1;
+                     implicit_non_zero_coeff = false;
+@@ -1023,23 +1042,26 @@
+         // tsShift = 5 + Log2(nTbS) then bdShift = 20 - BitDepth (spec
+         // 8.6.4.2), folded into one shift (the forward transform shift);
+         // it is negative for large blocks at high bit depths.
+-        let mut wide_or_narrow: Vec<i32> = if wide {
+-            std::mem::take(&mut coeffs_wide)
+-        } else {
+-            coeffs.iter().map(|&c| c as i32).collect()
++        let narrow = |v: i32| {
++            let val = if transform_shift > 0 {
++                (v + (1 << (transform_shift - 1))) >> transform_shift
++            } else {
++                v << -transform_shift
++            };
++            val as i16
+         };
++        if wide {
++            for (dst, &v) in coeffs.iter_mut().zip(&coeffs_wide) {
++                *dst = narrow(v);
++            }
++        } else {
++            for v in &mut coeffs {
++                *v = narrow(i32::from(*v));
++            }
++        }
+         if rotate {
+-            wide_or_narrow.reverse();
++            coeffs.reverse();
+         }
+-        let ts_shift = transform_shift;
+-        for (dst, &c) in coeffs.iter_mut().zip(&wide_or_narrow) {
+-            let v = if ts_shift > 0 {
+-                (c + (1 << (ts_shift - 1))) >> ts_shift
+-            } else {
+-                c << -ts_shift
+-            };
+-            *dst = v as i16;
+-        }
+     } else if rotate {
+         coeffs.reverse();
+     }

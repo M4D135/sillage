@@ -1,0 +1,46 @@
+{
+  "date": "2026-12-30",
+  "plateforme": "AppleTV5,3",
+  "tvOS": "26.6.1 (23L781)",
+  "cible": "aarch64-apple-tvos",
+  "min_tvos": "17.0",
+  "source": "330f02a + modifications du banc Chambre",
+  "rustc": "rustc 1.96.1 (31fca3adb 2026-06-26)",
+  "cargo": "cargo 1.96.1 (356927216 2026-06-26)",
+  "xcode": "Xcode 27.3\nBuild version 27C47",
+  "options": "--release --locked --offline --no-default-features --target aarch64-apple-tvos --example chambre",
+  "sha256_avant_signature": {
+    "initial": "4dc5bab2a80c13aafaf0c0433870ac0f1cb691a31b7440e2984cc522b50ce35e",
+    "parallele": "b44454f51222d69320f8f6099c4519cb5d9ee74fb19caf2df83440ed9f7af44a",
+    "reserve": "69528f585cc1715861d80296e5ea4a26d25d14313550cbded711277220f0fa71",
+    "mach": "19f6e504e021725210cfab3af3e292d5d592d9d0a8ceef24c80e7f11cbffca5a",
+    "tampon": "4d1e896c172ec3195e8fea48cfc106d2313fa33c6fa9d9b37a53c3d7d103c1e6",
+    "hevc28": "346a6721af16545f5dfa201acfe3361e67afdca3d3950087c02244d1984373d6",
+    "hevc6": "871b9a5d1c67d9168f024c3b31fe2479b072993d3fe8eb75fb017c62b0349431",
+    "unitaire": "cca070cecc4d66687ef041e03d8ccab86c3fe8b8da7238a188c3fc8ee837d6e6",
+    "libVLC": "b6dec1327b91b450fca3a23d591fb66d62ba794907958aa97b66c1443947e4d7"
+  },
+  "liaisons_directes": {
+    "mach": [
+      "/System/Library/Frameworks/UIKit.framework/UIKit",
+      "/System/Library/Frameworks/Foundation.framework/Foundation",
+      "/System/Library/Frameworks/CoreFoundation.framework/CoreFoundation",
+      "/usr/lib/libobjc.A.dylib",
+      "/usr/lib/libiconv.2.dylib",
+      "/System/Library/Frameworks/Security.framework/Security",
+      "/usr/lib/libSystem.B.dylib"
+    ],
+    "libVLC": [
+      "@rpath/TVVLCKit.framework/TVVLCKit",
+      "/System/Library/Frameworks/UIKit.framework/UIKit",
+      "/System/Library/Frameworks/Foundation.framework/Foundation",
+      "/usr/lib/libobjc.A.dylib",
+      "/usr/lib/libSystem.B.dylib",
+      "/System/Library/Frameworks/CoreFoundation.framework/CoreFoundation"
+    ]
+  },
+  "TVVLCKit": {
+    "archive": "https://download.videolan.org/pub/cocoapods/prod/TVVLCKit-3.7.3-319ed2c0-79128878.tar.xz",
+    "sha256": "b5f90c226ed54d9dc1c03901c60dc7749b74a53caace2c3047e4c0b7a063e46c"
+  }
+}

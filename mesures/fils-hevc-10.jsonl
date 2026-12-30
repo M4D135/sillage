@@ -1,0 +1,9 @@
+{"threads": 1, "trial": 1, "cpu": 2.087925, "wall": 10.1806, "fps": 19.65, "rss": 74334208, "frames": 200, "yuv_crc32": "de6be7cb"}
+{"threads": 2, "trial": 1, "cpu": 2.002603, "wall": 2.0016, "fps": 99.92, "rss": 109723648, "frames": 200, "yuv_crc32": "de6be7cb"}
+{"threads": 4, "trial": 1, "cpu": 1.987018, "wall": 1.387, "fps": 144.19, "rss": 123420672, "frames": 200, "yuv_crc32": "de6be7cb"}
+{"threads": 2, "trial": 2, "cpu": 1.991245, "wall": 1.7641, "fps": 113.37, "rss": 101875712, "frames": 200, "yuv_crc32": "de6be7cb"}
+{"threads": 4, "trial": 2, "cpu": 2.002612, "wall": 1.0729, "fps": 186.42, "rss": 130252800, "frames": 200, "yuv_crc32": "de6be7cb"}
+{"threads": 1, "trial": 2, "cpu": 2.016511, "wall": 7.3324, "fps": 27.28, "rss": 73924608, "frames": 200, "yuv_crc32": "de6be7cb"}
+{"threads": 4, "trial": 3, "cpu": 2.113019, "wall": 2.3382, "fps": 85.54, "rss": 134168576, "frames": 200, "yuv_crc32": "de6be7cb"}
+{"threads": 1, "trial": 3, "cpu": 2.072274, "wall": 6.6164, "fps": 30.23, "rss": 73351168, "frames": 200, "yuv_crc32": "de6be7cb"}
+{"threads": 2, "trial": 3, "cpu": 2.052196, "wall": 1.2504, "fps": 159.95, "rss": 100253696, "frames": 200, "yuv_crc32": "de6be7cb"}

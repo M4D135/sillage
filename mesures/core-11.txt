@@ -1,0 +1,202 @@
+   Compiling sillage v0.11.0 (.)
+    Finished `release` profile [optimized] target(s) in 23.37s
+     Running unittests src/lib.rs (target/release/deps/sillage-e9f3fece37e44852)
+
+running 24 tests
+test hls::tests::abr_margin_and_cap ... ok
+test ts::psi::tests::crc_mpeg2_check_value ... ok
+test subtitles::tests::srt_boundaries ... ok
+test timing::tests::signed_offsets_and_edits ... ok
+test timing::tests::truncated_and_extended_boxes ... ok
+test ts::tests::pcr_extension_and_wrap ... ok
+test ts::tests::aac_truncated_and_unsupported ... ok
+test ts::standby::tests::changed_pmt_or_removed_service_never_reuses_a_stale_gop ... ok
+test timed_text::tests::rejects_bad_wvtt_and_unsupported_ttml ... ok
+test ts::tests::aac_multiple_frames_and_asc ... ok
+test ts::tests::pts_projection_around_pcr_and_wrap ... ok
+test video::tests::borrowed_video_updates_every_plane_and_recovers_on_resize ... ok
+test video::tests::conversion_noir_blanc ... ok
+test video::tests::erreurs ... ok
+test video::tests::pairs_and_odd_edges_match_scalar_rgb ... ok
+test video::tests::rouge_bt601 ... ok
+test video::tests::tile_must_compare_all_samples ... ok
+test webvtt::tests::webvtt_wrap_and_boundaries ... ok
+test video::tests::exact_tiles_recover_after_a_full_picture ... ok
+test hls::http_tests::http_playlist_and_segment_in_memory ... ok
+test hls::tests::local_variants_ignore_disk_read_latency_after_startup ... ok
+test bounded_reordering_delivers_before_eight_packets ... ok
+test ts::standby::tests::eight_full_reserves_evict_only_the_gop_over_budget ... ok
+test video::tests::all_yuv_colours_match_scalar_rgb ... ok
+
+test result: ok. 24 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.05s
+
+     Running unittests src/main.rs (target/release/deps/sillage-1ddf35dba1c2c9e3)
+
+running 1 test
+test crc_rgb24_preserves_partial_blocks ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running tests/direct.rs (target/release/deps/direct-8ecd41e5f1caf185)
+
+running 2 tests
+test live_rejects_another_pcr_pid_and_incomplete_packets ... ok
+test live_transport_without_seek_keeps_timestamps_and_pcm ... ok
+
+test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.01s
+
+     Running tests/flux.rs (target/release/deps/flux-24cdbecc037bc641)
+
+running 17 tests
+test hls_direct_seek_avoids_earlier_segments ... ok
+test local_playlist_cannot_escape_its_directory ... ok
+test adaptive_ladder_and_ceiling ... ok
+test explicit_pcr_reset_preserves_program_timeline ... ok
+test live_window_gap_fails_instead_of_skipping_a_segment ... ok
+test lost_variant_falls_back_without_hole ... ok
+test transport_refuses_scrambled_or_incomplete_pes ... ok
+test sliding_live_window_and_discontinuity ... ok
+test seek_inside_gop_matches_continuous_color_decode ... ok
+test transport_wrap_keeps_audio_and_reordered_video ... ok
+test repeated_ts_seek_uses_index_and_reproduces_cold_seek ... ok
+test ts_avc_hevc_timestamps_and_seeking ... ok
+test reordered_gops_match_independent_pixels_and_seek_dates ... ok
+test forward_reverse_seek_keeps_pts_and_samples ... ok
+test continuity_loss_is_reported ... ok
+test command_line_position ... ok
+test malformed_and_unsupported_streams_fail_cleanly ... ok
+
+test result: ok. 17 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.30s
+
+     Running tests/lecture.rs (target/release/deps/lecture-206d52216f127b9d)
+
+running 13 tests
+test no_accumulated_drift ... ok
+test emprunt_respecte_arret_et_erreur_du_rappel ... ok
+test select_tracks ... ok
+test fractional_frame_rate ... ok
+test sound_formats ... ok
+test hevc_parallele_accepte_arrets_et_reprises ... ok
+test snapshot_and_subtitle ... ok
+test flashes_match_pulses ... ok
+test wave_export_and_preservation ... ok
+test arret_en_cours_de_lot_video_possedee ... ok
+test malformed_input_is_an_error ... ok
+test one_minute_at_44100 ... ok
+test emprunt_et_transfert_rendent_les_memes_images ... ok
+
+test result: ok. 13 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.05s
+
+     Running tests/pcr.rs (target/release/deps/pcr-7ccb458e73f9f0e1)
+
+running 9 tests
+test cut_resets_fit_and_ignores_duplicate_tei_and_wrong_pid ... ok
+test reference_tracks_only_new_valid_clock_packets ... ok
+test recent_window_tracks_a_change_in_rate_without_resetting_total ... ok
+test minimum_delay_per_second_rejects_growing_scheduler_jitter ... ok
+test median_resists_stalled_seconds_and_expires_old_measurements ... ok
+test envelope_uses_undelayed_anchors_before_and_after_a_long_stall ... ok
+test live_capture_replays_exactly_and_never_overwrites_a_file ... ok
+test capture_cli_checks_one_time_per_packet_and_detects_truncation ... ok
+test slope_uses_receiver_time_not_read_speed_or_dts ... ok
+
+test result: ok. 9 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.02s
+
+     Running tests/reserves.rs (target/release/deps/reserves-f3b24ffa627f9eb4)
+
+running 10 tests
+test missing_interior_payload_discards_the_whole_damaged_access_unit ... ok
+test damaged_third_neighbour_does_not_destroy_other_reserves ... ok
+test three_successive_handoffs_keep_video_audio_and_each_clock ... ok
+test clean_copy_after_corrupted_irap_restores_all_pictures ... ok
+test pinned_program_has_no_pool_and_tenth_program_is_explicitly_selectable ... ok
+test adjacent_swapped_packets_recover_but_never_search_beyond_a_pat ... ok
+test erased_rap_skips_dependent_pictures_and_traces_end_of_stream_loss ... ok
+test surviving_idr_or_cra_without_repeated_parameters_resumes_after_loss ... ok
+test surviving_cra_without_headers_uses_only_its_own_standby_config ... ok
+test active_rap_clean_first_or_last_and_different_pts_is_not_a_copy ... ok
+
+test result: ok. 10 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.14s
+
+     Running tests/segments.rs (target/release/deps/segments-931b014c9fd82750)
+
+running 30 tests
+test fixed_live_clock_rejects_midstream_pcr_remap_on_both_tracks ... ok
+test fragmented_edit_lists_and_empty_moov ... ok
+test byte_resync_uses_repeated_sync_and_recovers_video ... ok
+test fragmented_seek_lands_on_second_pulse ... ok
+test dash_periods_clip_aac_and_seek_by_presentation_time ... ok
+test cmaf_signed_offsets_and_hevc_fragments ... ok
+test hls_language_selects_real_audio_without_changing_video ... ok
+test dynamic_dash_trims_aac_padding_at_the_final_manifest ... ok
+test dynamic_dash_follows_sliding_manifest ... ok
+test hls_map_and_dash_match_file_timing_and_sound ... ok
+test dash_periods_infer_starts_and_reject_gaps ... ok
+test dash_changes_video_rate_and_falls_back ... ok
+test hls_cycles_audio_and_text_at_current_position ... ok
+test gap_recovery_hls_ts_and_fragmented ... ok
+test markers_on_reference_corpus ... ok
+test moved_pcr_pid_reanchors_a_new_epoch_to_the_prior_dts ... ok
+test dynamic_dash_discovers_period_after_playback_starts ... ok
+test pmt_avc_to_hevc_resets_decoder_on_random_access ... ok
+test hls_external_audio_and_captions_share_nonzero_epoch ... ok
+test switch_program_keeps_time_and_resets_decoders ... ok
+test programs_isolate_clocks_and_codecs ... ok
+test dash_time_template_inheritance_and_repeats ... ok
+test hls_live_webvtt_slides_by_media_sequence ... ok
+test missing_dash_video_segment_preserves_audio_and_clock ... ok
+test pmt_rollover_remaps_pids_and_pcr_without_crossing_programs ... ok
+test invalid_fragment_offsets_and_manifests_are_rejected ... ok
+test segment_list_and_base_url ... ok
+test hls_webvtt_map_seek_is_lazy_and_confined ... ok
+test recovery_waits_for_clean_unit_and_keeps_other_program ... ok
+test webvtt_segments_are_synchronous_across_seeks_and_periods ... ok
+
+test result: ok. 30 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.86s
+
+     Running tests/tables.rs (target/release/deps/tables-0d12840656e1ad6f)
+
+running 11 tests
+test ramp_switch_uses_correct_pixels_pts_and_seeks ... ok
+test one_large_pmt_across_three_packets ... ok
+test dedicated_pcr_only_packets_and_fractional_ticks_keep_sync ... ok
+test damaged_spare_waits_for_real_key_instead_of_filling_hole ... ok
+test interleaved_versions_atomic_activation_and_incomplete_final_pat ... ok
+test pmt_numbered_extension_in_one_payload_and_future_ignored ... ok
+test live_multisection_pat_waits_for_last_part_before_switching ... ok
+test pmt_refuses_inconsistent_clock_duplicates_and_partial_startup ... ok
+test independent_program_clocks_with_wrap_and_jitter_keep_pcm_and_rgb ... ok
+test crc_bounds_and_cc_loss_recover_only_at_valid_repeat ... ok
+test shuffled_pat_repeated_part_and_pointer_tail_choose_section_zero ... ok
+
+test result: ok. 11 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.18s
+
+     Running tests/transitions.rs (target/release/deps/transitions-32f64a8377a2dd9e)
+
+running 18 tests
+test automatic_audio_follows_the_remaining_pid_but_pinned_audio_does_not ... ok
+test first_audio_can_arrive_after_video_without_shifting_its_epoch ... ok
+test hls_missing_translation_is_not_silently_substituted ... ok
+test packaged_transport_streams_match_the_generator ... ok
+test hls_groups_follow_variant_cap_and_fallback ... ok
+test live_audio_groups_use_their_own_media_sequences ... ok
+test hls_dates_realign_audio_groups_with_independent_clocks ... ok
+test dash_expired_period_rejects_missing_time ... ok
+test dash_overlapping_windows_retire_only_the_missing_period ... ok
+test pat_moves_pmt_retires_and_restores_neighbour ... ok
+test dash_sliding_periods_keep_epoch_and_match_reordered_sets ... ok
+test pat_default_follows_remaining_service_but_explicit_selection_stops ... ok
+test pmt_restores_removed_audio_without_shortening_video ... ok
+test pmt_adds_selectable_audio_then_removes_it ... ok
+test fmp4_captions_preserve_sound_and_reject_corrupt_selected_text ... ok
+test hls_wvtt_respects_the_video_composition_origin ... ok
+test live_dash_text_uses_the_same_sliding_epoch_as_the_video ... ok
+test wvtt_and_stpp_render_identical_intervals_in_three_containers ... ok
+
+test result: ok. 18 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.97s
+
+   Doc-tests sillage
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s

@@ -1,0 +1,2 @@
+    Checking sillage v0.12.0 (.)
+    Finished `release` profile [optimized] target(s) in 10.05s

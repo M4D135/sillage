@@ -1,0 +1,182 @@
+{
+  "264-1080.mp4": {
+    "delta/sillage-m5": {
+      "first_us": 0,
+      "first_white_us": null,
+      "frames": 200,
+      "last_us": 7960000,
+      "last_white_us": null,
+      "pts_crc32": "8e483309",
+      "rgb_crc32": "ab318831",
+      "size": [
+        1920,
+        1080
+      ],
+      "white_transitions": 0
+    },
+    "ref13/sillage-m5": {
+      "first_us": 0,
+      "first_white_us": null,
+      "frames": 200,
+      "last_us": 7960000,
+      "last_white_us": null,
+      "pts_crc32": "8e483309",
+      "rgb_crc32": "ab318831",
+      "size": [
+        1920,
+        1080
+      ],
+      "white_transitions": 0
+    },
+    "sha256": "f32e7950d6d7926283835ec12adaf16d765b5754b5a8270b577f33a2099658b8",
+    "stable-sillage": {
+      "first_us": 0,
+      "first_white_us": null,
+      "frames": 200,
+      "last_us": 7960000,
+      "last_white_us": null,
+      "pts_crc32": "8e483309",
+      "rgb_crc32": "ab318831",
+      "size": [
+        1920,
+        1080
+      ],
+      "white_transitions": 0
+    }
+  },
+  "264-720.mp4": {
+    "delta/sillage-m5": {
+      "first_us": 0,
+      "first_white_us": null,
+      "frames": 200,
+      "last_us": 7960000,
+      "last_white_us": null,
+      "pts_crc32": "8e483309",
+      "rgb_crc32": "96d3b09f",
+      "size": [
+        1280,
+        720
+      ],
+      "white_transitions": 0
+    },
+    "ref13/sillage-m5": {
+      "first_us": 0,
+      "first_white_us": null,
+      "frames": 200,
+      "last_us": 7960000,
+      "last_white_us": null,
+      "pts_crc32": "8e483309",
+      "rgb_crc32": "96d3b09f",
+      "size": [
+        1280,
+        720
+      ],
+      "white_transitions": 0
+    },
+    "sha256": "609e00be7e9b0b05000843c93303692a4edc65e565bb32371a4c8d10430214bd",
+    "stable-sillage": {
+      "first_us": 0,
+      "first_white_us": null,
+      "frames": 200,
+      "last_us": 7960000,
+      "last_white_us": null,
+      "pts_crc32": "8e483309",
+      "rgb_crc32": "96d3b09f",
+      "size": [
+        1280,
+        720
+      ],
+      "white_transitions": 0
+    }
+  },
+  "265-1080.mp4": {
+    "delta/sillage-m5": {
+      "first_us": 0,
+      "first_white_us": null,
+      "frames": 200,
+      "last_us": 7960000,
+      "last_white_us": null,
+      "pts_crc32": "8e483309",
+      "rgb_crc32": "bb8ca9ef",
+      "size": [
+        1920,
+        1080
+      ],
+      "white_transitions": 0
+    },
+    "ref13/sillage-m5": {
+      "first_us": 0,
+      "first_white_us": null,
+      "frames": 200,
+      "last_us": 7960000,
+      "last_white_us": null,
+      "pts_crc32": "8e483309",
+      "rgb_crc32": "bb8ca9ef",
+      "size": [
+        1920,
+        1080
+      ],
+      "white_transitions": 0
+    },
+    "sha256": "3604d8507a50038ba0d02336fef786884c5b006619d36fe7663049364fcb5671",
+    "stable-sillage": {
+      "first_us": 0,
+      "first_white_us": null,
+      "frames": 200,
+      "last_us": 7960000,
+      "last_white_us": null,
+      "pts_crc32": "8e483309",
+      "rgb_crc32": "bb8ca9ef",
+      "size": [
+        1920,
+        1080
+      ],
+      "white_transitions": 0
+    }
+  },
+  "265-720.mp4": {
+    "delta/sillage-m5": {
+      "first_us": 0,
+      "first_white_us": null,
+      "frames": 200,
+      "last_us": 7960000,
+      "last_white_us": null,
+      "pts_crc32": "8e483309",
+      "rgb_crc32": "83757eb7",
+      "size": [
+        1280,
+        720
+      ],
+      "white_transitions": 0
+    },
+    "ref13/sillage-m5": {
+      "first_us": 0,
+      "first_white_us": null,
+      "frames": 200,
+      "last_us": 7960000,
+      "last_white_us": null,
+      "pts_crc32": "8e483309",
+      "rgb_crc32": "83757eb7",
+      "size": [
+        1280,
+        720
+      ],
+      "white_transitions": 0
+    },
+    "sha256": "60623bec16b0ba1c0a24fb04119cb8e0b1d244618c1af933300404fb940ffacb",
+    "stable-sillage": {
+      "first_us": 0,
+      "first_white_us": null,
+      "frames": 200,
+      "last_us": 7960000,
+      "last_white_us": null,
+      "pts_crc32": "8e483309",
+      "rgb_crc32": "83757eb7",
+      "size": [
+        1280,
+        720
+      ],
+      "white_transitions": 0
+    }
+  }
+}

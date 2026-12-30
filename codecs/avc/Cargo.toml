@@ -1,0 +1,21 @@
+[package]
+publish = false
+name = "rust_h264"
+version = "0.6.1"
+edition = "2021"
+# Oldest compiler checked in CI (the msrv job)
+rust-version = "1.89"
+license = "MIT OR Apache-2.0"
+description = "Pure Rust H.264/AVC video decoder"
+repository = "https://github.com/roticv/rust_h264"
+keywords = ["h264", "avc", "video", "decoder", "codec"]
+categories = ["multimedia::video"]
+
+[features]
+default = ["std"]
+# Standard library support. Disable for `no_std` + `alloc` builds.
+std = []
+# Motion-compensation kernels via `core::simd` (requires nightly).
+portable-simd = []
+dev-internals = []
+profile = []

@@ -1,0 +1,122 @@
+   Compiling sillage v0.5.0
+    Finished `release` profile [optimized] target(s) in 31.95s
+     Running unittests src/lib.rs (target/release/deps/sillage-8f3472e93d5007ef)
+
+running 14 tests
+test hls::tests::abr_margin_and_cap ... ok
+test ts::tests::pts_projection_around_pcr_and_wrap ... ok
+test timing::tests::truncated_and_extended_boxes ... ok
+test ts::tests::pcr_extension_and_wrap ... ok
+test subtitles::tests::srt_boundaries ... ok
+test timing::tests::signed_offsets_and_edits ... ok
+test ts::tests::aac_truncated_and_unsupported ... ok
+test video::tests::rouge_bt601 ... ok
+test video::tests::conversion_noir_blanc ... ok
+test webvtt::tests::webvtt_wrap_and_boundaries ... ok
+test ts::tests::aac_multiple_frames_and_asc ... ok
+test video::tests::erreurs ... ok
+test timed_text::tests::rejects_bad_wvtt_and_unsupported_ttml ... ok
+test hls::http_tests::http_playlist_and_segment_in_memory ... ok
+
+test result: ok. 14 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running unittests src/main.rs (target/release/deps/sillage-79a06a34bd7db9e4)
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running tests/flux.rs (target/release/deps/flux-e981e842da764c3a)
+
+running 16 tests
+test local_playlist_cannot_escape_its_directory ... ok
+test live_window_gap_fails_instead_of_skipping_a_segment ... ok
+test hls_direct_seek_avoids_earlier_segments ... ok
+test sliding_live_window_and_discontinuity ... ok
+test lost_variant_falls_back_without_hole ... ok
+test transport_refuses_scrambled_or_incomplete_pes ... ok
+test explicit_pcr_reset_preserves_program_timeline ... ok
+test seek_inside_gop_matches_continuous_color_decode ... ok
+test adaptive_ladder_and_ceiling ... ok
+test transport_wrap_keeps_audio_and_reordered_video ... ok
+test ts_avc_hevc_timestamps_and_seeking ... ok
+test repeated_ts_seek_uses_index_and_reproduces_cold_seek ... ok
+test continuity_loss_is_reported ... ok
+test malformed_and_unsupported_streams_fail_cleanly ... ok
+test command_line_position ... ok
+test forward_reverse_seek_keeps_pts_and_samples ... ok
+
+test result: ok. 16 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.35s
+
+     Running tests/lecture.rs (target/release/deps/lecture-61509f42f8917692)
+
+running 9 tests
+test no_accumulated_drift ... ok
+test select_tracks ... ok
+test sound_formats ... ok
+test fractional_frame_rate ... ok
+test wave_export_and_preservation ... ok
+test snapshot_and_subtitle ... ok
+test malformed_input_is_an_error ... ok
+test flashes_match_pulses ... ok
+test one_minute_at_44100 ... ok
+
+test result: ok. 9 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.15s
+
+     Running tests/segments.rs (target/release/deps/segments-194a72e8e19d7384)
+
+running 28 tests
+test dynamic_dash_trims_aac_padding_at_the_final_manifest ... ok
+test dynamic_dash_follows_sliding_manifest ... ok
+test byte_resync_uses_repeated_sync_and_recovers_video ... ok
+test dash_time_template_inheritance_and_repeats ... ok
+test fragmented_seek_lands_on_second_pulse ... ok
+test hls_cycles_audio_and_text_at_current_position ... ok
+test hls_live_webvtt_slides_by_media_sequence ... ok
+test gap_recovery_hls_ts_and_fragmented ... ok
+test dash_changes_video_rate_and_falls_back ... ok
+test invalid_fragment_offsets_and_manifests_are_rejected ... ok
+test dash_periods_infer_starts_and_reject_gaps ... ok
+test fragmented_edit_lists_and_empty_moov ... ok
+test hls_external_audio_and_captions_share_nonzero_epoch ... FAILED
+test pmt_avc_to_hevc_resets_decoder_on_random_access ... ok
+test hls_language_selects_real_audio_without_changing_video ... FAILED
+test programs_isolate_clocks_and_codecs ... ok
+test hls_webvtt_map_seek_is_lazy_and_confined ... ok
+test hls_map_and_dash_match_file_timing_and_sound ... ok
+test switch_program_keeps_time_and_resets_decoders ... ok
+test missing_dash_video_segment_preserves_audio_and_clock ... ok
+test segment_list_and_base_url ... ok
+test dynamic_dash_discovers_period_after_playback_starts ... ok
+test dash_periods_clip_aac_and_seek_by_presentation_time ... ok
+test pmt_rollover_remaps_pids_and_pcr_without_crossing_programs ... ok
+test recovery_waits_for_clean_unit_and_keeps_other_program ... ok
+test markers_on_reference_corpus ... ok
+test cmaf_signed_offsets_and_hevc_fragments ... ok
+test webvtt_segments_are_synchronous_across_seeks_and_periods ... ok
+
+failures:
+
+---- hls_external_audio_and_captions_share_nonzero_epoch stdout ----
+
+thread 'hls_external_audio_and_captions_share_nonzero_epoch' (3121387) panicked at tests/segments.rs:857:9:
+assertion `left == right` failed
+  left: Object {"first_us": Number(0), "first_white_us": Number(400000), "frames": Number(150), "last_us": Number(5960000), "last_white_us": Number(5400000), "pts_crc32": String("4eace32d"), "rgb_crc32": String("0cefc61b"), "size": Array [Number(320), Number(192)], "white_transitions": Number(2)}
+ right: Object {"first_us": Number(0), "first_white_us": Number(400000), "frames": Number(150), "last_us": Number(5960000), "last_white_us": Number(5400000), "pts_crc32": String("4eace32d"), "rgb_crc32": String("2acea09e"), "size": Array [Number(320), Number(192)], "white_transitions": Number(2)}
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+
+---- hls_language_selects_real_audio_without_changing_video stdout ----
+
+thread 'hls_language_selects_real_audio_without_changing_video' (3121391) panicked at tests/segments.rs:591:5:
+assertion `left == right` failed
+  left: Object {"first_us": Number(0), "first_white_us": Number(400000), "frames": Number(150), "last_us": Number(5960000), "last_white_us": Number(5400000), "pts_crc32": String("4eace32d"), "rgb_crc32": String("411193ea"), "size": Array [Number(160), Number(96)], "white_transitions": Number(2)}
+ right: Object {"first_us": Number(0), "first_white_us": Number(400000), "frames": Number(150), "last_us": Number(5960000), "last_white_us": Number(5400000), "pts_crc32": String("4eace32d"), "rgb_crc32": String("7d8392ad"), "size": Array [Number(320), Number(192)], "white_transitions": Number(2)}
+
+
+failures:
+    hls_external_audio_and_captions_share_nonzero_epoch
+    hls_language_selects_real_audio_without_changing_video
+
+test result: FAILED. 26 passed; 2 failed; 0 ignored; 0 measured; 0 filtered out; finished in 1.58s
+
+error: test failed, to rerun pass `--test segments`

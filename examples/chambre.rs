@@ -1,0 +1,177 @@
+//! Même banc en mémoire sur le Mac et sur l’Apple TV. Aucune entrée réseau.
+#![deny(unsafe_op_in_unsafe_fn)]
+use anyhow::{Context, Result, ensure};
+use crc32fast::Hasher;
+use serde_json::json;
+use sillage::{Media, rgb_crc};
+use std::io::Write;
+use std::path::Path;
+use std::time::{Duration, Instant};
+use symphonia::core::formats::TrackType::{Audio, Video};
+
+#[cfg(target_os = "tvos")]
+#[path = "chambre/tvos.rs"]
+mod tvos;
+
+#[cfg(any(target_os = "tvos", target_os = "macos"))]
+fn usage() -> Result<(f64, i64)> {
+    let mut info = std::mem::MaybeUninit::uninit();
+    // SAFETY: getrusage initialise la structure uniquement en cas de succès.
+    let r = unsafe {
+        ensure!(
+            libc::getrusage(libc::RUSAGE_SELF, info.as_mut_ptr()) == 0,
+            "Mesure CPU"
+        );
+        info.assume_init()
+    };
+    let seconds = |t: libc::timeval| t.tv_sec as f64 + f64::from(t.tv_usec) * 1e-6;
+    Ok((seconds(r.ru_utime) + seconds(r.ru_stime), r.ru_maxrss))
+}
+
+#[cfg(not(any(target_os = "tvos", target_os = "macos")))]
+fn usage() -> Result<(f64, i64)> {
+    anyhow::bail!("Mesures disponibles sur macOS et tvOS")
+}
+
+// Une seule chronologie de deux minutes, sans réinitialiser la réserve.
+fn expected_frames(file: &str) -> usize {
+    if file == "264-1080-long.mp4" {
+        3000
+    } else {
+        200
+    }
+}
+
+fn measure(path: &Path, mode: &str) -> Result<()> {
+    ensure!(path.is_file(), "Fichier local absent");
+    ensure!(matches!(mode, "verify" | "speed" | "paced"), "Mode inconnu");
+    let file = path.file_name().context("Nom absent")?.to_string_lossy();
+    let expected = expected_frames(&file);
+    let mut checkpoints = Vec::new();
+    let media = Media::new(path, None)?;
+    let video = media.select(Video, None, 0)?.context("Vidéo absente")?;
+    let mut audio = None;
+    if mode == "verify" {
+        let input = media.select(Audio, None, 0)?.context("AAC absent")?;
+        let (mut n, mut crc) = (0usize, Hasher::new());
+        input.audio(|hz, data| {
+            ensure!(hz == 48000, "Fréquence inattendue");
+            for sample in data.iter().flatten() {
+                crc.update(&sample.to_le_bytes());
+            }
+            n += data.len();
+            Ok(true)
+        })?;
+        ensure!(n == 384000, "Piste audio incomplète");
+        audio = Some(json!({"frames": n, "hz":48000, "crc32":format!("{:08x}",crc.finalize())}));
+    }
+    let (mut pts, mut rgb) = (Hasher::new(), Hasher::new());
+    let mut count = 0usize;
+    let mut first = None;
+    let mut size = [0, 0];
+    let mut origin = None;
+    let (mut late, mut worst) = (0, 0);
+    let mut latest = None;
+    let mut first_late = None;
+    let (mut decode_late, mut wake_late) = (0, 0);
+    let mut marks = [(0.0, 0.0); 2];
+    let begin = usage()?.0;
+    let start = Instant::now();
+    video.video_ref(|f| {
+        first.get_or_insert_with(|| start.elapsed().as_micros());
+        if count == 0 {
+            size = [f.width, f.height];
+        }
+        ensure!(
+            f.pts == count as i64 * 40000
+                && size == [f.width, f.height]
+                && f.pixels.len() == f.width * f.height,
+            "Image ou PTS incorrect à {count}"
+        );
+        pts.update(&f.pts.to_le_bytes());
+        if mode == "verify" {
+            rgb_crc(&mut rgb, &f.pixels);
+        } else {
+            std::hint::black_box(&f.pixels);
+        }
+        if mode == "paced" {
+            let at = *origin.get_or_insert_with(Instant::now);
+            let due = at + Duration::from_micros(f.pts as u64);
+            let ready = Instant::now();
+            let decoding = ready.saturating_duration_since(due).as_micros();
+            decode_late = decode_late.max(decoding);
+            sillage::wait_until_presentation(due);
+            let behind = due.elapsed().as_micros();
+            if ready < due {
+                wake_late = wake_late.max(behind);
+            }
+            if behind >= 40000 {
+                first_late.get_or_insert(count + 1);
+                late += 1;
+            }
+            if behind > worst {
+                latest = Some(count + 1);
+                worst = behind;
+            }
+        }
+        count += 1;
+        if count == 10 || count == 185 {
+            marks[usize::from(count == 185)] = (usage()?.0, start.elapsed().as_secs_f64());
+        }
+        #[cfg(target_os = "tvos")]
+        tvos::FRAMES.store(count, std::sync::atomic::Ordering::Relaxed);
+        if expected > 200 && count.is_multiple_of(200) {
+            checkpoints.push(json!({
+                "frames": count, "late_frames": late, "max_late_us": worst,
+                "cpu_s": usage()?.0 - begin, "wall_s": start.elapsed().as_secs_f64()
+            }));
+        }
+        if count.is_multiple_of(25) {
+            println!("PROGRESS {file} {mode} {count}/{expected}");
+            std::io::stdout().flush()?;
+        }
+        Ok(true)
+    })?;
+    let seconds = start.elapsed().as_secs_f64();
+    let (end, peak) = usage()?;
+    ensure!(count == expected, "{count} images reçues sur {expected}");
+    let mut result = json!({
+        "player":"Sillage", "cpu_10_185_s":marks[1].0-marks[0].0, "fps_10_185":175.0/(marks[1].1-marks[0].1),
+        "worst_frame":latest, "first_late_frame":first_late,
+        "max_ready_late_us":(mode=="paced").then_some(decode_late),
+        "max_wake_late_us":(mode=="paced").then_some(wake_late),
+        "late_frames":(mode=="paced").then_some(late),"max_late_us":(mode=="paced").then_some(worst),
+        "media":file, "mode":mode, "platform":std::env::consts::OS,
+        "size":size,"frames":count, "first_us":first, "wall_s":seconds,
+        "cpu_s":end-begin, "fps":count as f64/seconds, "rss_bytes":peak,
+        "pts_crc32":format!("{:08x}",pts.finalize()),
+        "rgb_crc32":(mode=="verify").then(||format!("{:08x}",rgb.finalize())), "audio":audio
+    });
+    #[cfg(target_os = "tvos")]
+    if mode == "paced" {
+        result["interactive_qos"] = tvos::INTERACTIVE
+            .load(std::sync::atomic::Ordering::Relaxed)
+            .into();
+    }
+    if !checkpoints.is_empty() {
+        result["checkpoints"] = checkpoints.into();
+    }
+    println!("SILLAGE {result}");
+    std::io::stdout().flush()?;
+    Ok(())
+}
+
+#[cfg(not(target_os = "tvos"))]
+fn main() -> Result<()> {
+    let mut args = std::env::args().skip(1);
+    let path = args.next().context("MP4 attendu")?;
+    measure(
+        Path::new(&path),
+        &args.next().context("verify, speed ou paced")?,
+    )
+}
+
+#[cfg(target_os = "tvos")]
+fn main() {
+    tvos::start();
+}

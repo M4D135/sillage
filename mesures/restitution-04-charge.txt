@@ -1,0 +1,10 @@
+tests/segments/video.mpd --mute
+images=150 sautées=0 retard_max_us=7991 pts_retard_us=2680000 premier_saut_us=None sous_alimentations=0 horloge_us=6000787
+tests/segments/double.mpd --mute
+images=299 sautées=1 retard_max_us=31806 pts_retard_us=4200000 premier_saut_us=Some(6520000) sous_alimentations=0 horloge_us=12015014
+tests/segments/double.mpd --start-ms 5985 --mute
+images=150 sautées=0 retard_max_us=2255 pts_retard_us=4455000 premier_saut_us=None sous_alimentations=0 horloge_us=6016567
+tests/segments/langues.m3u8 --audio-lang en --sub-lang fr --mute
+images=150 sautées=0 retard_max_us=2218 pts_retard_us=720000 premier_saut_us=None sous_alimentations=0 horloge_us=6000329
+tests/segments/legendes.mpd --sub-lang fr --start-ms 5900 --mute
+images=152 sautées=0 retard_max_us=13489 pts_retard_us=20000 premier_saut_us=None sous_alimentations=0 horloge_us=6102136

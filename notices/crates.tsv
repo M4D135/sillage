@@ -1,0 +1,159 @@
+nom	version	licence déclarée	auteurs déclarés	dépôt	textes
+anyhow	1.0.105	MIT OR Apache-2.0	David Tolnay <dtolnay@gmail.com>	https://github.com/dtolnay/anyhow	anyhow-LICENSE-APACHE.txt, anyhow-LICENSE-MIT.txt
+autocfg	1.5.2	Apache-2.0 OR MIT	Josh Stone <cuviper@gmail.com>	https://github.com/cuviper/autocfg	autocfg-LICENSE-APACHE.txt, autocfg-LICENSE-MIT.txt
+base64	0.23.1	MIT OR Apache-2.0	Marshall Pierce <marshall@mpierce.org>	https://github.com/marshallpierce/rust-base64	autocfg-LICENSE-APACHE.txt, base64-LICENSE-MIT.txt
+base64ct	1.8.3	Apache-2.0 OR MIT	RustCrypto Developers	https://github.com/RustCrypto/formats	base64ct-LICENSE-APACHE.txt, base64ct-LICENSE-MIT.txt
+bitflags	1.3.2	MIT/Apache-2.0	The Rust Project Developers	https://github.com/bitflags/bitflags	autocfg-LICENSE-APACHE.txt, bitflags-LICENSE-MIT.txt
+bitflags	2.13.2	MIT OR Apache-2.0	The Rust Project Developers	https://github.com/bitflags/bitflags	autocfg-LICENSE-APACHE.txt, bitflags-LICENSE-MIT.txt
+block-buffer	0.10.4	MIT OR Apache-2.0	RustCrypto Developers	https://github.com/RustCrypto/utils	base64ct-LICENSE-APACHE.txt, block-buffer-LICENSE-MIT.txt
+block2	0.5.1	MIT	Steven Sheldon, Mads Marquart <mads@marquart.dk>	https://github.com/madsmtm/objc2	objc2-LICENSE.md
+bytemuck	1.25.2	Zlib OR Apache-2.0 OR MIT	Lokathor <zefria@gmail.com>	https://github.com/Lokathor/bytemuck	bytemuck-LICENSE-APACHE.txt, bytemuck-LICENSE-MIT.txt, bytemuck-LICENSE-ZLIB.txt
+bytes	1.12.2	MIT	Carl Lerche <me@carllerche.com>, Sean McArthur <sean@seanmonstar.com>	https://github.com/tokio-rs/bytes	bytes-LICENSE.txt
+cfg-if	1.0.5	MIT OR Apache-2.0	Alex Crichton <alex@alexcrichton.com>	https://github.com/rust-lang/cfg-if	autocfg-LICENSE-APACHE.txt, cfg-if-LICENSE-MIT.txt
+cfg_aliases	0.2.2	MIT	Zicklag <zicklag@katharostech.com>	https://github.com/katharostech/cfg_aliases	cfg_aliases-LICENSE.txt, cfg_aliases-NOTICES.md.txt
+chrono	0.4.46	MIT OR Apache-2.0		https://github.com/chronotope/chrono	chrono-LICENSE.txt.txt
+core-foundation	0.10.1	MIT OR Apache-2.0	The Servo Project Developers	https://github.com/servo/core-foundation-rs	autocfg-LICENSE-APACHE.txt, core-foundation-LICENSE-MIT.txt
+core-foundation	0.9.4	MIT OR Apache-2.0	The Servo Project Developers	https://github.com/servo/core-foundation-rs	autocfg-LICENSE-APACHE.txt, core-foundation-LICENSE-MIT.txt
+core-foundation-sys	0.8.7	MIT OR Apache-2.0	The Servo Project Developers	https://github.com/servo/core-foundation-rs	autocfg-LICENSE-APACHE.txt, core-foundation-LICENSE-MIT.txt
+core-graphics	0.23.2	MIT OR Apache-2.0	The Servo Project Developers	https://github.com/servo/core-foundation-rs	core-graphics-COPYRIGHT.txt, autocfg-LICENSE-APACHE.txt, core-foundation-LICENSE-MIT.txt
+core-graphics-types	0.1.3	MIT OR Apache-2.0	The Servo Project Developers	https://github.com/servo/core-foundation-rs	autocfg-LICENSE-APACHE.txt, core-foundation-LICENSE-MIT.txt
+coreaudio-rs	0.13.0	MIT/Apache-2.0	mitchmindtree <mitchell.nordine@gmail.com>, yupferris <jake@fusetools.com>	https://github.com/RustAudio/coreaudio-rs.git	autocfg-LICENSE-APACHE.txt, coreaudio-rs-LICENSE-MIT.txt
+cpal	0.16.0	Apache-2.0		https://github.com/rustaudio/cpal	cpal-LICENSE.txt
+cpufeatures	0.2.17	MIT OR Apache-2.0	RustCrypto Developers	https://github.com/RustCrypto/utils	base64ct-LICENSE-APACHE.txt, cpufeatures-LICENSE-MIT.txt
+crc32fast	1.5.6	MIT OR Apache-2.0	Sam Rijs <srijs@airpost.net>, Alex Crichton <alex@alexcrichton.com>	https://github.com/srijs/rust-crc32fast	crc32fast-LICENSE-APACHE.txt, crc32fast-LICENSE-MIT.txt
+crypto-common	0.1.7	MIT OR Apache-2.0	RustCrypto Developers	https://github.com/RustCrypto/traits	base64ct-LICENSE-APACHE.txt, crypto-common-LICENSE-MIT.txt
+cursor-icon	1.2.0	MIT OR Apache-2.0 OR Zlib	Kirill Chibisov <contact@kchibisov.com>	https://github.com/rust-windowing/cursor-icon	cursor-icon-LICENSE-APACHE.txt, cursor-icon-LICENSE-MIT.txt, cursor-icon-LICENSE-ZLIB.txt
+dasp_sample	0.11.0	MIT OR Apache-2.0	mitchmindtree <mitchell.nordine@gmail.com>	https://github.com/rustaudio/sample.git	dasp-LICENSE-MIT.txt, dasp-LICENSE-APACHE.txt
+der	0.8.3	Apache-2.0 OR MIT	RustCrypto Developers	https://github.com/RustCrypto/formats	base64ct-LICENSE-APACHE.txt, der-LICENSE-MIT.txt
+digest	0.10.7	MIT OR Apache-2.0	RustCrypto Developers	https://github.com/RustCrypto/traits	base64ct-LICENSE-APACHE.txt, digest-LICENSE-MIT.txt
+dispatch	0.2.0	MIT	Steven Sheldon	http://github.com/SSheldon/rust-dispatch	dispatch-0.2.0-MIT.txt
+dispatch2	0.3.1	Zlib OR Apache-2.0 OR MIT	Mads Marquart <mads@marquart.dk>, Mary <mary@mary.zone>	https://github.com/madsmtm/objc2	objc2-LICENSE.md
+displaydoc	0.2.7	MIT OR Apache-2.0	Jane Lusby <jlusby@yaah.dev>	https://github.com/yaahc/displaydoc	autocfg-LICENSE-APACHE.txt, anyhow-LICENSE-MIT.txt
+dpi	0.1.2	Apache-2.0 AND MIT		https://github.com/rust-windowing/winit	dpi-LICENSE.txt, dpi-LICENSE-LIBM-MIT.txt
+errno	0.3.15	MIT OR Apache-2.0	Chris Wong <lambda.fairy@gmail.com>, Dan Gohman <dev@sunfishcode.online>	https://github.com/lambda-fairy/rust-errno	autocfg-LICENSE-APACHE.txt, errno-LICENSE-MIT.txt
+extended	0.1.0	MIT	Dietrich Epp <depp@zdome.net>	https://github.com/depp/extended-rs	extended-LICENSE.txt.txt
+fastrand	2.5.0	Apache-2.0 OR MIT	Stjepan Glavina <stjepang@gmail.com>	https://github.com/smol-rs/fastrand	autocfg-LICENSE-APACHE.txt, anyhow-LICENSE-MIT.txt
+font8x8	0.3.1	MIT	Joaquin Rosales <casabenita7@gmail.com>, Philipp Oppermann <dev@phil-opp.com>, Jonathan Pallant <github@thejpster.org.uk>	https://gitlab.com/saibatizoku/font8x8-rs	font8x8-LICENSE.txt
+foreign-types	0.5.0	MIT/Apache-2.0	Steven Fackler <sfackler@gmail.com>	https://github.com/sfackler/foreign-types	crc32fast-LICENSE-APACHE.txt, foreign-types-LICENSE-MIT.txt
+foreign-types-macros	0.2.4	MIT/Apache-2.0	Steven Fackler <sfackler@gmail.com>	https://github.com/sfackler/foreign-types	crc32fast-LICENSE-APACHE.txt, foreign-types-LICENSE-MIT.txt
+foreign-types-shared	0.3.1	MIT/Apache-2.0	Steven Fackler <sfackler@gmail.com>	https://github.com/sfackler/foreign-types	crc32fast-LICENSE-APACHE.txt, foreign-types-LICENSE-MIT.txt
+form_urlencoded	1.2.3	MIT OR Apache-2.0	The rust-url developers	https://github.com/servo/rust-url	autocfg-LICENSE-APACHE.txt, form_urlencoded-LICENSE-MIT.txt
+generic-array	0.14.7	MIT	Bartłomiej Kamiński <fizyk20@gmail.com>, Aaron Trent <novacrazy@gmail.com>	https://github.com/fizyk20/generic-array.git	generic-array-LICENSE.txt
+getrandom	0.4.4	MIT OR Apache-2.0	The Rand Project Developers	https://github.com/rust-random/getrandom	getrandom-LICENSE-APACHE.txt, getrandom-LICENSE-MIT.txt
+hound	3.5.1	Apache-2.0	Ruud van Asseldonk <dev@veniogames.com>	https://github.com/ruuda/hound	hound-license.txt
+http	1.6.0	MIT OR Apache-2.0	Alex Crichton <alex@alexcrichton.com>, Carl Lerche <me@carllerche.com>, Sean McArthur <sean@seanmonstar.com>	https://github.com/hyperium/http	http-LICENSE-APACHE.txt, http-LICENSE-MIT.txt
+httparse	1.10.1	MIT OR Apache-2.0	Sean McArthur <sean@seanmonstar.com>	https://github.com/seanmonstar/httparse	autocfg-LICENSE-APACHE.txt, httparse-LICENSE-MIT.txt
+icu_collections	2.4.0	Unicode-3.0	The ICU4X Project Developers	https://github.com/unicode-org/icu4x	icu_collections-LICENSE.txt
+icu_locale_core	2.4.0	Unicode-3.0	The ICU4X Project Developers	https://github.com/unicode-org/icu4x	icu_collections-LICENSE.txt
+icu_normalizer	2.4.0	Unicode-3.0	The ICU4X Project Developers	https://github.com/unicode-org/icu4x	icu_collections-LICENSE.txt
+icu_normalizer_data	2.4.0	Unicode-3.0	The ICU4X Project Developers	https://github.com/unicode-org/icu4x	icu_collections-LICENSE.txt
+icu_properties	2.4.0	Unicode-3.0	The ICU4X Project Developers	https://github.com/unicode-org/icu4x	icu_collections-LICENSE.txt
+icu_properties_data	2.4.0	Unicode-3.0	The ICU4X Project Developers	https://github.com/unicode-org/icu4x	icu_collections-LICENSE.txt
+icu_provider	2.4.0	Unicode-3.0	The ICU4X Project Developers	https://github.com/unicode-org/icu4x	icu_collections-LICENSE.txt
+idna	1.1.0	MIT OR Apache-2.0	The rust-url developers	https://github.com/servo/rust-url/	autocfg-LICENSE-APACHE.txt, idna-LICENSE-MIT.txt
+idna_adapter	1.2.2	Apache-2.0 OR MIT	The rust-url developers	https://github.com/hsivonen/idna_adapter	autocfg-LICENSE-APACHE.txt, idna_adapter-LICENSE-MIT.txt
+itoa	1.0.19	MIT OR Apache-2.0	David Tolnay <dtolnay@gmail.com>	https://github.com/dtolnay/itoa	anyhow-LICENSE-APACHE.txt, anyhow-LICENSE-MIT.txt
+lazy_static	1.5.1	MIT OR Apache-2.0	Marvin Löbel <loebel.marvin@gmail.com>	https://github.com/rust-lang-nursery/lazy-static.rs	autocfg-LICENSE-APACHE.txt, anyhow-LICENSE-MIT.txt
+libc	0.2.192	MIT OR Apache-2.0		https://github.com/rust-lang/libc	anyhow-LICENSE-APACHE.txt, libc-LICENSE-MIT.txt
+litemap	0.8.3	Unicode-3.0	The ICU4X Project Developers	https://github.com/unicode-org/icu4x	icu_collections-LICENSE.txt
+log	0.4.35	MIT OR Apache-2.0	The Rust Project Developers	https://github.com/rust-lang/log	autocfg-LICENSE-APACHE.txt, bitflags-LICENSE-MIT.txt
+m3u8-rs	6.0.1	MIT	Rutger	https://github.com/rutgersc/m3u8-rs	m3u8-rs-LICENSE.txt
+mach2	0.4.3	BSD-2-Clause OR MIT OR Apache-2.0		https://github.com/JohnTitor/mach2	anyhow-LICENSE-APACHE.txt, mach2-LICENSE-BSD.txt, mach2-LICENSE-MIT.txt
+memchr	2.8.4	Unlicense OR MIT	Andrew Gallant <jamslam@gmail.com>, bluss	https://github.com/BurntSushi/memchr	memchr-COPYING.txt, memchr-LICENSE-MIT.txt
+minimal-lexical	0.2.1	MIT/Apache-2.0	Alex Huszagh <ahuszagh@gmail.com>	https://github.com/Alexhuszagh/minimal-lexical	minimal-lexical-LICENSE-APACHE.txt, anyhow-LICENSE-MIT.txt, minimal-lexical-LICENSE.md.txt
+mpeg2ts	0.6.1	MIT	Takeru Ohta <phjgt308@gmail.com>	https://github.com/sile/mpeg2ts	mpeg2ts-LICENSE.txt
+native-tls	0.2.18	MIT OR Apache-2.0	Steven Fackler <sfackler@gmail.com>	https://github.com/rust-native-tls/rust-native-tls	crc32fast-LICENSE-APACHE.txt, native-tls-LICENSE-MIT.txt
+nom	7.1.3	MIT	contact@geoffroycouprie.com	https://github.com/Geal/nom	nom-LICENSE.txt
+num-complex	0.4.6	MIT OR Apache-2.0	The Rust Project Developers	https://github.com/rust-num/num-complex	autocfg-LICENSE-APACHE.txt, bitflags-LICENSE-MIT.txt
+num-integer	0.1.47	MIT OR Apache-2.0	The Rust Project Developers	https://github.com/rust-num/num-integer	autocfg-LICENSE-APACHE.txt, bitflags-LICENSE-MIT.txt
+num-traits	0.2.19	MIT OR Apache-2.0	The Rust Project Developers	https://github.com/rust-num/num-traits	autocfg-LICENSE-APACHE.txt, bitflags-LICENSE-MIT.txt
+objc-sys	0.3.5	MIT	Mads Marquart <mads@marquart.dk>	https://github.com/madsmtm/objc2	objc2-LICENSE.md
+objc2	0.5.3	MIT	Steven Sheldon, Mads Marquart <mads@marquart.dk>	https://github.com/madsmtm/objc2	objc2-LICENSE.md
+objc2	0.6.5	MIT	Mads Marquart <mads@marquart.dk>	https://github.com/madsmtm/objc2	objc2-LICENSE.md
+objc2-app-kit	0.2.2	MIT		https://github.com/madsmtm/objc2	objc2-LICENSE.md
+objc2-audio-toolbox	0.3.2	Zlib OR Apache-2.0 OR MIT		https://github.com/madsmtm/objc2	objc2-LICENSE.md
+objc2-core-audio	0.3.2	Zlib OR Apache-2.0 OR MIT		https://github.com/madsmtm/objc2	objc2-LICENSE.md
+objc2-core-audio-types	0.3.2	Zlib OR Apache-2.0 OR MIT		https://github.com/madsmtm/objc2	objc2-LICENSE.md
+objc2-core-data	0.2.2	MIT		https://github.com/madsmtm/objc2	objc2-LICENSE.md
+objc2-core-foundation	0.3.2	Zlib OR Apache-2.0 OR MIT		https://github.com/madsmtm/objc2	objc2-LICENSE.md
+objc2-core-graphics	0.3.2	Zlib OR Apache-2.0 OR MIT		https://github.com/madsmtm/objc2	objc2-LICENSE.md
+objc2-core-image	0.2.2	MIT		https://github.com/madsmtm/objc2	objc2-LICENSE.md
+objc2-encode	4.1.0	MIT	Mads Marquart <mads@marquart.dk>	https://github.com/madsmtm/objc2	objc2-LICENSE.md
+objc2-foundation	0.2.2	MIT		https://github.com/madsmtm/objc2	objc2-LICENSE.md
+objc2-foundation	0.3.2	MIT		https://github.com/madsmtm/objc2	objc2-LICENSE.md
+objc2-io-surface	0.3.2	Zlib OR Apache-2.0 OR MIT		https://github.com/madsmtm/objc2	objc2-LICENSE.md
+objc2-metal	0.2.2	MIT		https://github.com/madsmtm/objc2	objc2-LICENSE.md
+objc2-quartz-core	0.2.2	MIT		https://github.com/madsmtm/objc2	objc2-LICENSE.md
+objc2-quartz-core	0.3.2	Zlib OR Apache-2.0 OR MIT		https://github.com/madsmtm/objc2	objc2-LICENSE.md
+once_cell	1.21.4	MIT OR Apache-2.0	Aleksey Kladov <aleksey.kladov@gmail.com>	https://github.com/matklad/once_cell	autocfg-LICENSE-APACHE.txt, anyhow-LICENSE-MIT.txt
+pem-rfc7468	1.0.0	Apache-2.0 OR MIT	RustCrypto Developers	https://github.com/RustCrypto/formats	base64ct-LICENSE-APACHE.txt, pem-rfc7468-LICENSE-MIT.txt
+percent-encoding	2.3.2	MIT OR Apache-2.0	The rust-url developers	https://github.com/servo/rust-url/	autocfg-LICENSE-APACHE.txt, idna-LICENSE-MIT.txt
+pin-project-lite	0.2.19	Apache-2.0 OR MIT		https://github.com/taiki-e/pin-project-lite	pin-project-lite-LICENSE-APACHE.txt, anyhow-LICENSE-MIT.txt
+potential_utf	0.1.6	Unicode-3.0	The ICU4X Project Developers	https://github.com/unicode-org/icu4x	icu_collections-LICENSE.txt
+primal-check	0.3.4	MIT OR Apache-2.0	Huon Wilson <dbau.pp@gmail.com>	https://github.com/huonw/primal	autocfg-LICENSE-APACHE.txt, primal-check-LICENSE-MIT.txt
+proc-macro2	1.0.113	MIT OR Apache-2.0	David Tolnay <dtolnay@gmail.com>, Alex Crichton <alex@alexcrichton.com>	https://github.com/dtolnay/proc-macro2	anyhow-LICENSE-APACHE.txt, anyhow-LICENSE-MIT.txt
+quote	1.0.47	MIT OR Apache-2.0	David Tolnay <dtolnay@gmail.com>	https://github.com/dtolnay/quote	anyhow-LICENSE-APACHE.txt, anyhow-LICENSE-MIT.txt
+raw-window-handle	0.6.2	MIT OR Apache-2.0 OR Zlib	Osspial <osspial@gmail.com>	https://github.com/rust-windowing/raw-window-handle	pin-project-lite-LICENSE-APACHE.txt, raw-window-handle-LICENSE-MIT.md.txt, raw-window-handle-LICENSE-ZLIB.md.txt
+regex-lite	0.1.9	MIT OR Apache-2.0	The Rust Project Developers, Andrew Gallant <jamslam@gmail.com>	https://github.com/rust-lang/regex	autocfg-LICENSE-APACHE.txt, bitflags-LICENSE-MIT.txt
+roxmltree	0.21.3	MIT OR Apache-2.0	Yevhenii Reizner <razrfalcon@gmail.com>	https://github.com/RazrFalcon/roxmltree	autocfg-LICENSE-APACHE.txt, roxmltree-LICENSE-MIT.txt
+rtrb	0.3.6	MIT OR Apache-2.0	Stjepan Glavina <stjepang@gmail.com>, Matthias Geier <Matthias.Geier@gmail.com>	https://github.com/mgeier/rtrb	autocfg-LICENSE-APACHE.txt, anyhow-LICENSE-MIT.txt
+rust_h264	0.6.1	MIT OR Apache-2.0		https://github.com/roticv/rust_h264	rust_h264-LICENSE-APACHE.txt, rust_h264-LICENSE-MIT.txt
+rust_h265	0.5.0	MIT OR Apache-2.0		https://github.com/roticv/rust_h265	rust_h264-LICENSE-APACHE.txt, rust_h264-LICENSE-MIT.txt
+rustfft	6.4.1	MIT OR Apache-2.0	Allen Welkie <allen.welkie at gmail>, Elliott Mahler <join.together at gmail>	https://github.com/ejmahler/RustFFT	rustfft-LICENSE-APACHE.txt, rustfft-LICENSE-MIT.txt
+rustix	1.1.7	Apache-2.0 WITH LLVM-exception OR Apache-2.0 OR MIT	Dan Gohman <dev@sunfishcode.online>, Jakub Konka <kubkon@jakubkonka.com>	https://github.com/bytecodealliance/rustix	rustix-COPYRIGHT.txt, autocfg-LICENSE-APACHE.txt, rustix-LICENSE-Apache-2.0_WITH_LLVM-exception.txt, anyhow-LICENSE-MIT.txt
+rustls-pki-types	1.16.0	MIT OR Apache-2.0		https://github.com/rustls/pki-types	rustls-pki-types-LICENSE-APACHE.txt, rustls-pki-types-LICENSE-MIT.txt
+security-framework	3.7.0	MIT OR Apache-2.0	Steven Fackler <sfackler@gmail.com>, Kornel <kornel@geekhood.net>	https://github.com/kornelski/rust-security-framework	autocfg-LICENSE-APACHE.txt, security-framework-LICENSE-MIT.txt
+security-framework-sys	2.17.0	MIT OR Apache-2.0	Steven Fackler <sfackler@gmail.com>, Kornel <kornel@geekhood.net>	https://github.com/kornelski/rust-security-framework	autocfg-LICENSE-APACHE.txt, security-framework-LICENSE-MIT.txt
+serde	1.0.230	MIT OR Apache-2.0	Erick Tryzelaar <erick.tryzelaar@gmail.com>, David Tolnay <dtolnay@gmail.com>	https://github.com/serde-rs/serde	anyhow-LICENSE-APACHE.txt, anyhow-LICENSE-MIT.txt
+serde_core	1.0.230	MIT OR Apache-2.0	Erick Tryzelaar <erick.tryzelaar@gmail.com>, David Tolnay <dtolnay@gmail.com>	https://github.com/serde-rs/serde	anyhow-LICENSE-APACHE.txt, anyhow-LICENSE-MIT.txt
+serde_json	1.0.157	MIT OR Apache-2.0		https://github.com/serde-rs/json	anyhow-LICENSE-APACHE.txt, anyhow-LICENSE-MIT.txt
+sha2	0.10.9	MIT OR Apache-2.0	RustCrypto Developers	https://github.com/RustCrypto/hashes	base64ct-LICENSE-APACHE.txt, sha2-LICENSE-MIT.txt
+smallvec	1.16.7	MIT OR Apache-2.0	The Servo Project Developers	https://github.com/smallvec/smallvec	autocfg-LICENSE-APACHE.txt, smallvec-LICENSE-MIT.txt
+smol_str	0.2.2	MIT OR Apache-2.0	Aleksey Kladov <aleksey.kladov@gmail.com>	https://github.com/rust-analyzer/smol_str	autocfg-LICENSE-APACHE.txt, anyhow-LICENSE-MIT.txt
+softbuffer	0.4.8	MIT OR Apache-2.0		https://github.com/rust-windowing/softbuffer	softbuffer-LICENSE-APACHE.txt, softbuffer-LICENSE-MIT.txt
+stable_deref_trait	1.2.1	MIT OR Apache-2.0	Robert Grosse <n210241048576@gmail.com>	https://github.com/storyyeller/stable_deref_trait	autocfg-LICENSE-APACHE.txt, stable_deref_trait-LICENSE-MIT.txt
+strength_reduce	0.2.4	MIT OR Apache-2.0	Elliott Mahler <join.together@gmail.com>	http://github.com/ejmahler/strength_reduce	rustfft-LICENSE-APACHE.txt, rustfft-LICENSE-MIT.txt
+symphonia	0.6.1	MPL-2.0	Philip Deljanov <philip.deljanov@gmail.com>	https://github.com/pdeljanov/Symphonia	symphonia-LICENSE.txt
+symphonia-bundle-flac	0.6.1	MPL-2.0	Philip Deljanov <philip.deljanov@gmail.com>	https://github.com/pdeljanov/Symphonia	symphonia-LICENSE.txt
+symphonia-bundle-mp3	0.6.1	MPL-2.0	Philip Deljanov <philip.deljanov@gmail.com>	https://github.com/pdeljanov/Symphonia	symphonia-LICENSE.txt
+symphonia-codec-aac	0.6.1	MPL-2.0	Philip Deljanov <philip.deljanov@gmail.com>, Kostya Shishkov <kostya.shiskov@gmail.com>	https://github.com/pdeljanov/Symphonia	symphonia-LICENSE.txt
+symphonia-codec-adpcm	0.6.1	MPL-2.0	Philip Deljanov <philip.deljanov@gmail.com>, Johannes Hackel <geckoxx90@gmail.com>	https://github.com/pdeljanov/Symphonia	symphonia-LICENSE.txt
+symphonia-codec-alac	0.6.1	MPL-2.0	Philip Deljanov <philip.deljanov@gmail.com>	https://github.com/pdeljanov/Symphonia	symphonia-LICENSE.txt
+symphonia-codec-pcm	0.6.1	MPL-2.0	Philip Deljanov <philip.deljanov@gmail.com>	https://github.com/pdeljanov/Symphonia	symphonia-LICENSE.txt
+symphonia-codec-vorbis	0.6.1	MPL-2.0	Philip Deljanov <philip.deljanov@gmail.com>	https://github.com/pdeljanov/Symphonia	symphonia-LICENSE.txt
+symphonia-common	0.6.1	MPL-2.0	Philip Deljanov <philip.deljanov@gmail.com>	https://github.com/pdeljanov/Symphonia	symphonia-LICENSE.txt
+symphonia-core	0.6.1	MPL-2.0	Philip Deljanov <philip.deljanov@gmail.com>	https://github.com/pdeljanov/Symphonia	symphonia-LICENSE.txt
+symphonia-format-caf	0.6.1	MPL-2.0	Ian Hobson <ian.r.hobson@gmail.com>, Philip Deljanov <philip.deljanov@gmail.com>	https://github.com/pdeljanov/Symphonia	symphonia-LICENSE.txt
+symphonia-format-isomp4	0.6.1	MPL-2.0	Philip Deljanov <philip.deljanov@gmail.com>	https://github.com/pdeljanov/Symphonia	symphonia-LICENSE.txt
+symphonia-format-mkv	0.6.1	MPL-2.0	Dariusz Niedoba <dariusz.niedoba@gmail.com>, Philip Deljanov <philip.deljanov@gmail.com>	https://github.com/pdeljanov/Symphonia	symphonia-LICENSE.txt
+symphonia-format-ogg	0.6.1	MPL-2.0	Philip Deljanov <philip.deljanov@gmail.com>	https://github.com/pdeljanov/Symphonia	symphonia-LICENSE.txt
+symphonia-format-riff	0.6.1	MPL-2.0	Philip Deljanov <philip.deljanov@gmail.com>, dedobbin <dedobbindedobbin@gmail.com>	https://github.com/pdeljanov/Symphonia	symphonia-LICENSE.txt
+symphonia-metadata	0.6.1	MPL-2.0	Philip Deljanov <philip.deljanov@gmail.com>	https://github.com/pdeljanov/Symphonia	symphonia-LICENSE.txt
+syn	3.0.12	MIT OR Apache-2.0	David Tolnay <dtolnay@gmail.com>	https://github.com/dtolnay/syn	anyhow-LICENSE-APACHE.txt, anyhow-LICENSE-MIT.txt
+synstructure	0.14.0	MIT	Nika Layzell <nika@thelayzells.com>	https://github.com/mystor/synstructure	synstructure-LICENSE.txt
+tempfile	3.27.0	MIT OR Apache-2.0	Steven Allen <steven@stebalien.com>, The Rust Project Developers, Ashley Mannix <ashleymannix@live.com.au>, Jason White <me@jasonwhite.io>	https://github.com/Stebalien/tempfile	autocfg-LICENSE-APACHE.txt, tempfile-LICENSE-MIT.txt
+tinystr	0.8.5	Unicode-3.0	The ICU4X Project Developers	https://github.com/unicode-org/icu4x	icu_collections-LICENSE.txt
+tracing	0.1.45	MIT	Eliza Weisman <eliza@buoyant.io>, Tokio Contributors <team@tokio.rs>	https://github.com/tokio-rs/tracing	tracing-LICENSE.txt
+tracing-core	0.1.37	MIT	Tokio Contributors <team@tokio.rs>	https://github.com/tokio-rs/tracing	tracing-LICENSE.txt
+transpose	0.2.3	MIT OR Apache-2.0	Elliott Mahler <join.together@gmail.com>	https://github.com/ejmahler/transpose	transpose-LICENSE-APACHE.txt, transpose-LICENSE-MIT.txt
+typenum	1.20.1	MIT OR Apache-2.0		https://github.com/paholg/typenum	typenum-LICENSE.txt, typenum-LICENSE-APACHE.txt, typenum-LICENSE-MIT.txt
+unicode-ident	1.0.27	(MIT OR Apache-2.0) AND Unicode-3.0	David Tolnay <dtolnay@gmail.com>	https://github.com/dtolnay/unicode-ident	anyhow-LICENSE-APACHE.txt, anyhow-LICENSE-MIT.txt, unicode-ident-LICENSE-UNICODE.txt
+ureq	3.6.1	MIT OR Apache-2.0	Martin Algesten <martin@algesten.se>, Jacob Hoffman-Andrews <ureq@hoffman-andrews.com>	https://github.com/algesten/ureq	cpal-LICENSE.txt, ureq-LICENSE-MIT.txt
+ureq-proto	0.7.3	MIT OR Apache-2.0	Martin Algesten <martin@algesten.se>	https://github.com/algesten/ureq-proto	hound-license.txt, ureq-proto-LICENSE-MIT.txt.txt
+url	2.5.9	MIT OR Apache-2.0	The rust-url developers	https://github.com/servo/rust-url	autocfg-LICENSE-APACHE.txt, idna-LICENSE-MIT.txt
+utf8-zero	0.8.1	MIT OR Apache-2.0	Simon Sapin <simon.sapin@exyr.org>, Martin Algesten <martin@algesten.se>	https://github.com/algesten/utf8-zero	anyhow-LICENSE-APACHE.txt, anyhow-LICENSE-MIT.txt
+utf8_iter	1.1.0	Apache-2.0 OR MIT	Henri Sivonen <hsivonen@hsivonen.fi>	https://github.com/hsivonen/utf8_iter	utf8_iter-COPYRIGHT.txt, hound-license.txt, utf8_iter-LICENSE-MIT.txt
+utf_types	1.0.0	Apache-2.0 OR MIT	Henri Sivonen <hsivonen@hsivonen.fi>	https://github.com/hsivonen/utf_types	utf_types-COPYRIGHT.txt, hound-license.txt, utf8_iter-LICENSE-MIT.txt
+version_check	0.9.5	MIT/Apache-2.0	Sergio Benitez <sb@sergio.bz>	https://github.com/SergioBenitez/version_check	autocfg-LICENSE-APACHE.txt, version_check-LICENSE-MIT.txt
+webpki-root-certs	1.0.12	CDLA-Permissive-2.0		https://github.com/rustls/webpki-roots	webpki-root-certs-LICENSE.txt
+winit	0.30.13	Apache-2.0	The winit contributors, Pierre Krieger <pierre.krieger1708@gmail.com>	https://github.com/rust-windowing/winit	dpi-LICENSE.txt
+writeable	0.6.4	Unicode-3.0	The ICU4X Project Developers	https://github.com/unicode-org/icu4x	icu_collections-LICENSE.txt
+yoke	0.8.4	Unicode-3.0	Manish Goregaokar <manishsmail@gmail.com>	https://github.com/unicode-org/icu4x	icu_collections-LICENSE.txt
+yoke-derive	0.8.4	Unicode-3.0	Manish Goregaokar <manishsmail@gmail.com>	https://github.com/unicode-org/icu4x	icu_collections-LICENSE.txt
+zerofrom	0.1.8	Unicode-3.0	The ICU4X Project Developers	https://github.com/unicode-org/icu4x	icu_collections-LICENSE.txt
+zerofrom-derive	0.1.8	Unicode-3.0	Manish Goregaokar <manishsmail@gmail.com>	https://github.com/unicode-org/icu4x	icu_collections-LICENSE.txt
+zeroize	1.9.2	Apache-2.0 OR MIT	The RustCrypto Project Developers	https://github.com/RustCrypto/utils	hound-license.txt, zeroize-LICENSE-MIT.txt
+zerotrie	0.2.5	Unicode-3.0	The ICU4X Project Developers	https://github.com/unicode-org/icu4x	icu_collections-LICENSE.txt
+zerovec	0.11.9	Unicode-3.0	The ICU4X Project Developers	https://github.com/unicode-org/icu4x	icu_collections-LICENSE.txt
+zerovec-derive	0.11.7	Unicode-3.0	Manish Goregaokar <manishsmail@gmail.com>	https://github.com/unicode-org/icu4x	icu_collections-LICENSE.txt
+zmij	1.0.23	MIT	David Tolnay <dtolnay@gmail.com>	https://github.com/dtolnay/zmij	anyhow-LICENSE-MIT.txt

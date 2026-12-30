@@ -1,0 +1,42 @@
+   Compiling sillage v0.1.0 (.)
+    Finished `release` profile [optimized] target(s) in 1.00s
+     Running unittests src/lib.rs (target/release/deps/sillage-43b5af76ef10e124)
+
+running 6 tests
+test timing::tests::truncated_and_extended_boxes ... ok
+test timing::tests::signed_offsets_and_edits ... ok
+test subtitles::tests::srt_boundaries ... ok
+test video::tests::conversion_noir_blanc ... ok
+test video::tests::rouge_bt601 ... ok
+test video::tests::erreurs ... ok
+
+test result: ok. 6 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running unittests src/main.rs (target/release/deps/sillage-14d5451d16fe662c)
+
+running 2 tests
+test desktop::tests::audio_clock_latency_starvation_and_tail ... ok
+test desktop::tests::resampling_across_blocks ... ok
+
+test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running tests/lecture.rs (target/release/deps/lecture-d2bd71a79851a943)
+
+running 9 tests
+test no_accumulated_drift ... ok
+test select_tracks ... ok
+test fractional_frame_rate ... ok
+test sound_formats ... ok
+test flashes_match_pulses ... ok
+test wave_export_and_preservation ... ok
+test snapshot_and_subtitle ... ok
+test malformed_input_is_an_error ... ok
+test one_minute_at_44100 ... ok
+
+test result: ok. 9 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.19s
+
+   Doc-tests sillage
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s

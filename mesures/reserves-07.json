@@ -1,0 +1,958 @@
+{
+  "permutations": [
+    {
+      "programmes": [
+        101,
+        202,
+        303,
+        404
+      ],
+      "indices": [
+        27,
+        53,
+        77
+      ],
+      "rgb": "4fe3f88f"
+    },
+    {
+      "programmes": [
+        101,
+        202,
+        404,
+        303
+      ],
+      "indices": [
+        27,
+        53,
+        78
+      ],
+      "rgb": "37483eac"
+    },
+    {
+      "programmes": [
+        101,
+        303,
+        202,
+        404
+      ],
+      "indices": [
+        27,
+        52,
+        78
+      ],
+      "rgb": "2911ab92"
+    },
+    {
+      "programmes": [
+        101,
+        303,
+        404,
+        202
+      ],
+      "indices": [
+        27,
+        52,
+        78
+      ],
+      "rgb": "2911ab92"
+    },
+    {
+      "programmes": [
+        101,
+        404,
+        202,
+        303
+      ],
+      "indices": [
+        27,
+        53,
+        78
+      ],
+      "rgb": "37483eac"
+    },
+    {
+      "programmes": [
+        101,
+        404,
+        303,
+        202
+      ],
+      "indices": [
+        27,
+        53,
+        77
+      ],
+      "rgb": "4fe3f88f"
+    },
+    {
+      "programmes": [
+        202,
+        101,
+        303,
+        404
+      ],
+      "indices": [
+        28,
+        52,
+        77
+      ],
+      "rgb": "a150b02b"
+    },
+    {
+      "programmes": [
+        202,
+        101,
+        404,
+        303
+      ],
+      "indices": [
+        28,
+        52,
+        78
+      ],
+      "rgb": "4805a658"
+    },
+    {
+      "programmes": [
+        202,
+        303,
+        101,
+        404
+      ],
+      "indices": [
+        28,
+        52,
+        77
+      ],
+      "rgb": "a150b02b"
+    },
+    {
+      "programmes": [
+        202,
+        303,
+        404,
+        101
+      ],
+      "indices": [
+        28,
+        52,
+        78
+      ],
+      "rgb": "4805a658"
+    },
+    {
+      "programmes": [
+        202,
+        404,
+        101,
+        303
+      ],
+      "indices": [
+        28,
+        53,
+        77
+      ],
+      "rgb": "e4a0de75"
+    },
+    {
+      "programmes": [
+        202,
+        404,
+        303,
+        101
+      ],
+      "indices": [
+        28,
+        53,
+        77
+      ],
+      "rgb": "e4a0de75"
+    },
+    {
+      "programmes": [
+        303,
+        101,
+        202,
+        404
+      ],
+      "indices": [
+        27,
+        52,
+        78
+      ],
+      "rgb": "2911ab92"
+    },
+    {
+      "programmes": [
+        303,
+        101,
+        404,
+        202
+      ],
+      "indices": [
+        27,
+        52,
+        78
+      ],
+      "rgb": "2911ab92"
+    },
+    {
+      "programmes": [
+        303,
+        202,
+        101,
+        404
+      ],
+      "indices": [
+        27,
+        53,
+        77
+      ],
+      "rgb": "4fe3f88f"
+    },
+    {
+      "programmes": [
+        303,
+        202,
+        404,
+        101
+      ],
+      "indices": [
+        27,
+        53,
+        78
+      ],
+      "rgb": "37483eac"
+    },
+    {
+      "programmes": [
+        303,
+        404,
+        101,
+        202
+      ],
+      "indices": [
+        27,
+        53,
+        77
+      ],
+      "rgb": "4fe3f88f"
+    },
+    {
+      "programmes": [
+        303,
+        404,
+        202,
+        101
+      ],
+      "indices": [
+        27,
+        53,
+        78
+      ],
+      "rgb": "37483eac"
+    },
+    {
+      "programmes": [
+        404,
+        101,
+        202,
+        303
+      ],
+      "indices": [
+        28,
+        52,
+        78
+      ],
+      "rgb": "4805a658"
+    },
+    {
+      "programmes": [
+        404,
+        101,
+        303,
+        202
+      ],
+      "indices": [
+        28,
+        52,
+        77
+      ],
+      "rgb": "a150b02b"
+    },
+    {
+      "programmes": [
+        404,
+        202,
+        101,
+        303
+      ],
+      "indices": [
+        28,
+        53,
+        77
+      ],
+      "rgb": "e4a0de75"
+    },
+    {
+      "programmes": [
+        404,
+        202,
+        303,
+        101
+      ],
+      "indices": [
+        28,
+        53,
+        77
+      ],
+      "rgb": "e4a0de75"
+    },
+    {
+      "programmes": [
+        404,
+        303,
+        101,
+        202
+      ],
+      "indices": [
+        28,
+        52,
+        77
+      ],
+      "rgb": "a150b02b"
+    },
+    {
+      "programmes": [
+        404,
+        303,
+        202,
+        101
+      ],
+      "indices": [
+        28,
+        52,
+        78
+      ],
+      "rgb": "4805a658"
+    }
+  ],
+  "copies": {
+    "single_active": 192,
+    "single_standby": 432,
+    "combined": 48,
+    "repairs": 1248
+  },
+  "pts": "078d6892",
+  "pcm": {
+    "crc32": "b7ff2b96",
+    "duration_us": 4032000,
+    "first_signal_us": 421333,
+    "frames": 193536,
+    "hz": 48000,
+    "peak": 0.8255364894866943
+  },
+  "mires": {
+    "quatre.ts": {
+      "audio": {
+        "crc32": "b7ff2b96",
+        "duration_us": 4032000,
+        "first_signal_us": 421333,
+        "frames": 193536,
+        "hz": 48000,
+        "peak": 0.8255364894866943
+      },
+      "start_us": 0,
+      "transport": [
+        {
+          "continuity_gaps": 0,
+          "damaged_packets": 0,
+          "default_audio_switches": 0,
+          "discarded_pes": 0,
+          "discontinuities": 0,
+          "dts_pcr_max_us": 828000,
+          "dts_pcr_min_us": 337333,
+          "duplicates": 0,
+          "filtered_packets": 433,
+          "final_tracks": [
+            {
+              "codec": "Hevc",
+              "id": 256
+            },
+            {
+              "codec": "Aac",
+              "id": 257
+            }
+          ],
+          "index": 0,
+          "max_gap_us": 80000,
+          "packets": 708,
+          "pat_changes": 3,
+          "pat_version": 3,
+          "pcr_count": 52,
+          "pcr_pid": 258,
+          "pcr_pid_changes": 3,
+          "pcr_reanchors": 0,
+          "pcr_us": 3920000,
+          "pid_changes": 6,
+          "pmt_changes": 3,
+          "pmt_moves": 0,
+          "pmt_version": 0,
+          "program": 202,
+          "program_switches": 3,
+          "programs_added": 0,
+          "programs_removed": 3,
+          "psi": {
+            "abandoned": 0,
+            "errors": 0,
+            "future": 0,
+            "multi_pat": 0,
+            "multi_pmt": 0,
+            "pending": 0,
+            "repeated": 0,
+            "sections": 146
+          },
+          "recovery": {
+            "lost_access": 0,
+            "max_wait_us": 0,
+            "reordered_packets": 0,
+            "repaired_packets": 0,
+            "restored_headers": 0,
+            "unrecovered_pids": []
+          },
+          "resumed": 3,
+          "standby": {
+            "bytes": 534,
+            "evictions": 0,
+            "handoffs": [
+              {
+                "bytes": 202,
+                "packet": 201,
+                "pcr_ready": true,
+                "program": 404,
+                "random_access": true
+              },
+              {
+                "bytes": 134,
+                "packet": 375,
+                "pcr_ready": true,
+                "program": 303,
+                "random_access": true
+              },
+              {
+                "bytes": 198,
+                "packet": 549,
+                "pcr_ready": true,
+                "program": 202,
+                "random_access": true
+              }
+            ],
+            "losses": 0,
+            "overflow": 0,
+            "payload_limit": 16777216,
+            "payload_peak": 3592,
+            "pcr_handoffs": 3,
+            "pcr_shift_us": 43000000,
+            "pes": 9,
+            "programs_peak": 3
+          },
+          "start_byte": 0,
+          "table_events": [
+            {
+              "packet": 201,
+              "pat": 1,
+              "program": 404,
+              "routes": {
+                "202": 4097,
+                "303": 4098,
+                "404": 4099
+              }
+            },
+            {
+              "packet": 201,
+              "pcr_pid": 262,
+              "pmt": 0,
+              "tracks": [
+                {
+                  "codec": "Hevc",
+                  "id": 256,
+                  "pid": 262
+                },
+                {
+                  "codec": "Aac",
+                  "id": 257,
+                  "pid": 263
+                }
+              ]
+            },
+            {
+              "packet": 375,
+              "pat": 2,
+              "program": 303,
+              "routes": {
+                "202": 4097,
+                "303": 4098
+              }
+            },
+            {
+              "packet": 375,
+              "pcr_pid": 260,
+              "pmt": 0,
+              "tracks": [
+                {
+                  "codec": "Avc",
+                  "id": 256,
+                  "pid": 260
+                },
+                {
+                  "codec": "Aac",
+                  "id": 257,
+                  "pid": 261
+                }
+              ]
+            },
+            {
+              "packet": 549,
+              "pat": 3,
+              "program": 202,
+              "routes": {
+                "202": 4097
+              }
+            },
+            {
+              "packet": 549,
+              "pcr_pid": 258,
+              "pmt": 0,
+              "tracks": [
+                {
+                  "codec": "Hevc",
+                  "id": 256,
+                  "pid": 258
+                },
+                {
+                  "codec": "Aac",
+                  "id": 257,
+                  "pid": 259
+                }
+              ]
+            }
+          ],
+          "tracks_added": 0,
+          "tracks_removed": 0,
+          "unaligned_bytes": 0,
+          "wraps": 0
+        }
+      ],
+      "video": {
+        "first_us": 21334,
+        "first_white_us": 421334,
+        "frames": 100,
+        "last_us": 3981334,
+        "last_white_us": 421334,
+        "pts_crc32": "078d6892",
+        "rgb_crc32": "4fe3f88f",
+        "size": [
+          160,
+          96
+        ],
+        "white_transitions": 1
+      }
+    },
+    "dix.ts": {
+      "audio": {
+        "crc32": "b7ff2b96",
+        "duration_us": 4032000,
+        "first_signal_us": 421333,
+        "frames": 193536,
+        "hz": 48000,
+        "peak": 0.8255364894866943
+      },
+      "start_us": 0,
+      "transport": [
+        {
+          "continuity_gaps": 0,
+          "damaged_packets": 0,
+          "default_audio_switches": 0,
+          "discarded_pes": 0,
+          "discontinuities": 0,
+          "dts_pcr_max_us": 828000,
+          "dts_pcr_min_us": 337333,
+          "duplicates": 0,
+          "filtered_packets": 1141,
+          "final_tracks": [
+            {
+              "codec": "Avc",
+              "id": 256
+            },
+            {
+              "codec": "Aac",
+              "id": 257
+            }
+          ],
+          "index": 0,
+          "max_gap_us": 80000,
+          "packets": 1710,
+          "pat_changes": 0,
+          "pat_version": 0,
+          "pcr_count": 52,
+          "pcr_pid": 256,
+          "pcr_pid_changes": 0,
+          "pcr_reanchors": 0,
+          "pcr_us": 3920000,
+          "pid_changes": 0,
+          "pmt_changes": 0,
+          "pmt_moves": 0,
+          "pmt_version": 0,
+          "program": 101,
+          "program_switches": 0,
+          "programs_added": 0,
+          "programs_removed": 0,
+          "psi": {
+            "abandoned": 0,
+            "errors": 0,
+            "future": 0,
+            "multi_pat": 0,
+            "multi_pmt": 0,
+            "pending": 0,
+            "repeated": 0,
+            "sections": 440
+          },
+          "recovery": {
+            "lost_access": 0,
+            "max_wait_us": 0,
+            "reordered_packets": 0,
+            "repaired_packets": 0,
+            "restored_headers": 0,
+            "unrecovered_pids": []
+          },
+          "resumed": 0,
+          "standby": {
+            "bytes": 0,
+            "evictions": 0,
+            "handoffs": [],
+            "losses": 0,
+            "overflow": 1,
+            "payload_limit": 16777216,
+            "payload_peak": 10140,
+            "pcr_handoffs": 0,
+            "pcr_shift_us": 0,
+            "pes": 0,
+            "programs_peak": 8
+          },
+          "start_byte": 0,
+          "table_events": [],
+          "tracks_added": 0,
+          "tracks_removed": 0,
+          "unaligned_bytes": 0,
+          "wraps": 0
+        }
+      ],
+      "video": {
+        "first_us": 21334,
+        "first_white_us": 421334,
+        "frames": 100,
+        "last_us": 3981334,
+        "last_white_us": 3621334,
+        "pts_crc32": "078d6892",
+        "rgb_crc32": "404da05c",
+        "size": [
+          160,
+          96
+        ],
+        "white_transitions": 2
+      }
+    },
+    "acces-double.ts": {
+      "audio": {
+        "crc32": "b7ff2b96",
+        "duration_us": 4032000,
+        "first_signal_us": 421333,
+        "frames": 193536,
+        "hz": 48000,
+        "peak": 0.8255364894866943
+      },
+      "start_us": 0,
+      "transport": [
+        {
+          "continuity_gaps": 0,
+          "damaged_packets": 0,
+          "default_audio_switches": 0,
+          "discarded_pes": 0,
+          "discontinuities": 0,
+          "dts_pcr_max_us": 828000,
+          "dts_pcr_min_us": 337333,
+          "duplicates": 0,
+          "filtered_packets": 155,
+          "final_tracks": [
+            {
+              "codec": "Hevc",
+              "id": 256
+            },
+            {
+              "codec": "Aac",
+              "id": 257
+            }
+          ],
+          "index": 0,
+          "max_gap_us": 80000,
+          "packets": 380,
+          "pat_changes": 2,
+          "pat_version": 1,
+          "pcr_count": 51,
+          "pcr_pid": 258,
+          "pcr_pid_changes": 1,
+          "pcr_reanchors": 0,
+          "pcr_us": 3920000,
+          "pid_changes": 2,
+          "pmt_changes": 1,
+          "pmt_moves": 0,
+          "pmt_version": 0,
+          "program": 202,
+          "program_switches": 1,
+          "programs_added": 0,
+          "programs_removed": 1,
+          "psi": {
+            "abandoned": 0,
+            "errors": 0,
+            "future": 0,
+            "multi_pat": 0,
+            "multi_pmt": 0,
+            "pending": 0,
+            "repeated": 0,
+            "sections": 88
+          },
+          "recovery": {
+            "lost_access": 0,
+            "max_wait_us": 40000,
+            "reordered_packets": 0,
+            "repaired_packets": 1,
+            "restored_headers": 0,
+            "unrecovered_pids": []
+          },
+          "resumed": 1,
+          "standby": {
+            "bytes": 141,
+            "evictions": 0,
+            "handoffs": [
+              {
+                "bytes": 141,
+                "packet": 98,
+                "pcr_ready": true,
+                "program": 202,
+                "random_access": true
+              }
+            ],
+            "losses": 0,
+            "overflow": 0,
+            "payload_limit": 16777216,
+            "payload_peak": 870,
+            "pcr_handoffs": 1,
+            "pcr_shift_us": 0,
+            "pes": 2,
+            "programs_peak": 1
+          },
+          "start_byte": 0,
+          "table_events": [
+            {
+              "packet": 98,
+              "pat": 0,
+              "program": 202,
+              "routes": {
+                "202": 4097
+              }
+            },
+            {
+              "packet": 98,
+              "pcr_pid": 258,
+              "pmt": 0,
+              "tracks": [
+                {
+                  "codec": "Hevc",
+                  "id": 256,
+                  "pid": 258
+                },
+                {
+                  "codec": "Aac",
+                  "id": 257,
+                  "pid": 259
+                }
+              ]
+            },
+            {
+              "packet": 283,
+              "pat": 1,
+              "program": 202,
+              "routes": {
+                "202": 4097
+              }
+            }
+          ],
+          "tracks_added": 0,
+          "tracks_removed": 0,
+          "unaligned_bytes": 0,
+          "wraps": 0
+        }
+      ],
+      "video": {
+        "first_us": 21334,
+        "first_white_us": 421334,
+        "frames": 100,
+        "last_us": 3981334,
+        "last_white_us": 3621334,
+        "pts_crc32": "078d6892",
+        "rgb_crc32": "404da05c",
+        "size": [
+          160,
+          96
+        ],
+        "white_transitions": 2
+      }
+    },
+    "acces-perdu.ts": {
+      "audio": {
+        "crc32": "b7ff2b96",
+        "duration_us": 4032000,
+        "first_signal_us": 421333,
+        "frames": 193536,
+        "hz": 48000,
+        "peak": 0.8255364894866943
+      },
+      "start_us": 0,
+      "transport": [
+        {
+          "continuity_gaps": 0,
+          "damaged_packets": 0,
+          "default_audio_switches": 0,
+          "discarded_pes": 26,
+          "discontinuities": 0,
+          "dts_pcr_max_us": 828000,
+          "dts_pcr_min_us": 337333,
+          "duplicates": 0,
+          "filtered_packets": 154,
+          "final_tracks": [
+            {
+              "codec": "Hevc",
+              "id": 256
+            },
+            {
+              "codec": "Aac",
+              "id": 257
+            }
+          ],
+          "index": 0,
+          "max_gap_us": 80000,
+          "packets": 379,
+          "pat_changes": 2,
+          "pat_version": 1,
+          "pcr_count": 51,
+          "pcr_pid": 258,
+          "pcr_pid_changes": 1,
+          "pcr_reanchors": 0,
+          "pcr_us": 3920000,
+          "pid_changes": 2,
+          "pmt_changes": 1,
+          "pmt_moves": 0,
+          "pmt_version": 0,
+          "program": 202,
+          "program_switches": 1,
+          "programs_added": 0,
+          "programs_removed": 1,
+          "psi": {
+            "abandoned": 0,
+            "errors": 0,
+            "future": 0,
+            "multi_pat": 0,
+            "multi_pmt": 0,
+            "pending": 0,
+            "repeated": 0,
+            "sections": 88
+          },
+          "recovery": {
+            "lost_access": 1,
+            "max_wait_us": 1040000,
+            "reordered_packets": 0,
+            "repaired_packets": 0,
+            "restored_headers": 0,
+            "unrecovered_pids": []
+          },
+          "resumed": 1,
+          "standby": {
+            "bytes": 24,
+            "evictions": 0,
+            "handoffs": [
+              {
+                "bytes": 24,
+                "packet": 97,
+                "pcr_ready": true,
+                "program": 202,
+                "random_access": false
+              }
+            ],
+            "losses": 1,
+            "overflow": 0,
+            "payload_limit": 16777216,
+            "payload_peak": 753,
+            "pcr_handoffs": 1,
+            "pcr_shift_us": 0,
+            "pes": 1,
+            "programs_peak": 1
+          },
+          "start_byte": 0,
+          "table_events": [
+            {
+              "packet": 97,
+              "pat": 0,
+              "program": 202,
+              "routes": {
+                "202": 4097
+              }
+            },
+            {
+              "packet": 97,
+              "pcr_pid": 258,
+              "pmt": 0,
+              "tracks": [
+                {
+                  "codec": "Hevc",
+                  "id": 256,
+                  "pid": 258
+                },
+                {
+                  "codec": "Aac",
+                  "id": 257,
+                  "pid": 259
+                }
+              ]
+            },
+            {
+              "packet": 282,
+              "pat": 1,
+              "program": 202,
+              "routes": {
+                "202": 4097
+              }
+            }
+          ],
+          "tracks_added": 0,
+          "tracks_removed": 0,
+          "unaligned_bytes": 0,
+          "wraps": 0
+        }
+      ],
+      "video": {
+        "first_us": 21334,
+        "first_white_us": 421334,
+        "frames": 75,
+        "last_us": 3981334,
+        "last_white_us": 3621334,
+        "pts_crc32": "ad74cef8",
+        "rgb_crc32": "5b4f734e",
+        "size": [
+          160,
+          96
+        ],
+        "white_transitions": 2
+      }
+    }
+  }
+}

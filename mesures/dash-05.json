@@ -1,0 +1,143 @@
+[
+  {
+    "fichier": "video.mpd",
+    "débits": [
+      160000,
+      500000,
+      500000,
+      500000,
+      500000,
+      500000
+    ],
+    "images": 150,
+    "flashs": [
+      11,
+      136
+    ],
+    "crc32_rgb_ffmpeg": "7d8392ad",
+    "crc32_rgb_sillage": "7d8392ad",
+    "échantillons": 288000
+  },
+  {
+    "fichier": "bas.mpd",
+    "débits": [
+      160000,
+      160000,
+      160000,
+      160000,
+      160000,
+      160000
+    ],
+    "images": 150,
+    "flashs": [
+      11,
+      136
+    ],
+    "crc32_rgb_ffmpeg": "42a74b78",
+    "crc32_rgb_sillage": "42a74b78",
+    "échantillons": 288000
+  },
+  {
+    "fichier": "double.mpd",
+    "débits": [
+      160000,
+      160000,
+      160000,
+      160000,
+      160000,
+      160000,
+      500000,
+      500000,
+      500000,
+      500000,
+      500000,
+      500000
+    ],
+    "images": 300,
+    "flashs": [
+      11,
+      136,
+      161,
+      286
+    ],
+    "crc32_rgb_ffmpeg": "3830a638",
+    "crc32_rgb_sillage": "3830a638",
+    "échantillons": 576000
+  },
+  {
+    "fichier": "duree.mpd",
+    "débits": [
+      160000,
+      500000,
+      500000,
+      500000,
+      500000,
+      500000
+    ],
+    "images": 150,
+    "flashs": [
+      11,
+      136
+    ],
+    "crc32_rgb_ffmpeg": "7d8392ad",
+    "crc32_rgb_sillage": "7d8392ad",
+    "échantillons": 288000
+  },
+  {
+    "fichier": "haut.mpd",
+    "débits": [
+      500000,
+      500000,
+      500000,
+      500000,
+      500000,
+      500000
+    ],
+    "images": 150,
+    "flashs": [
+      11,
+      136
+    ],
+    "crc32_rgb_ffmpeg": "c2fd75cb",
+    "crc32_rgb_sillage": "c2fd75cb",
+    "échantillons": 288000
+  },
+  {
+    "fichier": "identique.mpd",
+    "débits": [
+      160000,
+      500000,
+      500000,
+      500000,
+      500000,
+      500000
+    ],
+    "images": 150,
+    "flashs": [
+      11,
+      136
+    ],
+    "crc32_rgb_ffmpeg": "42a74b78",
+    "crc32_rgb_sillage": "42a74b78",
+    "échantillons": 288000
+  },
+  {
+    "fichier": "muet.mpd",
+    "débits": [
+      160000,
+      500000,
+      500000,
+      500000,
+      500000,
+      500000
+    ],
+    "images": 150,
+    "flashs": [
+      11,
+      136
+    ],
+    "crc32_rgb_ffmpeg": "7d8392ad",
+    "crc32_rgb_sillage": "7d8392ad",
+    "échantillons": null
+  }
+]

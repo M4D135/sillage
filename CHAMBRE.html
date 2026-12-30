@@ -1,0 +1,265 @@
+<!doctype html><html lang="fr"><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Sillage sur Chambre · Comparatif de décodage</title>
+<style>
+*{box-sizing:border-box}body{max-width:1070px;margin:auto;padding:3vw;background:#f5f6f3;
+color:#152435;font:16px/1.48 system-ui;font-variant-numeric:tabular-nums}
+header{margin-bottom:2em}h1{font-size:clamp(31px,5vw,53px);letter-spacing:-.05em;line-height:1.04}
+h1,h3,p{margin:.5em 0}h2{letter-spacing:-.03em;margin:1.7em 0 .45em}
+h3{font-size:1.35rem}h4{font-size:.87rem;font-weight:600;margin:1.4em 0 .5em;color:#435368}
+small{font-weight:600;color:#426054;letter-spacing:.08em}p{max-width:81ch}
+a,summary,.good{color:#006554}a{margin-right:1em}.bad{color:#99311c}summary{cursor:pointer}
+section{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(375px,100%),1fr));gap:15px}
+article{min-width:0;background:#fff;border:1px solid #dfe5e7;border-radius:13px;
+padding:.7em 1.15em 1.1em;break-inside:avoid}
+.bar{display:grid;grid-template-columns:62px 1fr 83px;gap:8px;align-items:center;margin:.25em 0}
+.track{height:12px;border-radius:4px;background:#eef0f4}i{display:block;height:100%;border-radius:4px}
+.rust{background:#087e6e}.vlc{background:#d36b1c}.bar b{text-align:right}
+details{margin-top:1em;border-top:1px solid #e6eaee;padding-top:.7em;font-size:.88rem}
+.scroll{overflow:auto}table{width:100%;border-collapse:collapse;white-space:nowrap;margin-top:1em}
+td,th{border-bottom:1px solid #dae1e2;padding:.4em .6em;text-align:right}td:first-child,th:first-child{text-align:left}
+footer{padding:1em 0 3em;font-size:.91rem}nav{margin:1em 0}
+@media print{body{padding:0;font-size:11px}nav{display:none}section{grid-template-columns:repeat(2,1fr)}}
+</style><header><small>CHAMBRE &nbsp; / &nbsp; APPLE TV HD · A8 &nbsp; / &nbsp; 30 DÉCEMBRE 2026</small>
+<h1>Sillage et libVLC sur Apple TV</h1>
+<p>Deux plans filmés, huit secondes à 25 images/s. Les six contrôles de Sillage retrouvent les
+empreintes des 1 200 images, les dates et le son de référence du Mac. La cadence est mesurée séparément.</p>
+<p><b>25 images/s sur les douze passages 720p et 1080p au premier plan.</b>
+En H.264 1080p, les deux essais de deux minutes livrent aussi leurs 6 000 images sans retard de 40 ms.
+Les deux films 4K restent sous la cible. Le CPU H.264 1080p reste supérieur à celui de libVLC.</p>
+<nav><a href="#continu">Deux minutes en H.264</a><a href="#hd">720p</a><a href="#fhd">1080p</a><a href="#uhd">4K</a>
+<a href="#fond">Arrière-plan</a><a href="#mac">Mac M5</a><a href="#methode">Méthode</a></nav></header>
+<h2 id="continu">Deux minutes de H.264 en 1080p</h2>
+<p>Le même montage de huit secondes se répète quinze fois dans un seul MP4.
+L’horloge ne redémarre jamais. La durée théorique entre la première et la dernière image est de 119,96 s.</p>
+<div class="scroll"><table><thead><tr><th>Changement cumulé</th><th>Essai</th><th>Démarrage</th>
+<th>Durée après démarrage</th><th>Images en retard</th><th>Écart maximal</th></tr></thead><tbody>
+<tr><td>Réserve de 24 images</td><td>1</td><td>1,41 s</td><td>121,380 s</td><td class="bad">31 / 3 000</td><td>1525,54 ms</td></tr>
+<tr><td>Maintien en activité</td><td>1</td><td>1,84 s</td><td>119,969 s</td><td class="good">0 / 3 000</td><td>12,90 ms</td></tr>
+<tr><td>Maintien en activité</td><td>2</td><td>2,48 s</td><td>119,966 s</td><td class="bad">69 / 3 000</td><td>290,23 ms</td></tr>
+<tr><td>Délai de préparation étendu</td><td>1</td><td>1,54 s</td><td>119,967 s</td><td class="bad">1 / 3 000</td><td>48,40 ms</td></tr>
+<tr><td>Délai de préparation étendu</td><td>2</td><td>3,27 s</td><td>119,967 s</td><td class="good">0 / 3 000</td><td>15,20 ms</td></tr>
+<tr><td>Priorité de présentation</td><td>1</td><td>1,94 s</td><td>119,963 s</td><td class="good">0 / 3 000</td><td>1,22 ms</td></tr>
+<tr><td>Priorité de présentation</td><td>2</td><td>3,12 s</td><td>119,963 s</td><td class="good">0 / 3 000</td><td>2,22 ms</td></tr>
+</tbody></table></div>
+<h2 id="hd">720p au premier plan</h2><section>
+<article><h3>H.264 · 720p</h3><p class="good">Sillage tient la cadence sur 3/3 passages</p>
+<h4>Cadence · plus haut est préférable</h4>
+<div class="bar"><span>Sillage</span><div class="track"><i class="rust" style="width:99.94%"></i></div><b>25,00 i/s</b></div>
+<div class="bar"><span>libVLC</span><div class="track"><i class="vlc" style="width:100.00%"></i></div><b>25,02 i/s</b></div>
+<h4>CPU · plus bas est préférable</h4>
+<div class="bar"><span>Sillage</span><div class="track"><i class="rust" style="width:100.00%"></i></div><b>4,30 s</b></div>
+<div class="bar"><span>libVLC</span><div class="track"><i class="vlc" style="width:75.92%"></i></div><b>3,26 s</b></div>
+<p>Retards Rust ≥ 40 ms &nbsp; <b>0 / 600</b><br>Premier rappel Rust &nbsp; <b>850 ms</b></p>
+<p class="bad">Rappels libVLC sur 200 attendus &nbsp; <b>199 · 199 · 199</b><br>Le CPU disponible est indicatif. Aucun duel validé sur cette série.</p>
+<details><summary>Voir les mesures par passage</summary><div class="scroll"><table><thead><tr><th>Lecteur</th><th>Essai</th><th>Rappels</th><th>i/s</th><th>CPU 10–185</th><th>CPU total¹</th><th>RSS Mio</th></tr></thead><tbody>
+<tr><td>Rust</td><td>1</td><td>200</td><td>25,00</td><td>4,29 s</td><td>5,75 s</td><td>75,6</td></tr>
+<tr><td>Rust</td><td>2</td><td>200</td><td>25,01</td><td>4,33 s</td><td>5,72 s</td><td>75,6</td></tr>
+<tr><td>Rust</td><td>3</td><td>200</td><td>25,00</td><td>4,30 s</td><td>5,70 s</td><td>75,7</td></tr>
+<tr><td>libVLC</td><td>1</td><td>199</td><td>25,06</td><td>3,33 s</td><td>4,39 s</td><td>97,4</td></tr>
+<tr><td>libVLC</td><td>2</td><td>199</td><td>25,02</td><td>3,16 s</td><td>4,17 s</td><td>97,4</td></tr>
+<tr><td>libVLC</td><td>3</td><td>199</td><td>25,01</td><td>3,26 s</td><td>4,32 s</td><td>97,3</td></tr>
+</tbody></table></div></details></article>
+<article><h3>HEVC · 720p</h3><p class="good">Sillage tient la cadence sur 3/3 passages</p>
+<h4>Cadence · plus haut est préférable</h4>
+<div class="bar"><span>Sillage</span><div class="track"><i class="rust" style="width:99.40%"></i></div><b>25,00 i/s</b></div>
+<div class="bar"><span>libVLC</span><div class="track"><i class="vlc" style="width:100.00%"></i></div><b>25,15 i/s</b></div>
+<h4>CPU · plus bas est préférable</h4>
+<div class="bar"><span>Sillage</span><div class="track"><i class="rust" style="width:99.55%"></i></div><b>4,84 s</b></div>
+<div class="bar"><span>libVLC</span><div class="track"><i class="vlc" style="width:100.00%"></i></div><b>4,86 s</b></div>
+<p>Retards Rust ≥ 40 ms &nbsp; <b>0 / 600</b><br>Premier rappel Rust &nbsp; <b>812 ms</b></p>
+<p class="bad">Rappels libVLC sur 200 attendus &nbsp; <b>199 · 201 · 201</b><br>Le CPU disponible est indicatif. Aucun duel validé sur cette série.</p>
+<details><summary>Voir les mesures par passage</summary><div class="scroll"><table><thead><tr><th>Lecteur</th><th>Essai</th><th>Rappels</th><th>i/s</th><th>CPU 10–185</th><th>CPU total¹</th><th>RSS Mio</th></tr></thead><tbody>
+<tr><td>Rust</td><td>1</td><td>200</td><td>25,00</td><td>4,89 s</td><td>6,49 s</td><td>82,0</td></tr>
+<tr><td>Rust</td><td>2</td><td>200</td><td>24,99</td><td>4,84 s</td><td>6,44 s</td><td>82,8</td></tr>
+<tr><td>Rust</td><td>3</td><td>200</td><td>25,02</td><td>4,81 s</td><td>6,38 s</td><td>82,1</td></tr>
+<tr><td>libVLC</td><td>1</td><td>199</td><td>25,01</td><td>4,60 s</td><td>5,93 s</td><td>99,3</td></tr>
+<tr><td>libVLC</td><td>2</td><td>201</td><td>25,27</td><td>4,86 s</td><td>5,90 s</td><td>99,5</td></tr>
+<tr><td>libVLC</td><td>3</td><td>201</td><td>25,15</td><td>4,88 s</td><td>5,95 s</td><td>99,2</td></tr>
+</tbody></table></div></details></article>
+</section>
+<h2 id="fhd">1080p au premier plan · réglages retenus</h2><section>
+<article><h3>H.264 · 1080p</h3><p class="good">Sillage tient la cadence sur 3/3 passages</p>
+<h4>Cadence · plus haut est préférable</h4>
+<div class="bar"><span>Sillage</span><div class="track"><i class="rust" style="width:98.72%"></i></div><b>25,00 i/s</b></div>
+<div class="bar"><span>libVLC</span><div class="track"><i class="vlc" style="width:100.00%"></i></div><b>25,32 i/s</b></div>
+<h4>CPU · plus bas est préférable</h4>
+<div class="bar"><span>Sillage</span><div class="track"><i class="rust" style="width:100.00%"></i></div><b>8,86 s</b></div>
+<div class="bar"><span>libVLC</span><div class="track"><i class="vlc" style="width:67.66%"></i></div><b>5,99 s</b></div>
+<p>Retards Rust ≥ 40 ms &nbsp; <b>0 / 600</b><br>Premier rappel Rust &nbsp; <b>1516 ms</b></p>
+<p class="bad">Rappels libVLC sur 200 attendus &nbsp; <b>200 · 202 · 200</b><br>Le CPU disponible est indicatif. Aucun duel validé sur cette série.</p>
+<details><summary>Voir les mesures par passage</summary><div class="scroll"><table><thead><tr><th>Lecteur</th><th>Essai</th><th>Rappels</th><th>i/s</th><th>CPU 10–185</th><th>CPU total¹</th><th>RSS Mio</th></tr></thead><tbody>
+<tr><td>Rust</td><td>1</td><td>200</td><td>25,00</td><td>8,86 s</td><td>11,79 s</td><td>138,5</td></tr>
+<tr><td>Rust</td><td>2</td><td>200</td><td>25,00</td><td>8,87 s</td><td>11,75 s</td><td>137,9</td></tr>
+<tr><td>Rust</td><td>3</td><td>200</td><td>25,00</td><td>8,82 s</td><td>11,72 s</td><td>138,1</td></tr>
+<tr><td>libVLC</td><td>1</td><td>200</td><td>25,32</td><td>6,01 s</td><td>7,22 s</td><td>160,6</td></tr>
+<tr><td>libVLC</td><td>2</td><td>202</td><td>25,32</td><td>5,99 s</td><td>7,25 s</td><td>160,9</td></tr>
+<tr><td>libVLC</td><td>3</td><td>200</td><td>25,05</td><td>5,98 s</td><td>7,16 s</td><td>160,8</td></tr>
+</tbody></table></div></details></article>
+<article><h3>HEVC · 1080p</h3><p class="good">Sillage tient la cadence sur 3/3 passages</p>
+<h4>Cadence · plus haut est préférable</h4>
+<div class="bar"><span>Sillage</span><div class="track"><i class="rust" style="width:100.00%"></i></div><b>25,01 i/s</b></div>
+<div class="bar"><span>libVLC</span><div class="track"><i class="vlc" style="width:95.68%"></i></div><b>23,93 i/s</b></div>
+<h4>CPU · plus bas est préférable</h4>
+<div class="bar"><span>Sillage</span><div class="track"><i class="rust" style="width:100.00%"></i></div><b>10,32 s</b></div>
+<div class="bar"><span>libVLC</span><div class="track"><i class="vlc" style="width:92.44%"></i></div><b>9,54 s</b></div>
+<p>Retards Rust ≥ 40 ms &nbsp; <b>0 / 600</b><br>Premier rappel Rust &nbsp; <b>1525 ms</b></p>
+<p class="bad">Rappels libVLC sur 200 attendus &nbsp; <b>199 · 188 · 192</b><br>Le CPU disponible est indicatif. Aucun duel validé sur cette série.</p>
+<details><summary>Voir les mesures par passage</summary><div class="scroll"><table><thead><tr><th>Lecteur</th><th>Essai</th><th>Rappels</th><th>i/s</th><th>CPU 10–185</th><th>CPU total¹</th><th>RSS Mio</th></tr></thead><tbody>
+<tr><td>Rust</td><td>1</td><td>200</td><td>25,01</td><td>10,45 s</td><td>12,96 s</td><td>153,5</td></tr>
+<tr><td>Rust</td><td>2</td><td>200</td><td>25,01</td><td>10,12 s</td><td>12,90 s</td><td>154,4</td></tr>
+<tr><td>Rust</td><td>3</td><td>200</td><td>25,00</td><td>10,32 s</td><td>12,84 s</td><td>151,7</td></tr>
+<tr><td>libVLC</td><td>1</td><td>199</td><td>24,93</td><td>9,65 s</td><td>11,24 s</td><td>170,1</td></tr>
+<tr><td>libVLC</td><td>2</td><td>188</td><td>23,44</td><td>9,54 s</td><td>11,02 s</td><td>168,3</td></tr>
+<tr><td>libVLC</td><td>3</td><td>192</td><td>23,93</td><td>9,52 s</td><td>11,09 s</td><td>171,6</td></tr>
+</tbody></table></div></details></article>
+</section>
+<h2 id="uhd">4K au premier plan</h2><section>
+<article><h3>H.264 · 2160p</h3><p class="bad">Sillage tient la cadence sur 0/1 passage</p>
+<h4>Cadence · plus haut est préférable</h4>
+<div class="bar"><span>Sillage</span><div class="track"><i class="rust" style="width:24.80%"></i></div><b>6,20 i/s</b></div>
+<div class="bar"><span>libVLC</span><span>Mesure incomplète</span><b>—</b></div>
+<h4>CPU · plus bas est préférable</h4>
+<div class="bar"><span>Sillage</span><div class="track"><i class="rust" style="width:100.00%"></i></div><b>46,28 s</b></div>
+<div class="bar"><span>libVLC</span><span>Mesure incomplète</span><b>—</b></div>
+<p>Retards Rust ≥ 40 ms &nbsp; <b>197 / 200</b><br>Premier rappel Rust &nbsp; <b>2320 ms</b></p>
+<p class="bad">Rappels libVLC sur 200 attendus &nbsp; <b>142</b><br>Le CPU disponible est indicatif. Aucun duel validé sur cette série.</p>
+<details><summary>Voir les mesures par passage</summary><div class="scroll"><table><thead><tr><th>Lecteur</th><th>Essai</th><th>Rappels</th><th>i/s</th><th>CPU 10–185</th><th>CPU total¹</th><th>RSS Mio</th></tr></thead><tbody>
+<tr><td>Rust</td><td>1</td><td>200</td><td>6,20</td><td>46,28 s</td><td>53,18 s</td><td>215,5</td></tr>
+<tr><td>libVLC</td><td>1</td><td>142</td><td colspan="4">Essai incomplet</td></tr>
+</tbody></table></div></details></article>
+<article><h3>HEVC · 2160p</h3><p class="bad">Sillage tient la cadence sur 0/1 passage</p>
+<h4>Cadence · plus haut est préférable</h4>
+<div class="bar"><span>Sillage</span><div class="track"><i class="rust" style="width:33.21%"></i></div><b>8,30 i/s</b></div>
+<div class="bar"><span>libVLC</span><div class="track"><i class="vlc" style="width:56.74%"></i></div><b>14,18 i/s</b></div>
+<h4>CPU · plus bas est préférable</h4>
+<div class="bar"><span>Sillage</span><div class="track"><i class="rust" style="width:100.00%"></i></div><b>39,72 s</b></div>
+<div class="bar"><span>libVLC</span><div class="track"><i class="vlc" style="width:46.50%"></i></div><b>18,47 s</b></div>
+<p>Retards Rust ≥ 40 ms &nbsp; <b>198 / 200</b><br>Premier rappel Rust &nbsp; <b>1361 ms</b></p>
+<p class="bad">Rappels libVLC sur 200 attendus &nbsp; <b>206</b><br>Le CPU disponible est indicatif. Aucun duel validé sur cette série.</p>
+<details><summary>Voir les mesures par passage</summary><div class="scroll"><table><thead><tr><th>Lecteur</th><th>Essai</th><th>Rappels</th><th>i/s</th><th>CPU 10–185</th><th>CPU total¹</th><th>RSS Mio</th></tr></thead><tbody>
+<tr><td>Rust</td><td>1</td><td>200</td><td>8,30</td><td>39,72 s</td><td>45,92 s</td><td>278,0</td></tr>
+<tr><td>libVLC</td><td>1</td><td>206</td><td>14,18</td><td>18,47 s</td><td>23,34 s</td><td>438,2</td></tr>
+</tbody></table></div></details></article>
+</section>
+<h2 id="fond">720p en arrière-plan</h2><section>
+<article><h3>H.264 · 720p</h3><p class="bad">Sillage tient la cadence sur 0/3 passages</p>
+<h4>Cadence · plus haut est préférable</h4>
+<div class="bar"><span>Sillage</span><div class="track"><i class="rust" style="width:99.73%"></i></div><b>24,93 i/s</b></div>
+<div class="bar"><span>libVLC</span><div class="track"><i class="vlc" style="width:99.00%"></i></div><b>24,75 i/s</b></div>
+<h4>CPU · plus bas est préférable</h4>
+<div class="bar"><span>Sillage</span><div class="track"><i class="rust" style="width:100.00%"></i></div><b>6,65 s</b></div>
+<div class="bar"><span>libVLC</span><div class="track"><i class="vlc" style="width:67.61%"></i></div><b>4,50 s</b></div>
+<p>Retards Rust ≥ 40 ms &nbsp; <b>441 / 600</b><br>Premier rappel Rust &nbsp; <b>526 ms</b></p>
+<p class="bad">Rappels libVLC sur 200 attendus &nbsp; <b>200 · 201 · 200</b><br>Le CPU disponible est indicatif. Aucun duel validé sur cette série.</p>
+<details><summary>Voir les mesures par passage</summary><div class="scroll"><table><thead><tr><th>Lecteur</th><th>Essai</th><th>Rappels</th><th>i/s</th><th>CPU 10–185</th><th>CPU total¹</th><th>RSS Mio</th></tr></thead><tbody>
+<tr><td>Rust</td><td>1</td><td>200</td><td>24,93</td><td>7,51 s</td><td>8,80 s</td><td>70,1</td></tr>
+<tr><td>Rust</td><td>2</td><td>200</td><td>21,45</td><td>4,96 s</td><td>6,70 s</td><td>62,4</td></tr>
+<tr><td>Rust</td><td>3</td><td>200</td><td>25,37</td><td>6,65 s</td><td>7,89 s</td><td>67,2</td></tr>
+<tr><td>libVLC</td><td>1</td><td>200</td><td>24,74</td><td>4,50 s</td><td>5,65 s</td><td>90,1</td></tr>
+<tr><td>libVLC</td><td>2</td><td>201</td><td>24,75</td><td>4,36 s</td><td>5,49 s</td><td>89,6</td></tr>
+<tr><td>libVLC</td><td>3</td><td>200</td><td>24,99</td><td>4,51 s</td><td>5,63 s</td><td>89,6</td></tr>
+</tbody></table></div></details></article>
+<article><h3>HEVC · 720p</h3><p class="bad">Sillage tient la cadence sur 0/3 passages</p>
+<h4>Cadence · plus haut est préférable</h4>
+<div class="bar"><span>Sillage</span><div class="track"><i class="rust" style="width:99.29%"></i></div><b>24,82 i/s</b></div>
+<div class="bar"><span>libVLC</span><div class="track"><i class="vlc" style="width:99.26%"></i></div><b>24,82 i/s</b></div>
+<h4>CPU · plus bas est préférable</h4>
+<div class="bar"><span>Sillage</span><div class="track"><i class="rust" style="width:97.87%"></i></div><b>7,52 s</b></div>
+<div class="bar"><span>libVLC</span><div class="track"><i class="vlc" style="width:100.00%"></i></div><b>7,68 s</b></div>
+<p>Retards Rust ≥ 40 ms &nbsp; <b>341 / 600</b><br>Premier rappel Rust &nbsp; <b>484 ms</b></p>
+<details><summary>Voir les mesures par passage</summary><div class="scroll"><table><thead><tr><th>Lecteur</th><th>Essai</th><th>Rappels</th><th>i/s</th><th>CPU 10–185</th><th>CPU total¹</th><th>RSS Mio</th></tr></thead><tbody>
+<tr><td>Rust</td><td>1</td><td>200</td><td>24,68</td><td>8,31 s</td><td>9,83 s</td><td>76,5</td></tr>
+<tr><td>Rust</td><td>2</td><td>200</td><td>24,82</td><td>7,40 s</td><td>8,91 s</td><td>74,6</td></tr>
+<tr><td>Rust</td><td>3</td><td>200</td><td>25,16</td><td>7,52 s</td><td>9,19 s</td><td>75,9</td></tr>
+<tr><td>libVLC</td><td>1</td><td>200</td><td>24,83</td><td>7,68 s</td><td>9,01 s</td><td>91,6</td></tr>
+<tr><td>libVLC</td><td>2</td><td>200</td><td>24,68</td><td>7,76 s</td><td>9,10 s</td><td>91,5</td></tr>
+<tr><td>libVLC</td><td>3</td><td>200</td><td>24,82</td><td>7,67 s</td><td>8,99 s</td><td>91,5</td></tr>
+</tbody></table></div></details></article>
+</section>
+<h2 id="fond1080">1080p en arrière-plan</h2><section>
+<article><h3>H.264 · 1080p</h3><p class="bad">Sillage tient la cadence sur 0/3 passages</p>
+<h4>Cadence · plus haut est préférable</h4>
+<div class="bar"><span>Sillage</span><div class="track"><i class="rust" style="width:49.82%"></i></div><b>12,45 i/s</b></div>
+<div class="bar"><span>libVLC</span><div class="track"><i class="vlc" style="width:99.31%"></i></div><b>24,83 i/s</b></div>
+<h4>CPU · plus bas est préférable</h4>
+<div class="bar"><span>Sillage</span><div class="track"><i class="rust" style="width:100.00%"></i></div><b>17,13 s</b></div>
+<div class="bar"><span>libVLC</span><div class="track"><i class="vlc" style="width:60.13%"></i></div><b>10,30 s</b></div>
+<p>Retards Rust ≥ 40 ms &nbsp; <b>569 / 600</b><br>Premier rappel Rust &nbsp; <b>488 ms</b></p>
+<p class="bad">Rappels libVLC sur 200 attendus &nbsp; <b>200 · 201 · 201</b><br>Le CPU disponible est indicatif. Aucun duel validé sur cette série.</p>
+<details><summary>Voir les mesures par passage</summary><div class="scroll"><table><thead><tr><th>Lecteur</th><th>Essai</th><th>Rappels</th><th>i/s</th><th>CPU 10–185</th><th>CPU total¹</th><th>RSS Mio</th></tr></thead><tbody>
+<tr><td>Rust</td><td>1</td><td>200</td><td>11,28</td><td>19,65 s</td><td>21,91 s</td><td>68,7</td></tr>
+<tr><td>Rust</td><td>2</td><td>200</td><td>12,45</td><td>17,13 s</td><td>19,26 s</td><td>68,7</td></tr>
+<tr><td>Rust</td><td>3</td><td>200</td><td>12,53</td><td>16,91 s</td><td>19,04 s</td><td>69,0</td></tr>
+<tr><td>libVLC</td><td>1</td><td>200</td><td>24,80</td><td>9,99 s</td><td>11,51 s</td><td>152,1</td></tr>
+<tr><td>libVLC</td><td>2</td><td>201</td><td>24,90</td><td>10,34 s</td><td>11,90 s</td><td>152,2</td></tr>
+<tr><td>libVLC</td><td>3</td><td>201</td><td>24,83</td><td>10,30 s</td><td>11,81 s</td><td>152,1</td></tr>
+</tbody></table></div></details></article>
+<article><h3>HEVC · 1080p</h3><p class="bad">Sillage tient la cadence sur 0/3 passages</p>
+<h4>Cadence · plus haut est préférable</h4>
+<div class="bar"><span>Sillage</span><div class="track"><i class="rust" style="width:65.17%"></i></div><b>16,29 i/s</b></div>
+<div class="bar"><span>libVLC</span><span>Mesure incomplète</span><b>—</b></div>
+<h4>CPU · plus bas est préférable</h4>
+<div class="bar"><span>Sillage</span><div class="track"><i class="rust" style="width:100.00%"></i></div><b>17,67 s</b></div>
+<div class="bar"><span>libVLC</span><span>Mesure incomplète</span><b>—</b></div>
+<p>Retards Rust ≥ 40 ms &nbsp; <b>586 / 600</b><br>Premier rappel Rust &nbsp; <b>410 ms</b></p>
+<p class="bad">Rappels libVLC sur 200 attendus &nbsp; <b>119 · 126 · 96</b><br>Le CPU disponible est indicatif. Aucun duel validé sur cette série.</p>
+<details><summary>Voir les mesures par passage</summary><div class="scroll"><table><thead><tr><th>Lecteur</th><th>Essai</th><th>Rappels</th><th>i/s</th><th>CPU 10–185</th><th>CPU total¹</th><th>RSS Mio</th></tr></thead><tbody>
+<tr><td>Rust</td><td>1</td><td>200</td><td>16,04</td><td>19,04 s</td><td>21,27 s</td><td>80,7</td></tr>
+<tr><td>Rust</td><td>2</td><td>200</td><td>16,38</td><td>17,66 s</td><td>19,82 s</td><td>80,0</td></tr>
+<tr><td>Rust</td><td>3</td><td>200</td><td>16,29</td><td>17,67 s</td><td>19,84 s</td><td>79,0</td></tr>
+<tr><td>libVLC</td><td>1</td><td>119</td><td colspan="4">Essai incomplet</td></tr>
+<tr><td>libVLC</td><td>2</td><td>126</td><td colspan="4">Essai incomplet</td></tr>
+<tr><td>libVLC</td><td>3</td><td>96</td><td colspan="4">Essai incomplet</td></tr>
+</tbody></table></div></details></article>
+</section>
+<h2>Réserve de démarrage en 1080p</h2>
+<p>Essai distinct au premier plan sur les mêmes films. Une réserve plus longue peut déplacer une partie du
+travail avant le dixième rappel. Le tableau indique le CPU vidéo total de Sillage, démarrage inclus. En 1080p, les deux codecs préparent jusqu’à 24 images, puis les livrent une à une.</p>
+<div class="scroll"><table><thead><tr><th>Vidéo</th><th>Réserve initiale</th><th>Premier rappel</th>
+<th>Retards ≥ 40 ms</th><th>Pic RSS</th><th>CPU vidéo</th></tr></thead><tbody>
+<tr><td>H.264 · 1080p</td><td>≤ 7 images</td><td>746 ms</td><td>581 / 600</td><td>75,2 Mio</td><td>12,39 s</td></tr>
+<tr><td>H.264 · 1080p</td><td>≤ 24 images · 5 lots</td><td>1458 ms</td><td>453 / 600</td><td>109,5 Mio</td><td>12,24 s</td></tr>
+<tr><td>H.264 · 1080p</td><td>≤ 7 images · par ligne</td><td>685 ms</td><td>425 / 600</td><td>85,3 Mio</td><td>11,45 s</td></tr>
+<tr><td>H.264 · 1080p</td><td>≤ 24 images · unitaire</td><td>1383 ms</td><td>0 / 600</td><td>138,8 Mio</td><td>11,78 s</td></tr>
+<tr><td>H.264 · 1080p</td><td>≤ 24 images · délai étendu</td><td>1514 ms</td><td>0 / 600</td><td>139,1 Mio</td><td>11,77 s</td></tr>
+<tr><td>H.264 · 1080p</td><td>≤ 24 images · priorité</td><td>1516 ms</td><td>0 / 600</td><td>138,1 Mio</td><td>11,75 s</td></tr>
+<tr><td>HEVC · 1080p</td><td>≤ 7 images</td><td>540 ms</td><td>413 / 600</td><td>117,6 Mio</td><td>13,18 s</td></tr>
+<tr><td>HEVC · 1080p</td><td>≤ 24 images · 5 lots</td><td>1325 ms</td><td>4 / 600</td><td>159,8 Mio</td><td>12,81 s</td></tr>
+<tr><td>HEVC · 1080p</td><td>≤ 28 images · 5 lots</td><td>1545 ms</td><td>5 / 600</td><td>158,9 Mio</td><td>12,88 s</td></tr>
+<tr><td>HEVC · 1080p</td><td>≤ 24 images · 6 lots</td><td>1407 ms</td><td>2 / 600</td><td>170,4 Mio</td><td>12,90 s</td></tr>
+<tr><td>HEVC · 1080p</td><td>≤ 24 images · unitaire</td><td>1525 ms</td><td>0 / 600</td><td>153,5 Mio</td><td>12,90 s</td></tr>
+</tbody></table></div>
+<h2>Impact du deuxième fil</h2>
+<p>Débit sans attente des dates de présentation. Médianes de trois lectures avant modification de la réserve.</p>
+<div class="scroll"><table><thead><tr><th>Vidéo</th><th>Un fil</th><th>Deux fils</th>
+<th>Écart de débit</th><th>CPU un fil</th><th>CPU deux fils</th></tr></thead><tbody>
+<tr><td>H.264 · 720p</td><td>24,87 i/s</td><td>29,46 i/s</td><td>+18,5 %</td><td>8,49 s</td><td>9,11 s</td></tr>
+<tr><td>HEVC · 720p</td><td>21,90 i/s</td><td>36,08 i/s</td><td>+64,8 %</td><td>9,53 s</td><td>9,52 s</td></tr>
+<tr><td>H.264 · 1080p</td><td>9,86 i/s</td><td>11,80 i/s</td><td>+19,6 %</td><td>20,97 s</td><td>22,36 s</td></tr>
+<tr><td>HEVC · 1080p</td><td>9,64 i/s</td><td>16,44 i/s</td><td>+70,4 %</td><td>21,43 s</td><td>21,88 s</td></tr>
+</tbody></table></div><h2 id="mac">Mac M5 · CPU en mémoire</h2>
+<p>Dernière série, sur les versions Mac de Sillage et libVLC 3.0.24. Trois lectures par vidéo.
+Les colonnes CPU donnent la médiane des secondes cumulées par les fils. Les deux dernières
+colonnes comptent les passages où Sillage consomme moins de CPU.</p>
+<div class="scroll"><table><thead><tr><th>Vidéo</th><th>Sillage 10–185</th><th>libVLC 10–185</th>
+<th>Gains 10–185</th><th>Gains CPU total</th></tr></thead><tbody>
+<tr><td>H.264 · 1080p</td><td>1,66 s</td><td>1,59 s</td><td>1 / 3</td><td>3 / 3</td></tr>
+<tr><td>HEVC · 1080p</td><td>1,53 s</td><td>1,76 s</td><td>3 / 3</td><td>3 / 3</td></tr>
+<tr><td>H.264 · 2160p</td><td>4,62 s</td><td>4,09 s</td><td>0 / 3</td><td>3 / 3</td></tr>
+<tr><td>HEVC · 2160p</td><td>5,54 s</td><td>4,69 s</td><td>0 / 3</td><td>3 / 3</td></tr>
+</tbody></table></div>
+<p><a href="mesures/bilan-mac-17.md">Résultats Mac</a><a href="mesures/perf-mac-17.jsonl">Mesures Mac</a>
+<a href="mesures/bilan-17.md">Série précédente</a></p><footer><h2 id="methode">Comment lire ces résultats</h2>
+<p>Sortie RV32 en mémoire. La fenêtre du banc affiche un compteur. Ni diffusion du film sur HDMI ni
+lecture du son pendant la mesure CPU. Les deux programmes utilisent le décodage logiciel. Une cadence médiane de 25 i/s peut masquer des retards individuels. Le témoin
+est libVLC 3.0.23 Vetinari du kit TVVLCKit 3.7.3. La comparaison porte sur ces deux exécutables de test.</p>
+<p>Cadence et CPU utilisateur + système sont mesurés entre les rappels 10 et 185. Les valeurs sont
+des médianes de trois lectures par cas, une en 4K. Les échelles s’adaptent à chaque paire. Si la cadence
+chute ou si le nombre de sorties diffère, un temps CPU plus bas ne suffit pas pour conclure.</p>
+<p>Un retard Rust vaut au moins 40 ms par rapport au PTS, à partir de la première image prête.
+Le témoin ne fournit pas le PTS individuel des rappels RV32. Les mesures H.264 au premier plan en 1080p et 4K utilisent le nouveau décodeur. Les autres cas et les témoins viennent de la campagne précédente. ¹ Le CPU total inclut l’initialisation de libVLC dans le témoin et commence
+après la sélection des pistes dans Sillage. Seule la fenêtre 10–185 sert à comparer le CPU.</p>
+<p><a href="mesures/tvos-chambre-16.jsonl">Mesures</a><a href="mesures/tvos-banc-16.json">Provenance</a>
+<a href="mesures/tvos-avc-17.jsonl">Mesures AVC</a><a href="AVC-CHAMBRE.md">Détails AVC et Mac</a>
+<a href="COMPARATIF.html">Mac 0.15</a></p></footer></html>

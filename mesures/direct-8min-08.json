@@ -1,0 +1,797 @@
+{
+  "pcr": {
+    "corrected_elapsed_ns": 479978046250,
+    "damaged": 0,
+    "discontinuities": 0,
+    "drift_ppm": -120.93521767388307,
+    "duplicates": 0,
+    "envelope_ppm": -120.03400782880637,
+    "error_us": 198525.042,
+    "low_delay_elapsed_ns": 479977471339,
+    "low_delay_ppm": -119.73757613916294,
+    "low_delay_samples": 479,
+    "packets": 25080,
+    "pcr_ticks": 12957840000,
+    "pid": 256,
+    "receipt_ns": 479721474958,
+    "recent_ns": 119458630958,
+    "recent_ppm": -131.08200991966672,
+    "residual_rms_us": 28565.74582228734,
+    "robust_ppm": -119.46974042723978,
+    "robust_samples": 241,
+    "samples": 6240,
+    "wraps": 1
+  },
+  "playback": {
+    "av_p99_us": 11634,
+    "bench": true,
+    "cancelled": false,
+    "dac_frames": 23044303,
+    "dac_us": 480085652,
+    "first_skip_us": null,
+    "flashes": 240,
+    "frames": 12000,
+    "last_phase_us": 218,
+    "late_by_period": 61,
+    "late_p99_bucket_ms": 22,
+    "late_pts_us": 290741334,
+    "locked_at_end": false,
+    "locks": 1,
+    "lost_stamps": 0,
+    "max_av_us": 41991,
+    "max_late_us": 118560,
+    "max_loop_us": 104729,
+    "media_us": 480032009,
+    "output_hz": 48000,
+    "pairs": 240,
+    "peak_phase_us": 7572,
+    "pulses": 240,
+    "skipped": 0,
+    "trace": [
+      {
+        "dac_us": 1002668,
+        "locked": false,
+        "max_loop_us": 13007,
+        "media_us": 1002666,
+        "phase_us": 0,
+        "ppm": 0,
+        "shown": 25,
+        "skipped": 0,
+        "underruns": 0
+      },
+      {
+        "dac_us": 10026674,
+        "locked": false,
+        "max_loop_us": 36556,
+        "media_us": 10026666,
+        "phase_us": 0,
+        "ppm": 0,
+        "shown": 250,
+        "skipped": 0,
+        "underruns": 0
+      },
+      {
+        "dac_us": 20053348,
+        "locked": false,
+        "max_loop_us": 36556,
+        "media_us": 20053333,
+        "phase_us": 0,
+        "ppm": 0,
+        "shown": 501,
+        "skipped": 0,
+        "underruns": 0
+      },
+      {
+        "dac_us": 30080022,
+        "locked": false,
+        "max_loop_us": 41435,
+        "media_us": 30080000,
+        "phase_us": 0,
+        "ppm": 0,
+        "shown": 752,
+        "skipped": 0,
+        "underruns": 0
+      },
+      {
+        "dac_us": 40106696,
+        "locked": false,
+        "max_loop_us": 41435,
+        "media_us": 40106666,
+        "phase_us": 0,
+        "ppm": 0,
+        "shown": 1002,
+        "skipped": 0,
+        "underruns": 0
+      },
+      {
+        "dac_us": 50133370,
+        "locked": false,
+        "max_loop_us": 50834,
+        "media_us": 50133333,
+        "phase_us": 0,
+        "ppm": 0,
+        "shown": 1253,
+        "skipped": 0,
+        "underruns": 0
+      },
+      {
+        "dac_us": 60160043,
+        "locked": true,
+        "max_loop_us": 50834,
+        "media_us": 60160000,
+        "phase_us": -7264,
+        "ppm": -60,
+        "shown": 1504,
+        "skipped": 0,
+        "underruns": 0
+      },
+      {
+        "dac_us": 70186717,
+        "locked": true,
+        "max_loop_us": 88598,
+        "media_us": 70185319,
+        "phase_us": -7127,
+        "ppm": -361,
+        "shown": 1754,
+        "skipped": 0,
+        "underruns": 0
+      },
+      {
+        "dac_us": 80213389,
+        "locked": true,
+        "max_loop_us": 88598,
+        "media_us": 80208011,
+        "phase_us": -4367,
+        "ppm": -363,
+        "shown": 2005,
+        "skipped": 0,
+        "underruns": 0
+      },
+      {
+        "dac_us": 90240062,
+        "locked": true,
+        "max_loop_us": 88598,
+        "media_us": 90231321,
+        "phase_us": -2216,
+        "ppm": -259,
+        "shown": 2255,
+        "skipped": 0,
+        "underruns": 0
+      },
+      {
+        "dac_us": 100266735,
+        "locked": true,
+        "max_loop_us": 96808,
+        "media_us": 100255550,
+        "phase_us": -982,
+        "ppm": -200,
+        "shown": 2506,
+        "skipped": 0,
+        "underruns": 0
+      },
+      {
+        "dac_us": 110293408,
+        "locked": true,
+        "max_loop_us": 96808,
+        "media_us": 110280310,
+        "phase_us": -276,
+        "ppm": -165,
+        "shown": 2757,
+        "skipped": 0,
+        "underruns": 0
+      },
+      {
+        "dac_us": 120320081,
+        "locked": true,
+        "max_loop_us": 96808,
+        "media_us": 120305372,
+        "phase_us": 129,
+        "ppm": -145,
+        "shown": 3007,
+        "skipped": 0,
+        "underruns": 0
+      },
+      {
+        "dac_us": 130346753,
+        "locked": true,
+        "max_loop_us": 96808,
+        "media_us": 130330616,
+        "phase_us": 351,
+        "ppm": -133,
+        "shown": 3258,
+        "skipped": 0,
+        "underruns": 0
+      },
+      {
+        "dac_us": 140373426,
+        "locked": true,
+        "max_loop_us": 96808,
+        "media_us": 140355966,
+        "phase_us": 469,
+        "ppm": -126,
+        "shown": 3509,
+        "skipped": 0,
+        "underruns": 0
+      },
+      {
+        "dac_us": 150400099,
+        "locked": true,
+        "max_loop_us": 96808,
+        "media_us": 150381373,
+        "phase_us": 532,
+        "ppm": -123,
+        "shown": 3759,
+        "skipped": 0,
+        "underruns": 0
+      },
+      {
+        "dac_us": 160437439,
+        "locked": true,
+        "max_loop_us": 96808,
+        "media_us": 160417482,
+        "phase_us": 557,
+        "ppm": -120,
+        "shown": 4010,
+        "skipped": 0,
+        "underruns": 0
+      },
+      {
+        "dac_us": 170464112,
+        "locked": true,
+        "max_loop_us": 96808,
+        "media_us": 170442944,
+        "phase_us": 565,
+        "ppm": -119,
+        "shown": 4261,
+        "skipped": 0,
+        "underruns": 0
+      },
+      {
+        "dac_us": 180490785,
+        "locked": true,
+        "max_loop_us": 96808,
+        "media_us": 180468417,
+        "phase_us": 561,
+        "ppm": -118,
+        "shown": 4511,
+        "skipped": 0,
+        "underruns": 0
+      },
+      {
+        "dac_us": 190528125,
+        "locked": true,
+        "max_loop_us": 96808,
+        "media_us": 190504564,
+        "phase_us": 549,
+        "ppm": -118,
+        "shown": 4762,
+        "skipped": 0,
+        "underruns": 0
+      },
+      {
+        "dac_us": 200565465,
+        "locked": true,
+        "max_loop_us": 96808,
+        "media_us": 200540713,
+        "phase_us": 534,
+        "ppm": -118,
+        "shown": 5013,
+        "skipped": 0,
+        "underruns": 0
+      },
+      {
+        "dac_us": 210613472,
+        "locked": true,
+        "max_loop_us": 96808,
+        "media_us": 210587528,
+        "phase_us": 518,
+        "ppm": -118,
+        "shown": 5264,
+        "skipped": 0,
+        "underruns": 0
+      },
+      {
+        "dac_us": 220640145,
+        "locked": true,
+        "max_loop_us": 96808,
+        "media_us": 220613010,
+        "phase_us": 502,
+        "ppm": -118,
+        "shown": 5515,
+        "skipped": 0,
+        "underruns": 0
+      },
+      {
+        "dac_us": 230666818,
+        "locked": true,
+        "max_loop_us": 96808,
+        "media_us": 230638492,
+        "phase_us": 486,
+        "ppm": -118,
+        "shown": 5766,
+        "skipped": 0,
+        "underruns": 0
+      },
+      {
+        "dac_us": 240768158,
+        "locked": true,
+        "max_loop_us": 96808,
+        "media_us": 240738633,
+        "phase_us": 471,
+        "ppm": -118,
+        "shown": 6018,
+        "skipped": 0,
+        "underruns": 0
+      },
+      {
+        "dac_us": 250826831,
+        "locked": true,
+        "max_loop_us": 96808,
+        "media_us": 250796113,
+        "phase_us": 456,
+        "ppm": -118,
+        "shown": 6270,
+        "skipped": 0,
+        "underruns": 0
+      },
+      {
+        "dac_us": 260853504,
+        "locked": true,
+        "max_loop_us": 104729,
+        "media_us": 260821597,
+        "phase_us": 444,
+        "ppm": -118,
+        "shown": 6520,
+        "skipped": 0,
+        "underruns": 0
+      },
+      {
+        "dac_us": 270880178,
+        "locked": true,
+        "max_loop_us": 104729,
+        "media_us": 270847080,
+        "phase_us": 432,
+        "ppm": -118,
+        "shown": 6771,
+        "skipped": 0,
+        "underruns": 0
+      },
+      {
+        "dac_us": 280906851,
+        "locked": true,
+        "max_loop_us": 104729,
+        "media_us": 280872564,
+        "phase_us": 419,
+        "ppm": -118,
+        "shown": 7022,
+        "skipped": 0,
+        "underruns": 0
+      },
+      {
+        "dac_us": 290933524,
+        "locked": true,
+        "max_loop_us": 104729,
+        "media_us": 290898047,
+        "phase_us": 406,
+        "ppm": -118,
+        "shown": 7270,
+        "skipped": 0,
+        "underruns": 0
+      },
+      {
+        "dac_us": 300960198,
+        "locked": true,
+        "max_loop_us": 104729,
+        "media_us": 300923531,
+        "phase_us": 393,
+        "ppm": -118,
+        "shown": 7523,
+        "skipped": 0,
+        "underruns": 0
+      },
+      {
+        "dac_us": 310986872,
+        "locked": true,
+        "max_loop_us": 104729,
+        "media_us": 310949014,
+        "phase_us": 382,
+        "ppm": -118,
+        "shown": 7773,
+        "skipped": 0,
+        "underruns": 0
+      },
+      {
+        "dac_us": 320010878,
+        "locked": true,
+        "max_loop_us": 104729,
+        "media_us": 319971949,
+        "phase_us": 370,
+        "ppm": -118,
+        "shown": 7999,
+        "skipped": 0,
+        "underruns": 0
+      },
+      {
+        "dac_us": 330037552,
+        "locked": true,
+        "max_loop_us": 104729,
+        "media_us": 329997433,
+        "phase_us": 358,
+        "ppm": -118,
+        "shown": 8250,
+        "skipped": 0,
+        "underruns": 0
+      },
+      {
+        "dac_us": 340064225,
+        "locked": true,
+        "max_loop_us": 104729,
+        "media_us": 340022916,
+        "phase_us": 345,
+        "ppm": -118,
+        "shown": 8500,
+        "skipped": 0,
+        "underruns": 0
+      },
+      {
+        "dac_us": 350090899,
+        "locked": true,
+        "max_loop_us": 104729,
+        "media_us": 350048400,
+        "phase_us": 332,
+        "ppm": -118,
+        "shown": 8751,
+        "skipped": 0,
+        "underruns": 0
+      },
+      {
+        "dac_us": 360117572,
+        "locked": true,
+        "max_loop_us": 104729,
+        "media_us": 360073884,
+        "phase_us": 319,
+        "ppm": -118,
+        "shown": 9002,
+        "skipped": 0,
+        "underruns": 0
+      },
+      {
+        "dac_us": 370144246,
+        "locked": true,
+        "max_loop_us": 104729,
+        "media_us": 370099367,
+        "phase_us": 307,
+        "ppm": -118,
+        "shown": 9252,
+        "skipped": 0,
+        "underruns": 0
+      },
+      {
+        "dac_us": 380170919,
+        "locked": true,
+        "max_loop_us": 104729,
+        "media_us": 380124851,
+        "phase_us": 295,
+        "ppm": -118,
+        "shown": 9503,
+        "skipped": 0,
+        "underruns": 0
+      },
+      {
+        "dac_us": 390197593,
+        "locked": true,
+        "max_loop_us": 104729,
+        "media_us": 390150334,
+        "phase_us": 287,
+        "ppm": -118,
+        "shown": 9753,
+        "skipped": 0,
+        "underruns": 0
+      },
+      {
+        "dac_us": 400224266,
+        "locked": true,
+        "max_loop_us": 104729,
+        "media_us": 400175818,
+        "phase_us": 276,
+        "ppm": -118,
+        "shown": 10004,
+        "skipped": 0,
+        "underruns": 0
+      },
+      {
+        "dac_us": 410250938,
+        "locked": true,
+        "max_loop_us": 104729,
+        "media_us": 410201301,
+        "phase_us": 265,
+        "ppm": -118,
+        "shown": 10255,
+        "skipped": 0,
+        "underruns": 0
+      },
+      {
+        "dac_us": 420277612,
+        "locked": true,
+        "max_loop_us": 104729,
+        "media_us": 420226785,
+        "phase_us": 255,
+        "ppm": -119,
+        "shown": 10505,
+        "skipped": 0,
+        "underruns": 0
+      },
+      {
+        "dac_us": 430325618,
+        "locked": true,
+        "max_loop_us": 104729,
+        "media_us": 430273595,
+        "phase_us": 248,
+        "ppm": -118,
+        "shown": 10756,
+        "skipped": 0,
+        "underruns": 0
+      },
+      {
+        "dac_us": 440352292,
+        "locked": true,
+        "max_loop_us": 104729,
+        "media_us": 440299076,
+        "phase_us": 241,
+        "ppm": -118,
+        "shown": 11007,
+        "skipped": 0,
+        "underruns": 0
+      },
+      {
+        "dac_us": 450378965,
+        "locked": true,
+        "max_loop_us": 104729,
+        "media_us": 450324557,
+        "phase_us": 233,
+        "ppm": -118,
+        "shown": 11258,
+        "skipped": 0,
+        "underruns": 0
+      },
+      {
+        "dac_us": 460405639,
+        "locked": true,
+        "max_loop_us": 104729,
+        "media_us": 460350035,
+        "phase_us": 226,
+        "ppm": -119,
+        "shown": 11508,
+        "skipped": 0,
+        "underruns": 0
+      },
+      {
+        "dac_us": 470432312,
+        "locked": true,
+        "max_loop_us": 104729,
+        "media_us": 470375508,
+        "phase_us": 224,
+        "ppm": -118,
+        "shown": 11759,
+        "skipped": 0,
+        "underruns": 0
+      }
+    ],
+    "underruns": 0
+  },
+  "wall_ms": 482572,
+  "seconds": 480,
+  "target_ppm": -120,
+  "stalls_450ms_at_ms": [
+    90000,
+    135000,
+    180000,
+    225000,
+    270000,
+    315000,
+    360000,
+    405000,
+    450000
+  ],
+  "source_lateness_us": [
+    [
+      0,
+      5768
+    ],
+    [
+      10000,
+      2609
+    ],
+    [
+      20000,
+      26310
+    ],
+    [
+      30000,
+      9789
+    ],
+    [
+      40000,
+      5032
+    ],
+    [
+      50000,
+      3687
+    ],
+    [
+      60000,
+      9565
+    ],
+    [
+      70000,
+      2636
+    ],
+    [
+      80000,
+      3498
+    ],
+    [
+      90000,
+      1151
+    ],
+    [
+      100000,
+      2929
+    ],
+    [
+      110000,
+      1352
+    ],
+    [
+      120000,
+      5041
+    ],
+    [
+      130000,
+      2033
+    ],
+    [
+      140000,
+      959
+    ],
+    [
+      150000,
+      2028
+    ],
+    [
+      160000,
+      4356
+    ],
+    [
+      170000,
+      6582
+    ],
+    [
+      180000,
+      8184
+    ],
+    [
+      190000,
+      1973
+    ],
+    [
+      200000,
+      611
+    ],
+    [
+      210000,
+      5113
+    ],
+    [
+      220000,
+      1495
+    ],
+    [
+      230000,
+      6198
+    ],
+    [
+      240000,
+      6249
+    ],
+    [
+      250000,
+      5054
+    ],
+    [
+      260000,
+      20713
+    ],
+    [
+      270000,
+      1771
+    ],
+    [
+      280000,
+      1032
+    ],
+    [
+      290000,
+      5385
+    ],
+    [
+      300000,
+      5029
+    ],
+    [
+      310000,
+      5042
+    ],
+    [
+      320000,
+      1063
+    ],
+    [
+      330000,
+      2343
+    ],
+    [
+      340000,
+      3727
+    ],
+    [
+      350000,
+      2941
+    ],
+    [
+      360000,
+      85
+    ],
+    [
+      370000,
+      826
+    ],
+    [
+      380000,
+      4194
+    ],
+    [
+      390000,
+      3966
+    ],
+    [
+      400000,
+      3374
+    ],
+    [
+      410000,
+      1917
+    ],
+    [
+      420000,
+      6651
+    ],
+    [
+      430000,
+      10172
+    ],
+    [
+      440000,
+      4296
+    ],
+    [
+      450000,
+      5028
+    ],
+    [
+      460000,
+      4238
+    ],
+    [
+      470000,
+      2186
+    ]
+  ],
+  "load_frames": [
+    10000,
+    10200,
+    10000
+  ],
+  "load_target_s": 120,
+  "binary_sha256": "321ce05fb9782cd24e5fb98eb7aba8622f23ccc468be878835b9f4154e471507"
+}

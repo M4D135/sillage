@@ -1,0 +1,48 @@
+hevc.mp4
+images=50 sautées=0 retard_max_us=4870 pts_retard_us=240000 premier_saut_us=None sous_alimentations=0 horloge_us=2000749
+real 2.69
+user 0.20
+sys 0.09
+            88555520  maximum resident set size
+avc.mp4
+images=50 sautées=0 retard_max_us=5072 pts_retard_us=240000 premier_saut_us=None sous_alimentations=0 horloge_us=2001271
+real 2.20
+user 0.10
+sys 0.05
+            86687744  maximum resident set size
+hevc.mp4
+images=50 sautées=0 retard_max_us=4983 pts_retard_us=240000 premier_saut_us=None sous_alimentations=0 horloge_us=2001445
+real 2.21
+user 0.10
+sys 0.05
+            86982656  maximum resident set size
+offset.mp4
+images=50 sautées=0 retard_max_us=6184 pts_retard_us=240000 premier_saut_us=None sous_alimentations=0 horloge_us=2120430
+real 2.32
+user 0.10
+sys 0.05
+            84918272  maximum resident set size
+mire-640x360.mp4
+images=150 sautées=0 retard_max_us=10543 pts_retard_us=220000 premier_saut_us=None sous_alimentations=0 horloge_us=3000122
+real 3.38
+user 0.34
+sys 0.10
+           126025728  maximum resident set size
+mire-1920x1080.mp4
+images=150 sautées=0 retard_max_us=7575 pts_retard_us=220000 premier_saut_us=None sous_alimentations=0 horloge_us=3000699
+real 3.31
+user 1.41
+sys 0.12
+           383025152  maximum resident set size
+hevc.mp4
+images=50 sautées=0 retard_max_us=3335 pts_retard_us=240000 premier_saut_us=None sous_alimentations=0 horloge_us=2000357
+real 2.21
+user 0.10
+sys 0.05
+            86884352  maximum resident set size
+hevc-1280x720.mp4
+images=75 sautées=0 retard_max_us=8869 pts_retard_us=1000000 premier_saut_us=None sous_alimentations=0 horloge_us=3001624
+real 3.60
+user 0.60
+sys 0.13
+           202309632  maximum resident set size

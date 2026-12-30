@@ -1,0 +1,4 @@
+{"trial": 1, "sha256": "3604d8507a50038ba0d02336fef786884c5b006619d36fe7663049364fcb5671", "first_batch": 7, "pause_us": 210010, "first_us": 39844, "frames": 200, "late_frames": 0, "max_late_us": 12242}
+{"trial": 2, "sha256": "3604d8507a50038ba0d02336fef786884c5b006619d36fe7663049364fcb5671", "first_batch": 1, "pause_us": 205781, "first_us": 17727, "frames": 200, "late_frames": 4, "max_late_us": 168485}
+{"trial": 3, "sha256": "3604d8507a50038ba0d02336fef786884c5b006619d36fe7663049364fcb5671", "first_batch": 1, "pause_us": 210031, "first_us": 31968, "frames": 200, "late_frames": 5, "max_late_us": 180751}
+{"trial": 4, "sha256": "3604d8507a50038ba0d02336fef786884c5b006619d36fe7663049364fcb5671", "first_batch": 7, "pause_us": 210028, "first_us": 58688, "frames": 200, "late_frames": 0, "max_late_us": 10028}

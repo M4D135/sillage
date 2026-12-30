@@ -1,0 +1,58 @@
+--- a/cabac.rs
++++ b/mask.rs
+@@ -605,31 +605,24 @@
+             _ => (&CTX_INC_POS, &CTX_INC_POS),
+         };
+ 
+-        // Phase 1: Decode significance map. Positions are bounded by
+-        // max_coeff (<= 64), so they live on the stack.
+-        let mut sig_positions = [0u8; MAX_RESIDUAL_COEFFS];
+-        let mut sig_count = 0usize;
+-        let mut found_last = false;
+-
+-        for pos in 0..max_coeff - 1 {
+-            let sig_ctx = sig_base + sig_inc[pos & 63] as usize;
+-            let sig = self.get_cabac(&mut state[sig_ctx & 1023]);
+-            if sig != 0 {
+-                sig_positions[sig_count] = pos as u8;
+-                sig_count += 1;
+-                let last_ctx = last_base + last_inc[pos & 63] as usize;
+-                let last = self.get_cabac(&mut state[last_ctx & 1023]);
+-                if last != 0 {
+-                    found_last = true;
++        // A 64-bit set represents the positions in scan order, including
++        // the implicit final coefficient. Every invocation sets at least
++        // one bit, and no position can be used twice.
++        let mut significant = 0u64;
++        let mut pos = 0usize;
++        while pos + 1 < max_coeff {
++            let ctx = sig_base + sig_inc[pos & 63] as usize;
++            if self.get_cabac(&mut state[ctx & 1023]) != 0 {
++                let last = last_base + last_inc[pos & 63] as usize;
++                if self.get_cabac(&mut state[last & 1023]) != 0 {
+                     break;
+                 }
++                significant |= 1u64 << pos;
+             }
++            pos += 1;
+         }
+-        if !found_last {
+-            sig_positions[sig_count] = (max_coeff - 1) as u8;
+-            sig_count += 1;
+-        }
+-
++        significant |= 1u64 << pos;
++        let sig_count = significant.count_ones() as usize;
+         let coeff_count = sig_count as u8;
+ 
+         // Phase 2: Decode coefficient levels in reverse order (high frequency
+@@ -638,7 +631,8 @@
+         let mut node_ctx = 0usize;
+ 
+         for i in (0..sig_count).rev() {
+-            let pos = sig_positions[i] as usize;
++            let pos = 63 - significant.leading_zeros() as usize;
++            significant ^= 1u64 << pos;
+             // Decode |level| - 1
+             let level1_ctx = abs_base + COEFF_ABS_LEVEL1_CTX[node_ctx] as usize;
+ 

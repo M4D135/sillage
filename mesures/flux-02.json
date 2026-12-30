@@ -1,0 +1,349 @@
+{
+  "check tests/flux/master.m3u8": {
+    "audio": {
+      "crc32": "a63a1f92",
+      "duration_us": 4000000,
+      "first_signal_us": 400000,
+      "frames": 192000,
+      "hz": 48000,
+      "peak": 0.8255364894866943
+    },
+    "hls": {
+      "bitrates": [
+        160000,
+        500000
+      ],
+      "decisions": [
+        {
+          "discontinuity": false,
+          "fallback": false,
+          "index": 0,
+          "measured_bps": 1298909090,
+          "start_us": 0,
+          "variant_bps": 160000
+        },
+        {
+          "discontinuity": false,
+          "fallback": false,
+          "index": 1,
+          "measured_bps": 1378666666,
+          "start_us": 1000000,
+          "variant_bps": 500000
+        },
+        {
+          "discontinuity": false,
+          "fallback": false,
+          "index": 2,
+          "measured_bps": 1418057142,
+          "start_us": 2000000,
+          "variant_bps": 500000
+        },
+        {
+          "discontinuity": false,
+          "fallback": false,
+          "index": 3,
+          "measured_bps": 1385263157,
+          "start_us": 3000000,
+          "variant_bps": 500000
+        }
+      ],
+      "duration_us": 4000000,
+      "end_list": true,
+      "segments": 4
+    },
+    "start_us": 0,
+    "transport": [
+      {
+        "discontinuities": 0,
+        "index": 0,
+        "max_gap_us": 40000,
+        "packets": 38,
+        "pcr_count": 25,
+        "pcr_pid": 256,
+        "pcr_us": 960000,
+        "start_byte": 0,
+        "wraps": 0
+      },
+      {
+        "discontinuities": 0,
+        "index": 1,
+        "max_gap_us": 40000,
+        "packets": 33,
+        "pcr_count": 25,
+        "pcr_pid": 256,
+        "pcr_us": 960000,
+        "start_byte": 0,
+        "wraps": 0
+      },
+      {
+        "discontinuities": 0,
+        "index": 2,
+        "max_gap_us": 40000,
+        "packets": 33,
+        "pcr_count": 25,
+        "pcr_pid": 256,
+        "pcr_us": 960000,
+        "start_byte": 0,
+        "wraps": 0
+      },
+      {
+        "discontinuities": 0,
+        "index": 3,
+        "max_gap_us": 40000,
+        "packets": 35,
+        "pcr_count": 25,
+        "pcr_pid": 256,
+        "pcr_us": 960000,
+        "start_byte": 0,
+        "wraps": 0
+      }
+    ],
+    "video": {
+      "first_us": 0,
+      "first_white_us": 400000,
+      "frames": 100,
+      "last_us": 3960000,
+      "pts_crc32": "95104ce3",
+      "rgb_crc32": "c0284831",
+      "size": [
+        320,
+        192
+      ]
+    }
+  },
+  "check tests/flux/master.m3u8 --max-kbps 250": {
+    "audio": {
+      "crc32": "ea385271",
+      "duration_us": 4000000,
+      "first_signal_us": 400000,
+      "frames": 192000,
+      "hz": 48000,
+      "peak": 0.8255364894866943
+    },
+    "hls": {
+      "bitrates": [
+        160000
+      ],
+      "decisions": [
+        {
+          "discontinuity": false,
+          "fallback": false,
+          "index": 0,
+          "measured_bps": 2041142857,
+          "start_us": 0,
+          "variant_bps": 160000
+        },
+        {
+          "discontinuity": false,
+          "fallback": false,
+          "index": 1,
+          "measured_bps": 1378666666,
+          "start_us": 1000000,
+          "variant_bps": 160000
+        },
+        {
+          "discontinuity": false,
+          "fallback": false,
+          "index": 2,
+          "measured_bps": 1551000000,
+          "start_us": 2000000,
+          "variant_bps": 160000
+        },
+        {
+          "discontinuity": false,
+          "fallback": false,
+          "index": 3,
+          "measured_bps": 1548235294,
+          "start_us": 3000000,
+          "variant_bps": 160000
+        }
+      ],
+      "duration_us": 4000000,
+      "end_list": true,
+      "segments": 4
+    },
+    "start_us": 0,
+    "transport": [
+      {
+        "discontinuities": 0,
+        "index": 0,
+        "max_gap_us": 40000,
+        "packets": 38,
+        "pcr_count": 25,
+        "pcr_pid": 256,
+        "pcr_us": 960000,
+        "start_byte": 0,
+        "wraps": 0
+      },
+      {
+        "discontinuities": 0,
+        "index": 1,
+        "max_gap_us": 40000,
+        "packets": 33,
+        "pcr_count": 25,
+        "pcr_pid": 256,
+        "pcr_us": 960000,
+        "start_byte": 0,
+        "wraps": 0
+      },
+      {
+        "discontinuities": 0,
+        "index": 2,
+        "max_gap_us": 40000,
+        "packets": 33,
+        "pcr_count": 25,
+        "pcr_pid": 256,
+        "pcr_us": 960000,
+        "start_byte": 0,
+        "wraps": 0
+      },
+      {
+        "discontinuities": 0,
+        "index": 3,
+        "max_gap_us": 40000,
+        "packets": 35,
+        "pcr_count": 25,
+        "pcr_pid": 256,
+        "pcr_us": 960000,
+        "start_byte": 0,
+        "wraps": 0
+      }
+    ],
+    "video": {
+      "first_us": 0,
+      "first_white_us": 400000,
+      "frames": 100,
+      "last_us": 3960000,
+      "pts_crc32": "95104ce3",
+      "rgb_crc32": "404da05c",
+      "size": [
+        160,
+        96
+      ]
+    }
+  },
+  "check tests/flux/low.m3u8 --start-ms 3440": {
+    "audio": {
+      "crc32": "cfef8f2d",
+      "duration_us": 560000,
+      "first_signal_us": 160000,
+      "frames": 26880,
+      "hz": 48000,
+      "peak": 0.8255364894866943
+    },
+    "hls": {
+      "bitrates": [
+        0
+      ],
+      "decisions": [
+        {
+          "discontinuity": false,
+          "fallback": false,
+          "index": 3,
+          "measured_bps": 2024615384,
+          "start_us": 3000000,
+          "variant_bps": 0
+        }
+      ],
+      "duration_us": 4000000,
+      "end_list": true,
+      "segments": 4
+    },
+    "start_us": 3440000,
+    "transport": [
+      {
+        "discontinuities": 0,
+        "index": 3,
+        "max_gap_us": 40000,
+        "packets": 35,
+        "pcr_count": 25,
+        "pcr_pid": 256,
+        "pcr_us": 960000,
+        "start_byte": 0,
+        "wraps": 0
+      }
+    ],
+    "video": {
+      "first_us": 0,
+      "first_white_us": 160000,
+      "frames": 14,
+      "last_us": 520000,
+      "pts_crc32": "fbf7bc62",
+      "rgb_crc32": "46ae63c4",
+      "size": [
+        160,
+        96
+      ]
+    }
+  },
+  "check tests/media/minute.mp4 --start-ms 59400": {
+    "audio": {
+      "crc32": "5c48b530",
+      "duration_us": 600000,
+      "first_signal_us": 200000,
+      "frames": 26460,
+      "hz": 44100,
+      "peak": 0.7935937643051147
+    },
+    "start_us": 59400000,
+    "video": {
+      "first_us": 0,
+      "first_white_us": 200000,
+      "frames": 15,
+      "last_us": 560000,
+      "pts_crc32": "1233ac29",
+      "rgb_crc32": "f4ded2b5",
+      "size": [
+        160,
+        96
+      ]
+    }
+  },
+  "check tests/flux/hevc.ts --start-ms 1755": {
+    "audio": {
+      "crc32": "b9db9caf",
+      "duration_us": 2277000,
+      "first_signal_us": 1866333,
+      "frames": 109296,
+      "hz": 48000,
+      "peak": 0.8255364894866943
+    },
+    "start_us": 1755000,
+    "transport": [
+      {
+        "discontinuities": 0,
+        "index": 0,
+        "max_gap_us": 80000,
+        "packets": 157,
+        "pcr_count": 40,
+        "pcr_pid": 256,
+        "pcr_us": 3000000,
+        "start_byte": 8648,
+        "wraps": 0
+      }
+    ],
+    "video": {
+      "first_us": 26334,
+      "first_white_us": 1866334,
+      "frames": 56,
+      "last_us": 2226334,
+      "pts_crc32": "95231c54",
+      "rgb_crc32": "ccbd18e5",
+      "size": [
+        160,
+        96
+      ]
+    }
+  },
+  "check tests/media/offset.mp4 --start-ms 2050": {
+    "audio": {
+      "crc32": "0fbca180",
+      "duration_us": 70000,
+      "first_signal_us": null,
+      "frames": 3360,
+      "hz": 48000,
+      "peak": 0.0
+    },
+    "start_us": 2050000
+  }
+}

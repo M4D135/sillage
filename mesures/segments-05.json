@@ -1,0 +1,840 @@
+{
+  "fragment.mp4": {
+    "audio": {
+      "crc32": "874148c5",
+      "duration_us": 6000000,
+      "first_signal_us": 400000,
+      "frames": 288000,
+      "hz": 48000,
+      "peak": 0.8255364894866943
+    },
+    "fragmented": {
+      "duration_us": 6000000,
+      "format": "fMP4",
+      "fragments": 6,
+      "tracks": [
+        {
+          "codec": "Avc",
+          "id": 1,
+          "language": null,
+          "timescale": 12800
+        },
+        {
+          "codec": "Aac",
+          "id": 2,
+          "language": null,
+          "timescale": 48000
+        }
+      ]
+    },
+    "start_us": 0,
+    "video": {
+      "first_us": 0,
+      "first_white_us": 400000,
+      "frames": 150,
+      "last_us": 5960000,
+      "last_white_us": 5400000,
+      "pts_crc32": "4eace32d",
+      "rgb_crc32": "c2fd75cb",
+      "size": [
+        320,
+        192
+      ],
+      "white_transitions": 2,
+      "ffmpeg_crc32": "c2fd75cb"
+    }
+  },
+  "empty.mp4": {
+    "audio": {
+      "crc32": "51d8cf8e",
+      "duration_us": 6080000,
+      "first_signal_us": 480000,
+      "frames": 291840,
+      "hz": 48000,
+      "peak": 0.8255364894866943
+    },
+    "fragmented": {
+      "duration_us": 6080000,
+      "format": "fMP4",
+      "fragments": 6,
+      "tracks": [
+        {
+          "codec": "Avc",
+          "id": 1,
+          "language": null,
+          "timescale": 12800
+        },
+        {
+          "codec": "Aac",
+          "id": 2,
+          "language": null,
+          "timescale": 48000
+        }
+      ]
+    },
+    "start_us": 0,
+    "video": {
+      "first_us": 80000,
+      "first_white_us": 480000,
+      "frames": 150,
+      "last_us": 6040000,
+      "last_white_us": 5480000,
+      "pts_crc32": "41d0b8cc",
+      "rgb_crc32": "c2fd75cb",
+      "size": [
+        320,
+        192
+      ],
+      "white_transitions": 2,
+      "ffmpeg_crc32": "c2fd75cb"
+    }
+  },
+  "hevc.mp4": {
+    "audio": {
+      "crc32": "874148c5",
+      "duration_us": 6000000,
+      "first_signal_us": 400000,
+      "frames": 288000,
+      "hz": 48000,
+      "peak": 0.8255364894866943
+    },
+    "fragmented": {
+      "duration_us": 6000000,
+      "format": "fMP4",
+      "fragments": 6,
+      "tracks": [
+        {
+          "codec": "Hevc",
+          "id": 1,
+          "language": null,
+          "timescale": 12800
+        },
+        {
+          "codec": "Aac",
+          "id": 2,
+          "language": null,
+          "timescale": 48000
+        }
+      ]
+    },
+    "start_us": 0,
+    "video": {
+      "first_us": 0,
+      "first_white_us": 400000,
+      "frames": 150,
+      "last_us": 5960000,
+      "last_white_us": 5400000,
+      "pts_crc32": "4eace32d",
+      "rgb_crc32": "c2fd75cb",
+      "size": [
+        320,
+        192
+      ],
+      "white_transitions": 2,
+      "ffmpeg_crc32": "c2fd75cb"
+    }
+  },
+  "cmaf.mp4": {
+    "audio": {
+      "crc32": "874148c5",
+      "duration_us": 6000000,
+      "first_signal_us": 400000,
+      "frames": 288000,
+      "hz": 48000,
+      "peak": 0.8255364894866943
+    },
+    "fragmented": {
+      "duration_us": 6000000,
+      "format": "fMP4",
+      "fragments": 6,
+      "tracks": [
+        {
+          "codec": "Avc",
+          "id": 1,
+          "language": null,
+          "timescale": 12800
+        },
+        {
+          "codec": "Aac",
+          "id": 2,
+          "language": null,
+          "timescale": 48000
+        }
+      ]
+    },
+    "start_us": 0,
+    "video": {
+      "first_us": 0,
+      "first_white_us": 400000,
+      "frames": 150,
+      "last_us": 5960000,
+      "last_white_us": 5400000,
+      "pts_crc32": "4eace32d",
+      "rgb_crc32": "c2fd75cb",
+      "size": [
+        320,
+        192
+      ],
+      "white_transitions": 2,
+      "ffmpeg_crc32": "c2fd75cb"
+    }
+  },
+  "video.m3u8": {
+    "audio": {
+      "crc32": "874148c5",
+      "duration_us": 6000000,
+      "first_signal_us": 400000,
+      "frames": 288000,
+      "hz": 48000,
+      "peak": 0.8255364894866943
+    },
+    "format": "HLS/fMP4",
+    "groups": [
+      {
+        "audio_selected": null,
+        "bitrates": [
+          0
+        ],
+        "cache_bytes": 8979,
+        "cached_segments": 6,
+        "decisions": [
+          {
+            "audio_group": null,
+            "discontinuity": false,
+            "fallback": false,
+            "index": 0,
+            "measured_bps": 354370370,
+            "start_us": 0,
+            "variant_bps": 0
+          },
+          {
+            "audio_group": null,
+            "discontinuity": false,
+            "fallback": false,
+            "index": 1,
+            "measured_bps": 167854545,
+            "start_us": 1000000,
+            "variant_bps": 0
+          },
+          {
+            "audio_group": null,
+            "discontinuity": false,
+            "fallback": false,
+            "index": 2,
+            "measured_bps": 174792452,
+            "start_us": 2000000,
+            "variant_bps": 0
+          },
+          {
+            "audio_group": null,
+            "discontinuity": false,
+            "fallback": false,
+            "index": 3,
+            "measured_bps": 165428571,
+            "start_us": 3000000,
+            "variant_bps": 0
+          },
+          {
+            "audio_group": null,
+            "discontinuity": false,
+            "fallback": false,
+            "index": 4,
+            "measured_bps": 159724137,
+            "start_us": 4000000,
+            "variant_bps": 0
+          },
+          {
+            "audio_group": null,
+            "discontinuity": false,
+            "fallback": false,
+            "index": 5,
+            "measured_bps": 274947368,
+            "start_us": 5000000,
+            "variant_bps": 0
+          }
+        ],
+        "duration_us": 6000000,
+        "end_list": true,
+        "period_end_us": null,
+        "period_start_us": 0,
+        "presentation_us": null,
+        "renditions": [],
+        "segments": 6,
+        "skipped_segments": [],
+        "subtitles_selected": null,
+        "tracks": [
+          {
+            "codec": "Avc",
+            "id": 1,
+            "language": null,
+            "timescale": 12800
+          },
+          {
+            "codec": "Aac",
+            "id": 2,
+            "language": null,
+            "timescale": 48000
+          }
+        ]
+      }
+    ],
+    "start_us": 0,
+    "video": {
+      "first_us": 0,
+      "first_white_us": 400000,
+      "frames": 150,
+      "last_us": 5960000,
+      "last_white_us": 5400000,
+      "pts_crc32": "4eace32d",
+      "rgb_crc32": "c2fd75cb",
+      "size": [
+        320,
+        192
+      ],
+      "white_transitions": 2,
+      "ffmpeg_crc32": "c2fd75cb"
+    }
+  },
+  "multi.ts --program 101": {
+    "audio": {
+      "crc32": "b7ff2b96",
+      "duration_us": 4032000,
+      "first_signal_us": 421333,
+      "frames": 193536,
+      "hz": 48000,
+      "peak": 0.8255364894866943
+    },
+    "start_us": 0,
+    "transport": [
+      {
+        "continuity_gaps": 0,
+        "damaged_packets": 0,
+        "default_audio_switches": 0,
+        "discarded_pes": 0,
+        "discontinuities": 0,
+        "duplicates": 0,
+        "filtered_packets": 125,
+        "final_tracks": [
+          {
+            "codec": "Avc",
+            "id": 256
+          },
+          {
+            "codec": "Aac",
+            "id": 257
+          }
+        ],
+        "index": 0,
+        "max_gap_us": 80000,
+        "packets": 379,
+        "pat_changes": 0,
+        "pat_version": 0,
+        "pcr_count": 52,
+        "pcr_pid": 256,
+        "pcr_pid_changes": 0,
+        "pcr_us": 3920000,
+        "pid_changes": 0,
+        "pmt_changes": 0,
+        "pmt_moves": 0,
+        "pmt_version": 0,
+        "program": 101,
+        "program_switches": 0,
+        "programs_added": 0,
+        "programs_removed": 0,
+        "resumed": 0,
+        "start_byte": 0,
+        "table_events": [],
+        "tracks_added": 0,
+        "tracks_removed": 0,
+        "unaligned_bytes": 0,
+        "wraps": 0
+      }
+    ],
+    "video": {
+      "first_us": 21334,
+      "first_white_us": 421334,
+      "frames": 100,
+      "last_us": 3981334,
+      "last_white_us": 3621334,
+      "pts_crc32": "078d6892",
+      "rgb_crc32": "404da05c",
+      "size": [
+        160,
+        96
+      ],
+      "white_transitions": 2,
+      "ffmpeg_crc32": "404da05c"
+    }
+  },
+  "multi.ts --program 202": {
+    "audio": {
+      "crc32": "b7ff2b96",
+      "duration_us": 4032000,
+      "first_signal_us": 421333,
+      "frames": 193536,
+      "hz": 48000,
+      "peak": 0.8255364894866943
+    },
+    "start_us": 0,
+    "transport": [
+      {
+        "continuity_gaps": 0,
+        "damaged_packets": 0,
+        "default_audio_switches": 0,
+        "discarded_pes": 0,
+        "discontinuities": 0,
+        "duplicates": 0,
+        "filtered_packets": 129,
+        "final_tracks": [
+          {
+            "codec": "Hevc",
+            "id": 258
+          },
+          {
+            "codec": "Aac",
+            "id": 259
+          }
+        ],
+        "index": 0,
+        "max_gap_us": 80000,
+        "packets": 379,
+        "pat_changes": 0,
+        "pat_version": 0,
+        "pcr_count": 52,
+        "pcr_pid": 258,
+        "pcr_pid_changes": 0,
+        "pcr_us": 3920000,
+        "pid_changes": 0,
+        "pmt_changes": 0,
+        "pmt_moves": 0,
+        "pmt_version": 0,
+        "program": 202,
+        "program_switches": 0,
+        "programs_added": 0,
+        "programs_removed": 0,
+        "resumed": 0,
+        "start_byte": 0,
+        "table_events": [],
+        "tracks_added": 0,
+        "tracks_removed": 0,
+        "unaligned_bytes": 0,
+        "wraps": 0
+      }
+    ],
+    "video": {
+      "first_us": 21334,
+      "first_white_us": 421334,
+      "frames": 100,
+      "last_us": 3981334,
+      "last_white_us": 3621334,
+      "pts_crc32": "078d6892",
+      "rgb_crc32": "404da05c",
+      "size": [
+        160,
+        96
+      ],
+      "white_transitions": 2,
+      "ffmpeg_crc32": "404da05c"
+    }
+  },
+  "video.mpd --max-kbps 200": {
+    "audio": {
+      "crc32": "874148c5",
+      "duration_us": 6000000,
+      "first_signal_us": 400000,
+      "frames": 288000,
+      "hz": 48000,
+      "peak": 0.8255364894866943
+    },
+    "format": "DASH",
+    "groups": [
+      {
+        "audio_selected": null,
+        "bitrates": [
+          160000
+        ],
+        "cache_bytes": 5886,
+        "cached_segments": 6,
+        "decisions": [
+          {
+            "audio_group": null,
+            "discontinuity": false,
+            "fallback": false,
+            "index": 0,
+            "measured_bps": 282844444,
+            "start_us": 0,
+            "variant_bps": 160000
+          },
+          {
+            "audio_group": null,
+            "discontinuity": false,
+            "fallback": false,
+            "index": 1,
+            "measured_bps": 80761904,
+            "start_us": 1000000,
+            "variant_bps": 160000
+          },
+          {
+            "audio_group": null,
+            "discontinuity": false,
+            "fallback": false,
+            "index": 2,
+            "measured_bps": 109419354,
+            "start_us": 2000000,
+            "variant_bps": 160000
+          },
+          {
+            "audio_group": null,
+            "discontinuity": false,
+            "fallback": false,
+            "index": 3,
+            "measured_bps": 81734939,
+            "start_us": 3000000,
+            "variant_bps": 160000
+          },
+          {
+            "audio_group": null,
+            "discontinuity": false,
+            "fallback": false,
+            "index": 4,
+            "measured_bps": 101253731,
+            "start_us": 4000000,
+            "variant_bps": 160000
+          },
+          {
+            "audio_group": null,
+            "discontinuity": false,
+            "fallback": false,
+            "index": 5,
+            "measured_bps": 103200000,
+            "start_us": 5000000,
+            "variant_bps": 160000
+          }
+        ],
+        "duration_us": 6000000,
+        "end_list": true,
+        "period_end_us": 6000000,
+        "period_start_us": 0,
+        "presentation_us": 6000000,
+        "renditions": [],
+        "segments": 6,
+        "skipped_segments": [],
+        "subtitles_selected": null,
+        "tracks": [
+          {
+            "codec": "Avc",
+            "id": 1,
+            "language": null,
+            "timescale": 12800
+          }
+        ]
+      },
+      {
+        "audio_selected": null,
+        "bitrates": [
+          64000
+        ],
+        "cache_bytes": 3432,
+        "cached_segments": 7,
+        "decisions": [
+          {
+            "audio_group": null,
+            "discontinuity": false,
+            "fallback": false,
+            "index": 0,
+            "measured_bps": 132000000,
+            "start_us": 0,
+            "variant_bps": 64000
+          },
+          {
+            "audio_group": null,
+            "discontinuity": false,
+            "fallback": false,
+            "index": 1,
+            "measured_bps": 53527272,
+            "start_us": 938667,
+            "variant_bps": 64000
+          },
+          {
+            "audio_group": null,
+            "discontinuity": false,
+            "fallback": false,
+            "index": 2,
+            "measured_bps": 59520000,
+            "start_us": 1920000,
+            "variant_bps": 64000
+          },
+          {
+            "audio_group": null,
+            "discontinuity": false,
+            "fallback": false,
+            "index": 3,
+            "measured_bps": 63319148,
+            "start_us": 2922667,
+            "variant_bps": 64000
+          },
+          {
+            "audio_group": null,
+            "discontinuity": false,
+            "fallback": false,
+            "index": 4,
+            "measured_bps": 53142857,
+            "start_us": 3925333,
+            "variant_bps": 64000
+          },
+          {
+            "audio_group": null,
+            "discontinuity": false,
+            "fallback": false,
+            "index": 5,
+            "measured_bps": 110984126,
+            "start_us": 4928000,
+            "variant_bps": 64000
+          },
+          {
+            "audio_group": null,
+            "discontinuity": false,
+            "fallback": false,
+            "index": 6,
+            "measured_bps": 29288135,
+            "start_us": 5930667,
+            "variant_bps": 64000
+          }
+        ],
+        "duration_us": 6000000,
+        "end_list": true,
+        "period_end_us": 6000000,
+        "period_start_us": 0,
+        "presentation_us": 6000000,
+        "renditions": [],
+        "segments": 7,
+        "skipped_segments": [],
+        "subtitles_selected": null,
+        "tracks": [
+          {
+            "codec": "Aac",
+            "id": 1,
+            "language": null,
+            "timescale": 48000
+          }
+        ]
+      }
+    ],
+    "start_us": 0,
+    "video": {
+      "first_us": 0,
+      "first_white_us": 400000,
+      "frames": 150,
+      "last_us": 5960000,
+      "last_white_us": 5400000,
+      "pts_crc32": "4eace32d",
+      "rgb_crc32": "42a74b78",
+      "size": [
+        160,
+        96
+      ],
+      "white_transitions": 2,
+      "ffmpeg_crc32": "42a74b78"
+    }
+  },
+  "video.mpd": {
+    "audio": {
+      "crc32": "874148c5",
+      "duration_us": 6000000,
+      "first_signal_us": 400000,
+      "frames": 288000,
+      "hz": 48000,
+      "peak": 0.8255364894866943
+    },
+    "format": "DASH",
+    "groups": [
+      {
+        "audio_selected": null,
+        "bitrates": [
+          160000,
+          500000
+        ],
+        "cache_bytes": 6076,
+        "cached_segments": 6,
+        "decisions": [
+          {
+            "audio_group": null,
+            "discontinuity": false,
+            "fallback": false,
+            "index": 0,
+            "measured_bps": 189970149,
+            "start_us": 0,
+            "variant_bps": 160000
+          },
+          {
+            "audio_group": null,
+            "discontinuity": false,
+            "fallback": false,
+            "index": 1,
+            "measured_bps": 46834437,
+            "start_us": 1000000,
+            "variant_bps": 500000
+          },
+          {
+            "audio_group": null,
+            "discontinuity": false,
+            "fallback": false,
+            "index": 2,
+            "measured_bps": 77714285,
+            "start_us": 2000000,
+            "variant_bps": 500000
+          },
+          {
+            "audio_group": null,
+            "discontinuity": false,
+            "fallback": false,
+            "index": 3,
+            "measured_bps": 76043010,
+            "start_us": 3000000,
+            "variant_bps": 500000
+          },
+          {
+            "audio_group": null,
+            "discontinuity": false,
+            "fallback": false,
+            "index": 4,
+            "measured_bps": 56576000,
+            "start_us": 4000000,
+            "variant_bps": 500000
+          },
+          {
+            "audio_group": null,
+            "discontinuity": false,
+            "fallback": false,
+            "index": 5,
+            "measured_bps": 72304761,
+            "start_us": 5000000,
+            "variant_bps": 500000
+          }
+        ],
+        "duration_us": 6000000,
+        "end_list": true,
+        "period_end_us": 6000000,
+        "period_start_us": 0,
+        "presentation_us": 6000000,
+        "renditions": [],
+        "segments": 6,
+        "skipped_segments": [],
+        "subtitles_selected": null,
+        "tracks": [
+          {
+            "codec": "Avc",
+            "id": 1,
+            "language": null,
+            "timescale": 12800
+          }
+        ]
+      },
+      {
+        "audio_selected": null,
+        "bitrates": [
+          64000
+        ],
+        "cache_bytes": 3432,
+        "cached_segments": 7,
+        "decisions": [
+          {
+            "audio_group": null,
+            "discontinuity": false,
+            "fallback": false,
+            "index": 0,
+            "measured_bps": 112524590,
+            "start_us": 0,
+            "variant_bps": 64000
+          },
+          {
+            "audio_group": null,
+            "discontinuity": false,
+            "fallback": false,
+            "index": 1,
+            "measured_bps": 46730158,
+            "start_us": 938667,
+            "variant_bps": 64000
+          },
+          {
+            "audio_group": null,
+            "discontinuity": false,
+            "fallback": false,
+            "index": 2,
+            "measured_bps": 52210526,
+            "start_us": 1920000,
+            "variant_bps": 64000
+          },
+          {
+            "audio_group": null,
+            "discontinuity": false,
+            "fallback": false,
+            "index": 3,
+            "measured_bps": 58352941,
+            "start_us": 2922667,
+            "variant_bps": 64000
+          },
+          {
+            "audio_group": null,
+            "discontinuity": false,
+            "fallback": false,
+            "index": 4,
+            "measured_bps": 63319148,
+            "start_us": 3925333,
+            "variant_bps": 64000
+          },
+          {
+            "audio_group": null,
+            "discontinuity": false,
+            "fallback": false,
+            "index": 5,
+            "measured_bps": 139840000,
+            "start_us": 4928000,
+            "variant_bps": 64000
+          },
+          {
+            "audio_group": null,
+            "discontinuity": false,
+            "fallback": false,
+            "index": 6,
+            "measured_bps": 23671232,
+            "start_us": 5930667,
+            "variant_bps": 64000
+          }
+        ],
+        "duration_us": 6000000,
+        "end_list": true,
+        "period_end_us": 6000000,
+        "period_start_us": 0,
+        "presentation_us": 6000000,
+        "renditions": [],
+        "segments": 7,
+        "skipped_segments": [],
+        "subtitles_selected": null,
+        "tracks": [
+          {
+            "codec": "Aac",
+            "id": 1,
+            "language": null,
+            "timescale": 48000
+          }
+        ]
+      }
+    ],
+    "start_us": 0,
+    "video": {
+      "first_us": 0,
+      "first_white_us": 400000,
+      "frames": 150,
+      "last_us": 5960000,
+      "last_white_us": 5400000,
+      "pts_crc32": "4eace32d",
+      "rgb_crc32": "7d8392ad",
+      "size": [
+        320,
+        192
+      ],
+      "white_transitions": 2
+    }
+  }
+}

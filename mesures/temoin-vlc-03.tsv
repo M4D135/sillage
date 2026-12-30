@@ -1,0 +1,11 @@
+fichier	option	fin	décodées_VLC	affichages_rappel	flashs	impulsions	échantillons_par_canal
+tests/segments/multi.ts	:program=101	ended	194	93	2	2	192512
+tests/segments/multi.ts	:program=202	ended	194	92	2	2	192512
+tests/segments/fragment.mp4	-	ended	284	144	2	2	288768
+tests/segments/empty.mp4	-	ended	282	143	2	2	288768
+tests/segments/hevc.mp4	-	ended	295	144	2	2	288768
+tests/segments/cmaf.mp4	-	ended	284	144	2	2	288768
+tests/segments/video.m3u8	-	ended	295	143	2	2	288768
+tests/segments/video.mpd	-	ended	242	118	1	2	288768
+tests/segments/video.mpd	-	ended	247	119	1	2	288768
+tests/segments/video.mpd	-	ended	247	119	1	2	288768

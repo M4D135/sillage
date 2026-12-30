@@ -1,0 +1,5 @@
+fichier	option	fin	décodées_VLC	affichages_rappel	flashs	impulsions	échantillons_par_canal	reçues	premier_flash_image	dernier_flash_image
+tests/segments/multi.ts	-	ended	200	98	2	2	193536	98	11	91
+tests/segments/pat_switch.ts	-	ended	3	0	0	0	13312	0	0	0
+tests/segments/rampe-switch.ts	-	ended	12	2	0	1	33792	2	0	0
+tests/segments/rampe.ts	:program=202	ended	200	98	0	2	193536	98	0	0

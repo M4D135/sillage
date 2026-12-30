@@ -1,0 +1,51 @@
+{
+  "binaires": {
+    "perf-vlc": "9f64fbcee53da2d55aa47a4b92d0b6236ae8ac5a0a9afee1645dc2bd15788551",
+    "perf09": "db5b6053b5eaec913f902db019ebce4faffdf013371694191981ff232c00ef37",
+    "phase3-perf": "ef60b65a33a91dc54ac8e7b593cb0b2c5360798a7b2223782f0545a66348872c",
+    "phase3-sillage": "2f1415e2777b6bc49860c817d61fd9884a6694150c751f92e2ecf581f0902fe5",
+    "stable-sillage": "a364fdbfb0ab563ee98b327f3e7b99c4daa1ea6e29a3b8efdfc0a768051c65ff"
+  },
+  "entrainement": {
+    "264.mp4": {
+      "check": {
+        "start_us": 0,
+        "video": {
+          "first_us": 0,
+          "first_white_us": null,
+          "frames": 60,
+          "last_us": 1966666,
+          "last_white_us": null,
+          "pts_crc32": "a7bd75fe",
+          "rgb_crc32": "7b17b025",
+          "size": [
+            512,
+            288
+          ],
+          "white_transitions": 0
+        }
+      },
+      "sha256": "213bf273365bc5b5bd5ba5f163ef11fd4ef60a5ee22c9aff87637bc120fe6678"
+    },
+    "265.mp4": {
+      "check": {
+        "start_us": 0,
+        "video": {
+          "first_us": 0,
+          "first_white_us": null,
+          "frames": 60,
+          "last_us": 1966666,
+          "last_white_us": null,
+          "pts_crc32": "a7bd75fe",
+          "rgb_crc32": "e74fc68a",
+          "size": [
+            512,
+            288
+          ],
+          "white_transitions": 0
+        }
+      },
+      "sha256": "f10027273fd895de172795acb82b02d6b7db146c1fd9ad9f6eec783ff6215300"
+    }
+  }
+}

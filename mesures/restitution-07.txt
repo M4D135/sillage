@@ -1,0 +1,5 @@
+tests/segments/quatre.ts --mute
+images=100 sautées=0 retard_max_us=38318 pts_retard_us=1501334 premier_saut_us=None sous_alimentations=0 horloge_us=4032793
+tests/segments/acces-double.ts --recover --mute
+images=100 sautées=0 retard_max_us=2999 pts_retard_us=221334 premier_saut_us=None sous_alimentations=0 horloge_us=4033969
+Sorties locales de référence indisponibles

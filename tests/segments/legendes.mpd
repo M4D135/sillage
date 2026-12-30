@@ -1,0 +1,33 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<MPD xmlns="urn:mpeg:dash:schema:mpd:2011" type="static" mediaPresentationDuration="PT12S" minBufferTime="PT2S" profiles="urn:mpeg:dash:profile:isoff-live:2011">
+  <Period id="a" duration="PT6S">
+    <AdaptationSet mimeType="video/mp4">
+      <Representation id="0" bandwidth="160000" codecs="avc1.64000c" width="160" height="96">
+        <SegmentTemplate timescale="1" duration="1" initialization="init-stream0.m4s" media="chunk-stream0-$Number%05d$.m4s"/>
+      </Representation>
+    </AdaptationSet>
+    <AdaptationSet mimeType="text/vtt" lang="fr">
+      <Representation id="t" bandwidth="1000">
+        <SegmentList timescale="1" duration="3">
+          <SegmentURL media="premier.vtt"/>
+          <SegmentURL media="fin.vtt"/>
+        </SegmentList>
+      </Representation>
+    </AdaptationSet>
+  </Period>
+  <Period id="b" duration="PT6S">
+    <AdaptationSet mimeType="video/mp4">
+      <Representation id="1" bandwidth="500000" codecs="avc1.640014" width="320" height="192">
+        <SegmentTemplate timescale="1" duration="1" initialization="init-stream1.m4s" media="chunk-stream1-$Number%05d$.m4s"/>
+      </Representation>
+    </AdaptationSet>
+    <AdaptationSet mimeType="text/vtt" lang="fr">
+      <Representation id="t" bandwidth="1000">
+        <SegmentList timescale="1" duration="3">
+          <SegmentURL media="premier.vtt"/>
+          <SegmentURL media="fin.vtt"/>
+        </SegmentList>
+      </Representation>
+    </AdaptationSet>
+  </Period>
+</MPD>

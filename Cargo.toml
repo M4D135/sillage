@@ -1,0 +1,67 @@
+[package]
+name = "sillage"
+version = "0.15.0"
+edition = "2024"
+publish = false
+description = "Lecteur multimédia expérimental en Rust"
+
+[workspace]
+members = ["codecs/avc", "codecs/hevc"]
+default-members = ["."]
+resolver = "3"
+
+[features]
+default = ["desktop"]
+desktop = ["dep:cpal", "dep:winit", "dep:softbuffer", "dep:objc2", "dep:objc2-foundation", "dep:objc2-io-surface", "dep:objc2-quartz-core"]
+
+[dependencies]
+anyhow = "1"
+cpal = { version = "0.16", optional = true }
+winit = { version = "=0.30.13", default-features = false, features = ["rwh_06", "x11"], optional = true }
+softbuffer = { version = "=0.4.8", default-features = false, features = ["x11"], optional = true }
+symphonia = { version = "=0.6.1", features = ["all"] }
+rust_h264 = { path = "codecs/avc", version = "=0.6.1", features = ["dev-internals"] }
+rust_h265 = { path = "codecs/hevc", version = "=0.5.0" }
+crc32fast = "1.5"
+hound = "3.5"
+tempfile = "3"
+serde_json = "1"
+rtrb = "0.3"
+font8x8 = "0.3.1"
+roxmltree = "=0.21.3"
+m3u8-rs = "=6.0.1"
+url = "2.5"
+ureq = { version = "=3.6.1", default-features = false, features = ["native-tls"] }
+
+[target.'cfg(target_arch = "aarch64")'.dependencies]
+bytemuck = { version = "1.25", features = ["aarch64_simd"] }
+
+[target.'cfg(target_os = "macos")'.dependencies]
+objc2 = { version = "0.6.5", optional = true }
+objc2-foundation = { version = "0.3.2", default-features = false, features = ["std", "NSDictionary", "NSValue"], optional = true }
+objc2-quartz-core = { version = "0.3.2", default-features = false, features = ["std", "CALayer", "CATransaction", "objc2-core-foundation"], optional = true }
+objc2-io-surface = { version = "0.3.2", optional = true }
+
+[target.'cfg(target_os = "tvos")'.dev-dependencies]
+objc2 = "0.6.5"
+objc2-foundation = { version = "0.3.2", default-features = false, features = ["std", "NSObject", "NSString", "NSGeometry", "objc2-core-foundation"] }
+
+[dev-dependencies]
+libc = "0.2"
+mpeg2ts = "=0.6.1"
+
+[profile.dev]
+debug = 0
+incremental = false
+
+[profile.release]
+strip = true
+
+[profile.release.package.rust_h264]
+codegen-units = 1
+
+[profile.release.package.rust_h265]
+codegen-units = 1
+
+[profile.release.package.sillage]
+codegen-units = 1

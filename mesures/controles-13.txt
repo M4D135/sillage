@@ -1,0 +1,21 @@
+bilan témoin positif du test unitaire accepté
+bilan cpu_10_185_s écart détecté
+bilan user_s écart détecté
+bilan sha256 écart détecté
+bilan frames écart détecté
+bilan max_late_us écart détecté
+bilan fps_10_185 écart détecté
+bilan late_frames écart détecté
+bilan permutation et série tronquée détectées
+bilan_av témoin positif du test unitaire accepté
+bilan_av cpu_s écart détecté
+bilan_av user_s écart détecté
+bilan_av sha256 écart détecté
+bilan_av frames écart détecté
+bilan_av max_late_us écart détecté
+bilan_av draws écart détecté
+bilan_av dac_frames écart détecté
+bilan_av mute écart détecté
+bilan_av underruns écart détecté
+bilan_av stamps_s écart détecté
+bilan_av permutation et série tronquée détectées

@@ -1,0 +1,613 @@
+{
+  "multi": {
+    "audio": {
+      "crc32": "b7ff2b96",
+      "duration_us": 4032000,
+      "first_signal_us": 421333,
+      "frames": 193536,
+      "hz": 48000,
+      "peak": 0.8255364894866943
+    },
+    "start_us": 0,
+    "transport": [
+      {
+        "continuity_gaps": 0,
+        "damaged_packets": 0,
+        "default_audio_switches": 0,
+        "discarded_pes": 0,
+        "discontinuities": 0,
+        "duplicates": 0,
+        "filtered_packets": 125,
+        "final_tracks": [
+          {
+            "codec": "Avc",
+            "id": 256
+          },
+          {
+            "codec": "Aac",
+            "id": 257
+          }
+        ],
+        "index": 0,
+        "max_gap_us": 80000,
+        "packets": 379,
+        "pat_changes": 0,
+        "pat_version": 0,
+        "pcr_count": 52,
+        "pcr_pid": 256,
+        "pcr_pid_changes": 0,
+        "pcr_us": 3920000,
+        "pid_changes": 0,
+        "pmt_changes": 0,
+        "pmt_moves": 0,
+        "pmt_version": 0,
+        "program": 101,
+        "program_switches": 0,
+        "programs_added": 0,
+        "programs_removed": 0,
+        "resumed": 0,
+        "start_byte": 0,
+        "table_events": [],
+        "tracks_added": 0,
+        "tracks_removed": 0,
+        "unaligned_bytes": 0,
+        "wraps": 0
+      }
+    ],
+    "video": {
+      "first_us": 21334,
+      "first_white_us": 421334,
+      "frames": 100,
+      "last_us": 3981334,
+      "last_white_us": 3621334,
+      "pts_crc32": "078d6892",
+      "rgb_crc32": "404da05c",
+      "size": [
+        160,
+        96
+      ],
+      "white_transitions": 2
+    }
+  },
+  "pat_move": {
+    "audio": {
+      "crc32": "b7ff2b96",
+      "duration_us": 4032000,
+      "first_signal_us": 421333,
+      "frames": 193536,
+      "hz": 48000,
+      "peak": 0.8255364894866943
+    },
+    "start_us": 0,
+    "transport": [
+      {
+        "continuity_gaps": 0,
+        "damaged_packets": 0,
+        "default_audio_switches": 0,
+        "discarded_pes": 0,
+        "discontinuities": 0,
+        "duplicates": 0,
+        "filtered_packets": 144,
+        "final_tracks": [
+          {
+            "codec": "Avc",
+            "id": 256
+          },
+          {
+            "codec": "Aac",
+            "id": 257
+          }
+        ],
+        "index": 0,
+        "max_gap_us": 80000,
+        "packets": 379,
+        "pat_changes": 2,
+        "pat_version": 1,
+        "pcr_count": 52,
+        "pcr_pid": 256,
+        "pcr_pid_changes": 0,
+        "pcr_us": 3920000,
+        "pid_changes": 0,
+        "pmt_changes": 2,
+        "pmt_moves": 2,
+        "pmt_version": 0,
+        "program": 101,
+        "program_switches": 0,
+        "programs_added": 1,
+        "programs_removed": 1,
+        "resumed": 0,
+        "start_byte": 0,
+        "table_events": [
+          {
+            "packet": 97,
+            "pat": 0,
+            "program": 101,
+            "routes": {
+              "101": 4100
+            }
+          },
+          {
+            "packet": 98,
+            "pcr_pid": 256,
+            "pmt": 0,
+            "tracks": [
+              {
+                "codec": "Avc",
+                "id": 256,
+                "pid": 256
+              },
+              {
+                "codec": "Aac",
+                "id": 257,
+                "pid": 257
+              }
+            ]
+          },
+          {
+            "packet": 282,
+            "pat": 1,
+            "program": 101,
+            "routes": {
+              "101": 4096,
+              "202": 4097
+            }
+          },
+          {
+            "packet": 283,
+            "pcr_pid": 256,
+            "pmt": 0,
+            "tracks": [
+              {
+                "codec": "Avc",
+                "id": 256,
+                "pid": 256
+              },
+              {
+                "codec": "Aac",
+                "id": 257,
+                "pid": 257
+              }
+            ]
+          }
+        ],
+        "tracks_added": 0,
+        "tracks_removed": 0,
+        "unaligned_bytes": 0,
+        "wraps": 0
+      }
+    ],
+    "video": {
+      "first_us": 21334,
+      "first_white_us": 421334,
+      "frames": 100,
+      "last_us": 3981334,
+      "last_white_us": 3621334,
+      "pts_crc32": "078d6892",
+      "rgb_crc32": "404da05c",
+      "size": [
+        160,
+        96
+      ],
+      "white_transitions": 2
+    }
+  },
+  "pat_switch": {
+    "audio": {
+      "crc32": "b7ff2b96",
+      "duration_us": 4032000,
+      "first_signal_us": 421333,
+      "frames": 193536,
+      "hz": 48000,
+      "peak": 0.8255364894866943
+    },
+    "start_us": 0,
+    "transport": [
+      {
+        "continuity_gaps": 0,
+        "damaged_packets": 0,
+        "default_audio_switches": 0,
+        "discarded_pes": 25,
+        "discontinuities": 0,
+        "duplicates": 0,
+        "filtered_packets": 154,
+        "final_tracks": [
+          {
+            "codec": "Hevc",
+            "id": 256
+          },
+          {
+            "codec": "Aac",
+            "id": 257
+          }
+        ],
+        "index": 0,
+        "max_gap_us": 80000,
+        "packets": 379,
+        "pat_changes": 2,
+        "pat_version": 1,
+        "pcr_count": 51,
+        "pcr_pid": 258,
+        "pcr_pid_changes": 1,
+        "pcr_us": 3920000,
+        "pid_changes": 2,
+        "pmt_changes": 1,
+        "pmt_moves": 0,
+        "pmt_version": 0,
+        "program": 202,
+        "program_switches": 1,
+        "programs_added": 0,
+        "programs_removed": 1,
+        "resumed": 1,
+        "start_byte": 0,
+        "table_events": [
+          {
+            "packet": 97,
+            "pat": 0,
+            "program": 202,
+            "routes": {
+              "202": 4097
+            }
+          },
+          {
+            "packet": 99,
+            "pcr_pid": 258,
+            "pmt": 0,
+            "tracks": [
+              {
+                "codec": "Hevc",
+                "id": 256,
+                "pid": 258
+              },
+              {
+                "codec": "Aac",
+                "id": 257,
+                "pid": 259
+              }
+            ]
+          },
+          {
+            "packet": 282,
+            "pat": 1,
+            "program": 202,
+            "routes": {
+              "202": 4097
+            }
+          }
+        ],
+        "tracks_added": 0,
+        "tracks_removed": 0,
+        "unaligned_bytes": 0,
+        "wraps": 0
+      }
+    ],
+    "video": {
+      "first_us": 21334,
+      "first_white_us": 421334,
+      "frames": 75,
+      "last_us": 3981334,
+      "last_white_us": 3621334,
+      "pts_crc32": "ad74cef8",
+      "rgb_crc32": "5b4f734e",
+      "size": [
+        160,
+        96
+      ],
+      "white_transitions": 2
+    }
+  },
+  "add": {
+    "audio": {
+      "crc32": "6bcb77d5",
+      "duration_us": 3626666,
+      "first_signal_us": 3621333,
+      "frames": 174080,
+      "hz": 48000,
+      "peak": 0.8255364894866943
+    },
+    "start_us": 0,
+    "transport": [
+      {
+        "continuity_gaps": 0,
+        "damaged_packets": 0,
+        "default_audio_switches": 0,
+        "discarded_pes": 0,
+        "discontinuities": 0,
+        "duplicates": 0,
+        "filtered_packets": 108,
+        "final_tracks": [
+          {
+            "codec": "Avc",
+            "id": 256
+          },
+          {
+            "codec": "Aac",
+            "id": 257
+          }
+        ],
+        "index": 0,
+        "max_gap_us": 80000,
+        "packets": 379,
+        "pat_changes": 0,
+        "pat_version": 0,
+        "pcr_count": 52,
+        "pcr_pid": 256,
+        "pcr_pid_changes": 0,
+        "pcr_us": 3920000,
+        "pid_changes": 0,
+        "pmt_changes": 2,
+        "pmt_moves": 0,
+        "pmt_version": 2,
+        "program": 101,
+        "program_switches": 0,
+        "programs_added": 0,
+        "programs_removed": 0,
+        "resumed": 1,
+        "start_byte": 0,
+        "table_events": [
+          {
+            "packet": 98,
+            "pcr_pid": 256,
+            "pmt": 1,
+            "tracks": [
+              {
+                "codec": "Avc",
+                "id": 256,
+                "pid": 256
+              },
+              {
+                "codec": "Aac",
+                "id": 257,
+                "pid": 257
+              },
+              {
+                "codec": "Aac",
+                "id": 259,
+                "pid": 259
+              }
+            ]
+          },
+          {
+            "packet": 361,
+            "pcr_pid": 256,
+            "pmt": 2,
+            "tracks": [
+              {
+                "codec": "Avc",
+                "id": 256,
+                "pid": 256
+              },
+              {
+                "codec": "Aac",
+                "id": 257,
+                "pid": 257
+              }
+            ]
+          }
+        ],
+        "tracks_added": 1,
+        "tracks_removed": 1,
+        "unaligned_bytes": 0,
+        "wraps": 0
+      }
+    ],
+    "video": {
+      "first_us": 21334,
+      "first_white_us": 421334,
+      "frames": 100,
+      "last_us": 3981334,
+      "last_white_us": 3621334,
+      "pts_crc32": "078d6892",
+      "rgb_crc32": "404da05c",
+      "size": [
+        160,
+        96
+      ],
+      "white_transitions": 2
+    }
+  },
+  "late": {
+    "audio": {
+      "crc32": "7b92a3e0",
+      "duration_us": 4010666,
+      "first_signal_us": 3600000,
+      "frames": 192512,
+      "hz": 48000,
+      "peak": 0.8255364894866943
+    },
+    "start_us": 0,
+    "transport": [
+      {
+        "continuity_gaps": 0,
+        "damaged_packets": 0,
+        "default_audio_switches": 0,
+        "discarded_pes": 0,
+        "discontinuities": 0,
+        "duplicates": 0,
+        "filtered_packets": 130,
+        "final_tracks": [
+          {
+            "codec": "Avc",
+            "id": 256
+          },
+          {
+            "codec": "Aac",
+            "id": 257
+          }
+        ],
+        "index": 0,
+        "max_gap_us": 80000,
+        "packets": 379,
+        "pat_changes": 0,
+        "pat_version": 0,
+        "pcr_count": 52,
+        "pcr_pid": 256,
+        "pcr_pid_changes": 0,
+        "pcr_us": 3920000,
+        "pid_changes": 0,
+        "pmt_changes": 2,
+        "pmt_moves": 0,
+        "pmt_version": 2,
+        "program": 101,
+        "program_switches": 0,
+        "programs_added": 0,
+        "programs_removed": 0,
+        "resumed": 1,
+        "start_byte": 0,
+        "table_events": [
+          {
+            "packet": 98,
+            "pcr_pid": 256,
+            "pmt": 1,
+            "tracks": [
+              {
+                "codec": "Avc",
+                "id": 256,
+                "pid": 256
+              },
+              {
+                "codec": "Aac",
+                "id": 257,
+                "pid": 257
+              }
+            ]
+          },
+          {
+            "packet": 283,
+            "pcr_pid": 256,
+            "pmt": 2,
+            "tracks": [
+              {
+                "codec": "Avc",
+                "id": 256,
+                "pid": 256
+              },
+              {
+                "codec": "Aac",
+                "id": 257,
+                "pid": 257
+              }
+            ]
+          }
+        ],
+        "tracks_added": 1,
+        "tracks_removed": 0,
+        "unaligned_bytes": 0,
+        "wraps": 0
+      }
+    ],
+    "video": {
+      "first_us": 0,
+      "first_white_us": 400000,
+      "frames": 100,
+      "last_us": 3960000,
+      "last_white_us": 3600000,
+      "pts_crc32": "95104ce3",
+      "rgb_crc32": "404da05c",
+      "size": [
+        160,
+        96
+      ],
+      "white_transitions": 2
+    }
+  },
+  "remove": {
+    "audio": {
+      "crc32": "c31fbb90",
+      "duration_us": 4032000,
+      "first_signal_us": 421333,
+      "frames": 193536,
+      "hz": 48000,
+      "peak": 0.8255364894866943
+    },
+    "start_us": 0,
+    "transport": [
+      {
+        "continuity_gaps": 0,
+        "damaged_packets": 0,
+        "default_audio_switches": 0,
+        "discarded_pes": 0,
+        "discontinuities": 0,
+        "duplicates": 0,
+        "filtered_packets": 137,
+        "final_tracks": [
+          {
+            "codec": "Avc",
+            "id": 256
+          },
+          {
+            "codec": "Aac",
+            "id": 257
+          }
+        ],
+        "index": 0,
+        "max_gap_us": 80000,
+        "packets": 379,
+        "pat_changes": 0,
+        "pat_version": 0,
+        "pcr_count": 52,
+        "pcr_pid": 256,
+        "pcr_pid_changes": 0,
+        "pcr_us": 3920000,
+        "pid_changes": 0,
+        "pmt_changes": 2,
+        "pmt_moves": 0,
+        "pmt_version": 2,
+        "program": 101,
+        "program_switches": 0,
+        "programs_added": 0,
+        "programs_removed": 0,
+        "resumed": 1,
+        "start_byte": 0,
+        "table_events": [
+          {
+            "packet": 98,
+            "pcr_pid": 256,
+            "pmt": 1,
+            "tracks": [
+              {
+                "codec": "Avc",
+                "id": 256,
+                "pid": 256
+              }
+            ]
+          },
+          {
+            "packet": 283,
+            "pcr_pid": 256,
+            "pmt": 2,
+            "tracks": [
+              {
+                "codec": "Avc",
+                "id": 256,
+                "pid": 256
+              },
+              {
+                "codec": "Aac",
+                "id": 257,
+                "pid": 257
+              }
+            ]
+          }
+        ],
+        "tracks_added": 1,
+        "tracks_removed": 1,
+        "unaligned_bytes": 0,
+        "wraps": 0
+      }
+    ],
+    "video": {
+      "first_us": 21334,
+      "first_white_us": 421334,
+      "frames": 100,
+      "last_us": 3981334,
+      "last_white_us": 3621334,
+      "pts_crc32": "078d6892",
+      "rgb_crc32": "404da05c",
+      "size": [
+        160,
+        96
+      ],
+      "white_transitions": 2
+    }
+  }
+}

@@ -1,0 +1,3 @@
+    Checking rust_h264 v0.6.1 (./codecs/avc)
+    Checking sillage v0.12.0 (.)
+    Finished `release` profile [optimized] target(s) in 17.34s

@@ -1,0 +1,8 @@
+{"flux": "264-720.h264", "sha256": "c0624fb1e20dc2ed733fae8d47c3028de26d9ce10526d90b0b9903a083f70da4", "images": 200, "octets_identiques": 276480000}
+{"flux": "264-1080.h264", "sha256": "43ed2e419c8a48b95626caee4d686ecec359787d7205275515ed45b30b2e3cb7", "images": 200, "octets_identiques": 622080000}
+{"flux": "264-tranches.h264", "sha256": "8ac0a597b6941854b569da2b2befad041e8e8381f86d1bf03867c2fce9f43d4c", "images": 72, "octets_identiques": 15925248}
+{"flux": "264-fixe.h264", "sha256": "813cd124c3b0c967934ea6e88d1d6b4e0800998f8ea6edf7fe0ef54d69cc06f4", "images": 72, "octets_identiques": 15925248}
+{"flux": "265-720.hevc", "sha256": "cb3cd2ee1284d64865032d7402f8539fdde3790f1cd3963400c8c26ef8033bea", "images": 200, "octets_identiques": 276480000}
+{"flux": "265-1080.hevc", "sha256": "23f75a6a6cab78b4f9609d2b7fa96f5951e41d69b2354d9f3eb3dfa45cac39d3", "images": 200, "octets_identiques": 622080000}
+{"flux": "265-tranches.hevc", "sha256": "b9660a6eaa4793ba6d53e515162d92b72ff5a6ec0baa2e806c792b986d710d46", "images": 72, "octets_identiques": 15925248}
+{"flux": "265-fixe.hevc", "sha256": "d2996233ea64c01ef7bc73ada1e2224c5b9bde63b9280a7418bfe47447152cfa", "images": 72, "octets_identiques": 15925248}

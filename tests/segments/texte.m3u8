@@ -1,0 +1,8 @@
+#EXTM3U
+#EXT-X-VERSION:7
+#EXT-X-TARGETDURATION:3
+#EXTINF:3,
+premier.vtt
+#EXTINF:3,
+second.vtt
+#EXT-X-ENDLIST

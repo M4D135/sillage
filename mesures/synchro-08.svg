@@ -1,0 +1,203 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1080" height="1010" viewBox="0 0 1080 1010" font-family="Helvetica, Arial, sans-serif">
+<title>Écart du curseur audio à la cadence imposée au producteur</title>
+<rect width="1080" height="1010" fill="white"/>
+<text x="45" y="50" text-anchor="start" font-size="32" font-weight="700" fill="#183448">Écart audio par rapport à la source synthétique</text>
+<text x="45" y="84" text-anchor="start" font-size="17" font-weight="400" fill="#183448">Un écart positif indique un retard du contenu audio. Le premier bloc joué fixe l’origine de chaque mesure.</text>
+<text x="45" y="129" text-anchor="start" font-size="21" font-weight="700" fill="#3052a0">8 min   ·   -120 ppm</text>
+<text x="1016" y="129" text-anchor="end" font-size="17" font-weight="600" fill="#3052a0">Dernier relevé à 471 s     +0,19 ms</text>
+<rect x="568.0" y="155" width="224.0" height="156" fill="#e0eaf8"/>
+<path d="M120.0 155v156" stroke="#d7dee2"/>
+<text x="120.0" y="332" text-anchor="middle" font-size="15" font-weight="400" fill="#183448">0 min</text>
+<path d="M232.0 155v156" stroke="#d7dee2"/>
+<text x="232.0" y="332" text-anchor="middle" font-size="15" font-weight="400" fill="#183448">1 min</text>
+<path d="M344.0 155v156" stroke="#d7dee2"/>
+<text x="344.0" y="332" text-anchor="middle" font-size="15" font-weight="400" fill="#183448">2 min</text>
+<path d="M456.0 155v156" stroke="#d7dee2"/>
+<text x="456.0" y="332" text-anchor="middle" font-size="15" font-weight="400" fill="#183448">3 min</text>
+<path d="M568.0 155v156" stroke="#d7dee2"/>
+<text x="568.0" y="332" text-anchor="middle" font-size="15" font-weight="400" fill="#183448">4 min</text>
+<path d="M680.0 155v156" stroke="#d7dee2"/>
+<text x="680.0" y="332" text-anchor="middle" font-size="15" font-weight="400" fill="#183448">5 min</text>
+<path d="M792.0 155v156" stroke="#d7dee2"/>
+<text x="792.0" y="332" text-anchor="middle" font-size="15" font-weight="400" fill="#183448">6 min</text>
+<path d="M904.0 155v156" stroke="#d7dee2"/>
+<text x="904.0" y="332" text-anchor="middle" font-size="15" font-weight="400" fill="#183448">7 min</text>
+<path d="M1016.0 155v156" stroke="#d7dee2"/>
+<text x="1016.0" y="332" text-anchor="middle" font-size="15" font-weight="400" fill="#183448">8 min</text>
+<text x="99" y="316" text-anchor="end" font-size="15" font-weight="400" fill="#183448">-12 ms</text>
+<path d="M120 311H1016" stroke="#d7dee2"/>
+<text x="99" y="238" text-anchor="end" font-size="15" font-weight="400" fill="#183448">0</text>
+<path d="M120 233H1016" stroke="#71869b"/>
+<text x="99" y="160" text-anchor="end" font-size="15" font-weight="400" fill="#183448">+12 ms</text>
+<path d="M120 155H1016" stroke="#d7dee2"/>
+<polyline points="121.87,233.77 138.74,240.78 157.53,248.58 176.25,256.35 195.03,264.15 213.74,271.91 232.46,279.69 251.27,278.99 270.21,261.06 288.93,247.33 307.64,239.45 326.36,234.99 345.12,232.48 363.83,231.11 382.55,230.37 401.26,229.98 419.98,229.80 438.74,229.74 457.45,229.75 476.17,229.84 494.89,229.91 513.60,230.02 532.32,230.13 551.04,230.24 569.75,230.34 588.47,230.46 607.19,230.55 624.05,230.65 642.87,230.74 661.58,230.83 680.30,230.90 699.02,230.97 717.75,231.06 736.49,231.12 755.20,231.14 773.92,231.15 792.66,231.19 811.37,231.21 830.25,231.25 849.01,231.30 867.76,231.35 886.52,231.41 905.24,231.46 923.95,231.50 942.67,231.54 961.38,231.62 980.10,231.70 998.82,231.77" stroke="#3052a0" stroke-width="2.8" fill="none"/>
+<circle cx="121.87" cy="233.77" r="3.1" stroke="#3052a0" fill="#ffffff" stroke-width="1.7"><title>1.0 s, −0,12 ms</title></circle>
+<circle cx="138.74" cy="240.78" r="3.1" stroke="#3052a0" fill="#ffffff" stroke-width="1.7"><title>10.0 s, −1,20 ms</title></circle>
+<circle cx="157.53" cy="248.58" r="3.1" stroke="#3052a0" fill="#ffffff" stroke-width="1.7"><title>20.1 s, −2,40 ms</title></circle>
+<circle cx="176.25" cy="256.35" r="3.1" stroke="#3052a0" fill="#ffffff" stroke-width="1.7"><title>30.1 s, −3,59 ms</title></circle>
+<circle cx="195.03" cy="264.15" r="3.1" stroke="#3052a0" fill="#ffffff" stroke-width="1.7"><title>40.2 s, −4,79 ms</title></circle>
+<circle cx="213.74" cy="271.91" r="3.1" stroke="#3052a0" fill="#ffffff" stroke-width="1.7"><title>50.2 s, −5,99 ms</title></circle>
+<circle cx="232.46" cy="279.69" r="3.1" stroke="#3052a0" fill="#3052a0" stroke-width="1.7"><title>60.2 s, −7,18 ms</title></circle>
+<circle cx="251.27" cy="278.99" r="3.1" stroke="#3052a0" fill="#3052a0" stroke-width="1.7"><title>70.3 s, −7,08 ms</title></circle>
+<circle cx="270.21" cy="261.06" r="3.1" stroke="#3052a0" fill="#3052a0" stroke-width="1.7"><title>80.5 s, −4,32 ms</title></circle>
+<circle cx="288.93" cy="247.33" r="3.1" stroke="#3052a0" fill="#3052a0" stroke-width="1.7"><title>90.5 s, −2,20 ms</title></circle>
+<circle cx="307.64" cy="239.45" r="3.1" stroke="#3052a0" fill="#3052a0" stroke-width="1.7"><title>100.5 s, −0,99 ms</title></circle>
+<circle cx="326.36" cy="234.99" r="3.1" stroke="#3052a0" fill="#3052a0" stroke-width="1.7"><title>110.5 s, −0,31 ms</title></circle>
+<circle cx="345.12" cy="232.48" r="3.1" stroke="#3052a0" fill="#3052a0" stroke-width="1.7"><title>120.6 s, +0,08 ms</title></circle>
+<circle cx="363.83" cy="231.11" r="3.1" stroke="#3052a0" fill="#3052a0" stroke-width="1.7"><title>130.6 s, +0,29 ms</title></circle>
+<circle cx="382.55" cy="230.37" r="3.1" stroke="#3052a0" fill="#3052a0" stroke-width="1.7"><title>140.7 s, +0,40 ms</title></circle>
+<circle cx="401.26" cy="229.98" r="3.1" stroke="#3052a0" fill="#3052a0" stroke-width="1.7"><title>150.7 s, +0,46 ms</title></circle>
+<circle cx="419.98" cy="229.80" r="3.1" stroke="#3052a0" fill="#3052a0" stroke-width="1.7"><title>160.7 s, +0,49 ms</title></circle>
+<circle cx="438.74" cy="229.74" r="3.1" stroke="#3052a0" fill="#3052a0" stroke-width="1.7"><title>170.8 s, +0,50 ms</title></circle>
+<circle cx="457.45" cy="229.75" r="3.1" stroke="#3052a0" fill="#3052a0" stroke-width="1.7"><title>180.8 s, +0,50 ms</title></circle>
+<circle cx="476.17" cy="229.84" r="3.1" stroke="#3052a0" fill="#3052a0" stroke-width="1.7"><title>190.8 s, +0,49 ms</title></circle>
+<circle cx="494.89" cy="229.91" r="3.1" stroke="#3052a0" fill="#3052a0" stroke-width="1.7"><title>200.8 s, +0,48 ms</title></circle>
+<circle cx="513.60" cy="230.02" r="3.1" stroke="#3052a0" fill="#3052a0" stroke-width="1.7"><title>210.9 s, +0,46 ms</title></circle>
+<circle cx="532.32" cy="230.13" r="3.1" stroke="#3052a0" fill="#3052a0" stroke-width="1.7"><title>220.9 s, +0,44 ms</title></circle>
+<circle cx="551.04" cy="230.24" r="3.1" stroke="#3052a0" fill="#3052a0" stroke-width="1.7"><title>230.9 s, +0,42 ms</title></circle>
+<circle cx="569.75" cy="230.34" r="3.1" stroke="#3052a0" fill="#3052a0" stroke-width="1.7"><title>240.9 s, +0,41 ms</title></circle>
+<circle cx="588.47" cy="230.46" r="3.1" stroke="#3052a0" fill="#3052a0" stroke-width="1.7"><title>251.0 s, +0,39 ms</title></circle>
+<circle cx="607.19" cy="230.55" r="3.1" stroke="#3052a0" fill="#3052a0" stroke-width="1.7"><title>261.0 s, +0,38 ms</title></circle>
+<circle cx="624.05" cy="230.65" r="3.1" stroke="#3052a0" fill="#3052a0" stroke-width="1.7"><title>270.0 s, +0,36 ms</title></circle>
+<circle cx="642.87" cy="230.74" r="3.1" stroke="#3052a0" fill="#3052a0" stroke-width="1.7"><title>280.1 s, +0,35 ms</title></circle>
+<circle cx="661.58" cy="230.83" r="3.1" stroke="#3052a0" fill="#3052a0" stroke-width="1.7"><title>290.1 s, +0,33 ms</title></circle>
+<circle cx="680.30" cy="230.90" r="3.1" stroke="#3052a0" fill="#3052a0" stroke-width="1.7"><title>300.2 s, +0,32 ms</title></circle>
+<circle cx="699.02" cy="230.97" r="3.1" stroke="#3052a0" fill="#3052a0" stroke-width="1.7"><title>310.2 s, +0,31 ms</title></circle>
+<circle cx="717.75" cy="231.06" r="3.1" stroke="#3052a0" fill="#3052a0" stroke-width="1.7"><title>320.2 s, +0,30 ms</title></circle>
+<circle cx="736.49" cy="231.12" r="3.1" stroke="#3052a0" fill="#3052a0" stroke-width="1.7"><title>330.3 s, +0,29 ms</title></circle>
+<circle cx="755.20" cy="231.14" r="3.1" stroke="#3052a0" fill="#3052a0" stroke-width="1.7"><title>340.3 s, +0,29 ms</title></circle>
+<circle cx="773.92" cy="231.15" r="3.1" stroke="#3052a0" fill="#3052a0" stroke-width="1.7"><title>350.3 s, +0,28 ms</title></circle>
+<circle cx="792.66" cy="231.19" r="3.1" stroke="#3052a0" fill="#3052a0" stroke-width="1.7"><title>360.4 s, +0,28 ms</title></circle>
+<circle cx="811.37" cy="231.21" r="3.1" stroke="#3052a0" fill="#3052a0" stroke-width="1.7"><title>370.4 s, +0,28 ms</title></circle>
+<circle cx="830.25" cy="231.25" r="3.1" stroke="#3052a0" fill="#3052a0" stroke-width="1.7"><title>380.5 s, +0,27 ms</title></circle>
+<circle cx="849.01" cy="231.30" r="3.1" stroke="#3052a0" fill="#3052a0" stroke-width="1.7"><title>390.5 s, +0,26 ms</title></circle>
+<circle cx="867.76" cy="231.35" r="3.1" stroke="#3052a0" fill="#3052a0" stroke-width="1.7"><title>400.6 s, +0,25 ms</title></circle>
+<circle cx="886.52" cy="231.41" r="3.1" stroke="#3052a0" fill="#3052a0" stroke-width="1.7"><title>410.6 s, +0,24 ms</title></circle>
+<circle cx="905.24" cy="231.46" r="3.1" stroke="#3052a0" fill="#3052a0" stroke-width="1.7"><title>420.7 s, +0,24 ms</title></circle>
+<circle cx="923.95" cy="231.50" r="3.1" stroke="#3052a0" fill="#3052a0" stroke-width="1.7"><title>430.7 s, +0,23 ms</title></circle>
+<circle cx="942.67" cy="231.54" r="3.1" stroke="#3052a0" fill="#3052a0" stroke-width="1.7"><title>440.7 s, +0,22 ms</title></circle>
+<circle cx="961.38" cy="231.62" r="3.1" stroke="#3052a0" fill="#3052a0" stroke-width="1.7"><title>450.7 s, +0,21 ms</title></circle>
+<circle cx="980.10" cy="231.70" r="3.1" stroke="#3052a0" fill="#3052a0" stroke-width="1.7"><title>460.8 s, +0,20 ms</title></circle>
+<circle cx="998.82" cy="231.77" r="3.1" stroke="#3052a0" fill="#3052a0" stroke-width="1.7"><title>470.8 s, +0,19 ms</title></circle>
+<text x="45" y="394" text-anchor="start" font-size="21" font-weight="700" fill="#006c68">7 min   ·   +120 ppm</text>
+<text x="1016" y="394" text-anchor="end" font-size="17" font-weight="600" fill="#006c68">Dernier relevé à 410 s     −0,28 ms</text>
+<path d="M120.0 420v156" stroke="#d7dee2"/>
+<text x="120.0" y="597" text-anchor="middle" font-size="15" font-weight="400" fill="#183448">0 min</text>
+<path d="M248.0 420v156" stroke="#d7dee2"/>
+<text x="248.0" y="597" text-anchor="middle" font-size="15" font-weight="400" fill="#183448">1 min</text>
+<path d="M376.0 420v156" stroke="#d7dee2"/>
+<text x="376.0" y="597" text-anchor="middle" font-size="15" font-weight="400" fill="#183448">2 min</text>
+<path d="M504.0 420v156" stroke="#d7dee2"/>
+<text x="504.0" y="597" text-anchor="middle" font-size="15" font-weight="400" fill="#183448">3 min</text>
+<path d="M632.0 420v156" stroke="#d7dee2"/>
+<text x="632.0" y="597" text-anchor="middle" font-size="15" font-weight="400" fill="#183448">4 min</text>
+<path d="M760.0 420v156" stroke="#d7dee2"/>
+<text x="760.0" y="597" text-anchor="middle" font-size="15" font-weight="400" fill="#183448">5 min</text>
+<path d="M888.0 420v156" stroke="#d7dee2"/>
+<text x="888.0" y="597" text-anchor="middle" font-size="15" font-weight="400" fill="#183448">6 min</text>
+<path d="M1016.0 420v156" stroke="#d7dee2"/>
+<text x="1016.0" y="597" text-anchor="middle" font-size="15" font-weight="400" fill="#183448">7 min</text>
+<text x="99" y="581" text-anchor="end" font-size="15" font-weight="400" fill="#183448">-12 ms</text>
+<path d="M120 576H1016" stroke="#d7dee2"/>
+<text x="99" y="503" text-anchor="end" font-size="15" font-weight="400" fill="#183448">0</text>
+<path d="M120 498H1016" stroke="#71869b"/>
+<text x="99" y="425" text-anchor="end" font-size="15" font-weight="400" fill="#183448">+12 ms</text>
+<path d="M120 420H1016" stroke="#d7dee2"/>
+<polyline points="122.14,497.20 141.39,490.13 162.78,482.26 184.17,474.39 205.56,466.52 227.06,458.60 248.46,450.73 269.85,451.72 291.26,469.68 312.67,483.57 334.06,491.64 355.45,496.24 376.84,498.82 398.23,500.25 419.62,501.02 441.01,501.40 462.40,501.58 483.79,501.62 505.18,501.59 526.57,501.54 548.10,501.45 569.49,501.34 590.88,501.23 612.27,501.12 633.66,500.99 655.12,500.88 676.53,500.79 698.06,500.70 717.33,500.63 738.75,500.54 760.14,500.44 781.60,500.40 802.99,500.32 824.44,500.27 845.86,500.19 867.25,500.13 888.64,500.08 910.03,500.01 931.51,499.96 952.90,499.90 974.29,499.85 995.68,499.81" stroke="#006c68" stroke-width="2.8" fill="none"/>
+<circle cx="122.14" cy="497.20" r="3.1" stroke="#006c68" fill="#ffffff" stroke-width="1.7"><title>1.0 s, +0,12 ms</title></circle>
+<circle cx="141.39" cy="490.13" r="3.1" stroke="#006c68" fill="#ffffff" stroke-width="1.7"><title>10.0 s, +1,21 ms</title></circle>
+<circle cx="162.78" cy="482.26" r="3.1" stroke="#006c68" fill="#ffffff" stroke-width="1.7"><title>20.1 s, +2,42 ms</title></circle>
+<circle cx="184.17" cy="474.39" r="3.1" stroke="#006c68" fill="#ffffff" stroke-width="1.7"><title>30.1 s, +3,63 ms</title></circle>
+<circle cx="205.56" cy="466.52" r="3.1" stroke="#006c68" fill="#ffffff" stroke-width="1.7"><title>40.1 s, +4,84 ms</title></circle>
+<circle cx="227.06" cy="458.60" r="3.1" stroke="#006c68" fill="#ffffff" stroke-width="1.7"><title>50.2 s, +6,06 ms</title></circle>
+<circle cx="248.46" cy="450.73" r="3.1" stroke="#006c68" fill="#006c68" stroke-width="1.7"><title>60.2 s, +7,27 ms</title></circle>
+<circle cx="269.85" cy="451.72" r="3.1" stroke="#006c68" fill="#006c68" stroke-width="1.7"><title>70.2 s, +7,12 ms</title></circle>
+<circle cx="291.26" cy="469.68" r="3.1" stroke="#006c68" fill="#006c68" stroke-width="1.7"><title>80.3 s, +4,36 ms</title></circle>
+<circle cx="312.67" cy="483.57" r="3.1" stroke="#006c68" fill="#006c68" stroke-width="1.7"><title>90.3 s, +2,22 ms</title></circle>
+<circle cx="334.06" cy="491.64" r="3.1" stroke="#006c68" fill="#006c68" stroke-width="1.7"><title>100.3 s, +0,98 ms</title></circle>
+<circle cx="355.45" cy="496.24" r="3.1" stroke="#006c68" fill="#006c68" stroke-width="1.7"><title>110.4 s, +0,27 ms</title></circle>
+<circle cx="376.84" cy="498.82" r="3.1" stroke="#006c68" fill="#006c68" stroke-width="1.7"><title>120.4 s, −0,13 ms</title></circle>
+<circle cx="398.23" cy="500.25" r="3.1" stroke="#006c68" fill="#006c68" stroke-width="1.7"><title>130.4 s, −0,35 ms</title></circle>
+<circle cx="419.62" cy="501.02" r="3.1" stroke="#006c68" fill="#006c68" stroke-width="1.7"><title>140.4 s, −0,46 ms</title></circle>
+<circle cx="441.01" cy="501.40" r="3.1" stroke="#006c68" fill="#006c68" stroke-width="1.7"><title>150.5 s, −0,52 ms</title></circle>
+<circle cx="462.40" cy="501.58" r="3.1" stroke="#006c68" fill="#006c68" stroke-width="1.7"><title>160.5 s, −0,55 ms</title></circle>
+<circle cx="483.79" cy="501.62" r="3.1" stroke="#006c68" fill="#006c68" stroke-width="1.7"><title>170.5 s, −0,56 ms</title></circle>
+<circle cx="505.18" cy="501.59" r="3.1" stroke="#006c68" fill="#006c68" stroke-width="1.7"><title>180.6 s, −0,55 ms</title></circle>
+<circle cx="526.57" cy="501.54" r="3.1" stroke="#006c68" fill="#006c68" stroke-width="1.7"><title>190.6 s, −0,54 ms</title></circle>
+<circle cx="548.10" cy="501.45" r="3.1" stroke="#006c68" fill="#006c68" stroke-width="1.7"><title>200.7 s, −0,53 ms</title></circle>
+<circle cx="569.49" cy="501.34" r="3.1" stroke="#006c68" fill="#006c68" stroke-width="1.7"><title>210.7 s, −0,51 ms</title></circle>
+<circle cx="590.88" cy="501.23" r="3.1" stroke="#006c68" fill="#006c68" stroke-width="1.7"><title>220.7 s, −0,50 ms</title></circle>
+<circle cx="612.27" cy="501.12" r="3.1" stroke="#006c68" fill="#006c68" stroke-width="1.7"><title>230.8 s, −0,48 ms</title></circle>
+<circle cx="633.66" cy="500.99" r="3.1" stroke="#006c68" fill="#006c68" stroke-width="1.7"><title>240.8 s, −0,46 ms</title></circle>
+<circle cx="655.12" cy="500.88" r="3.1" stroke="#006c68" fill="#006c68" stroke-width="1.7"><title>250.8 s, −0,44 ms</title></circle>
+<circle cx="676.53" cy="500.79" r="3.1" stroke="#006c68" fill="#006c68" stroke-width="1.7"><title>260.9 s, −0,43 ms</title></circle>
+<circle cx="698.06" cy="500.70" r="3.1" stroke="#006c68" fill="#006c68" stroke-width="1.7"><title>271.0 s, −0,42 ms</title></circle>
+<circle cx="717.33" cy="500.63" r="3.1" stroke="#006c68" fill="#006c68" stroke-width="1.7"><title>280.0 s, −0,40 ms</title></circle>
+<circle cx="738.75" cy="500.54" r="3.1" stroke="#006c68" fill="#006c68" stroke-width="1.7"><title>290.0 s, −0,39 ms</title></circle>
+<circle cx="760.14" cy="500.44" r="3.1" stroke="#006c68" fill="#006c68" stroke-width="1.7"><title>300.1 s, −0,38 ms</title></circle>
+<circle cx="781.60" cy="500.40" r="3.1" stroke="#006c68" fill="#006c68" stroke-width="1.7"><title>310.1 s, −0,37 ms</title></circle>
+<circle cx="802.99" cy="500.32" r="3.1" stroke="#006c68" fill="#006c68" stroke-width="1.7"><title>320.1 s, −0,36 ms</title></circle>
+<circle cx="824.44" cy="500.27" r="3.1" stroke="#006c68" fill="#006c68" stroke-width="1.7"><title>330.2 s, −0,35 ms</title></circle>
+<circle cx="845.86" cy="500.19" r="3.1" stroke="#006c68" fill="#006c68" stroke-width="1.7"><title>340.2 s, −0,34 ms</title></circle>
+<circle cx="867.25" cy="500.13" r="3.1" stroke="#006c68" fill="#006c68" stroke-width="1.7"><title>350.3 s, −0,33 ms</title></circle>
+<circle cx="888.64" cy="500.08" r="3.1" stroke="#006c68" fill="#006c68" stroke-width="1.7"><title>360.3 s, −0,32 ms</title></circle>
+<circle cx="910.03" cy="500.01" r="3.1" stroke="#006c68" fill="#006c68" stroke-width="1.7"><title>370.3 s, −0,31 ms</title></circle>
+<circle cx="931.51" cy="499.96" r="3.1" stroke="#006c68" fill="#006c68" stroke-width="1.7"><title>380.4 s, −0,30 ms</title></circle>
+<circle cx="952.90" cy="499.90" r="3.1" stroke="#006c68" fill="#006c68" stroke-width="1.7"><title>390.4 s, −0,29 ms</title></circle>
+<circle cx="974.29" cy="499.85" r="3.1" stroke="#006c68" fill="#006c68" stroke-width="1.7"><title>400.4 s, −0,29 ms</title></circle>
+<circle cx="995.68" cy="499.81" r="3.1" stroke="#006c68" fill="#006c68" stroke-width="1.7"><title>410.5 s, −0,28 ms</title></circle>
+<text x="45" y="659" text-anchor="start" font-size="21" font-weight="700" fill="#006c68">5 min   ·   +180 ppm</text>
+<text x="1016" y="659" text-anchor="end" font-size="17" font-weight="600" fill="#006c68">Dernier relevé à 291 s     +4,07 ms</text>
+<rect x="406.72" y="685" width="41.81333333333333" height="156" fill="#ffddba"/>
+<path d="M120.0 685v156" stroke="#d7dee2"/>
+<text x="120.0" y="862" text-anchor="middle" font-size="15" font-weight="400" fill="#183448">0 min</text>
+<path d="M299.2 685v156" stroke="#d7dee2"/>
+<text x="299.2" y="862" text-anchor="middle" font-size="15" font-weight="400" fill="#183448">1 min</text>
+<path d="M478.4 685v156" stroke="#d7dee2"/>
+<text x="478.4" y="862" text-anchor="middle" font-size="15" font-weight="400" fill="#183448">2 min</text>
+<path d="M657.6 685v156" stroke="#d7dee2"/>
+<text x="657.6" y="862" text-anchor="middle" font-size="15" font-weight="400" fill="#183448">3 min</text>
+<path d="M836.8 685v156" stroke="#d7dee2"/>
+<text x="836.8" y="862" text-anchor="middle" font-size="15" font-weight="400" fill="#183448">4 min</text>
+<path d="M1016.0 685v156" stroke="#d7dee2"/>
+<text x="1016.0" y="862" text-anchor="middle" font-size="15" font-weight="400" fill="#183448">5 min</text>
+<text x="99" y="846" text-anchor="end" font-size="15" font-weight="400" fill="#183448">-12 ms</text>
+<path d="M120 841H1016" stroke="#d7dee2"/>
+<text x="99" y="768" text-anchor="end" font-size="15" font-weight="400" fill="#183448">0</text>
+<path d="M120 763H1016" stroke="#71869b"/>
+<text x="99" y="690" text-anchor="end" font-size="15" font-weight="400" fill="#183448">+12 ms</text>
+<path d="M120 685H1016" stroke="#d7dee2"/>
+<polyline points="122.99,761.81 149.95,751.21 179.96,739.41 210.00,727.59 240.07,715.75 270.02,703.97 299.96,692.19 330.10,689.20 359.28,704.73 389.23,725.53 419.18,742.88 449.12,743.65 479.10,740.36 509.05,738.71 538.99,737.74 568.94,737.20 598.92,736.86 628.86,736.68 658.81,736.56 688.98,736.51 718.93,736.46 748.87,736.44 778.82,736.46 808.77,736.48 838.71,736.49 868.66,736.51 898.64,736.52 928.61,736.54 958.72,736.55 988.67,736.56" stroke="#006c68" stroke-width="2.8" fill="none"/>
+<circle cx="122.99" cy="761.81" r="3.1" stroke="#006c68" fill="#ffffff" stroke-width="1.7"><title>1.0 s, +0,18 ms</title></circle>
+<circle cx="149.95" cy="751.21" r="3.1" stroke="#006c68" fill="#ffffff" stroke-width="1.7"><title>10.0 s, +1,81 ms</title></circle>
+<circle cx="179.96" cy="739.41" r="3.1" stroke="#006c68" fill="#ffffff" stroke-width="1.7"><title>20.1 s, +3,63 ms</title></circle>
+<circle cx="210.00" cy="727.59" r="3.1" stroke="#006c68" fill="#ffffff" stroke-width="1.7"><title>30.1 s, +5,45 ms</title></circle>
+<circle cx="240.07" cy="715.75" r="3.1" stroke="#006c68" fill="#ffffff" stroke-width="1.7"><title>40.2 s, +7,27 ms</title></circle>
+<circle cx="270.02" cy="703.97" r="3.1" stroke="#006c68" fill="#ffffff" stroke-width="1.7"><title>50.2 s, +9,08 ms</title></circle>
+<circle cx="299.96" cy="692.19" r="3.1" stroke="#006c68" fill="#006c68" stroke-width="1.7"><title>60.3 s, +10,89 ms</title></circle>
+<circle cx="330.10" cy="689.20" r="3.1" stroke="#006c68" fill="#006c68" stroke-width="1.7"><title>70.3 s, +11,35 ms</title></circle>
+<circle cx="359.28" cy="704.73" r="3.1" stroke="#006c68" fill="#006c68" stroke-width="1.7"><title>80.1 s, +8,97 ms</title></circle>
+<circle cx="389.23" cy="725.53" r="3.1" stroke="#006c68" fill="#006c68" stroke-width="1.7"><title>90.1 s, +5,76 ms</title></circle>
+<circle cx="419.18" cy="742.88" r="3.1" stroke="#006c68" fill="#ffffff" stroke-width="1.7"><title>100.2 s, +3,10 ms</title></circle>
+<circle cx="449.12" cy="743.65" r="3.1" stroke="#006c68" fill="#006c68" stroke-width="1.7"><title>110.2 s, +2,98 ms</title></circle>
+<circle cx="479.10" cy="740.36" r="3.1" stroke="#006c68" fill="#006c68" stroke-width="1.7"><title>120.2 s, +3,48 ms</title></circle>
+<circle cx="509.05" cy="738.71" r="3.1" stroke="#006c68" fill="#006c68" stroke-width="1.7"><title>130.3 s, +3,74 ms</title></circle>
+<circle cx="538.99" cy="737.74" r="3.1" stroke="#006c68" fill="#006c68" stroke-width="1.7"><title>140.3 s, +3,89 ms</title></circle>
+<circle cx="568.94" cy="737.20" r="3.1" stroke="#006c68" fill="#006c68" stroke-width="1.7"><title>150.3 s, +3,97 ms</title></circle>
+<circle cx="598.92" cy="736.86" r="3.1" stroke="#006c68" fill="#006c68" stroke-width="1.7"><title>160.4 s, +4,02 ms</title></circle>
+<circle cx="628.86" cy="736.68" r="3.1" stroke="#006c68" fill="#006c68" stroke-width="1.7"><title>170.4 s, +4,05 ms</title></circle>
+<circle cx="658.81" cy="736.56" r="3.1" stroke="#006c68" fill="#006c68" stroke-width="1.7"><title>180.4 s, +4,07 ms</title></circle>
+<circle cx="688.98" cy="736.51" r="3.1" stroke="#006c68" fill="#006c68" stroke-width="1.7"><title>190.5 s, +4,08 ms</title></circle>
+<circle cx="718.93" cy="736.46" r="3.1" stroke="#006c68" fill="#006c68" stroke-width="1.7"><title>200.5 s, +4,08 ms</title></circle>
+<circle cx="748.87" cy="736.44" r="3.1" stroke="#006c68" fill="#006c68" stroke-width="1.7"><title>210.6 s, +4,09 ms</title></circle>
+<circle cx="778.82" cy="736.46" r="3.1" stroke="#006c68" fill="#006c68" stroke-width="1.7"><title>220.6 s, +4,08 ms</title></circle>
+<circle cx="808.77" cy="736.48" r="3.1" stroke="#006c68" fill="#006c68" stroke-width="1.7"><title>230.6 s, +4,08 ms</title></circle>
+<circle cx="838.71" cy="736.49" r="3.1" stroke="#006c68" fill="#006c68" stroke-width="1.7"><title>240.6 s, +4,08 ms</title></circle>
+<circle cx="868.66" cy="736.51" r="3.1" stroke="#006c68" fill="#006c68" stroke-width="1.7"><title>250.7 s, +4,08 ms</title></circle>
+<circle cx="898.64" cy="736.52" r="3.1" stroke="#006c68" fill="#006c68" stroke-width="1.7"><title>260.7 s, +4,07 ms</title></circle>
+<circle cx="928.61" cy="736.54" r="3.1" stroke="#006c68" fill="#006c68" stroke-width="1.7"><title>270.7 s, +4,07 ms</title></circle>
+<circle cx="958.72" cy="736.55" r="3.1" stroke="#006c68" fill="#006c68" stroke-width="1.7"><title>280.8 s, +4,07 ms</title></circle>
+<circle cx="988.67" cy="736.56" r="3.1" stroke="#006c68" fill="#006c68" stroke-width="1.7"><title>290.8 s, +4,07 ms</title></circle>
+<text x="45" y="953" text-anchor="start" font-size="16" font-weight="400" fill="#183448">Points pleins quand la correction PCR est active. Chaque mesure utilise la date de sortie annoncée par CoreAudio.</text>
+<text x="45" y="982" text-anchor="start" font-size="16" font-weight="400" fill="#183448">La bande bleue indique la charge des trois décodeurs. La bande orange indique le retrait des PCR à la source.</text>
+</svg>

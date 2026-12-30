@@ -1,0 +1,10 @@
+texte.mp4   :sub-track=0
+main decoder debug: using video decoder module "videotoolbox"
+main decoder debug: using spu decoder module "webvtt"
+blend blend error: no matching alpha blending routine (chroma: YUVA -> CVPN)
+main blend error: blending YUVA to CVPN failed
+texte.mp4   :sub-track=1
+main decoder debug: using video decoder module "videotoolbox"
+main decoder debug: using spu decoder module "ttml"
+blend blend error: no matching alpha blending routine (chroma: YUVA -> CVPN)
+main blend error: blending YUVA to CVPN failed

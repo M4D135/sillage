@@ -1,0 +1,1010 @@
+{
+  "pcr": {
+    "corrected_elapsed_ns": 719835954794,
+    "damaged": 0,
+    "discontinuities": 0,
+    "drift_ppm": 116.75605460523002,
+    "duplicates": 0,
+    "envelope_ppm": 120.10895473519376,
+    "error_us": 90013.209,
+    "low_delay_elapsed_ns": 719834103234,
+    "low_delay_ppm": 119.32855877521806,
+    "low_delay_samples": 719,
+    "packets": 37620,
+    "pcr_ticks": 19437840000,
+    "pid": 256,
+    "receipt_ns": 719829986791,
+    "recent_ns": 119024758000,
+    "recent_ppm": 133.4621099606575,
+    "residual_rms_us": 28526.674492588365,
+    "robust_ppm": 121.70769263480894,
+    "robust_samples": 241,
+    "samples": 9360,
+    "wraps": 1
+  },
+  "playback": {
+    "av_p99_us": 10947,
+    "bench": true,
+    "cancelled": false,
+    "dac_us": 719936535,
+    "flashes": 360,
+    "frames": 17980,
+    "last_phase_us": -95,
+    "late_p99_bucket_ms": 10,
+    "locks": 1,
+    "lost_stamps": 0,
+    "max_av_us": 14565,
+    "max_late_us": 39589,
+    "media_us": 720032012,
+    "output_hz": 48000,
+    "peak_phase_us": 7662,
+    "pulses": 360,
+    "skipped": 20,
+    "trace": [
+      {
+        "dac_us": 1002667,
+        "media_us": 1002666,
+        "phase_us": 0,
+        "ppm": 0,
+        "shown": 25,
+        "skipped": 0,
+        "underruns": 0
+      },
+      {
+        "dac_us": 10026675,
+        "media_us": 10026666,
+        "phase_us": 0,
+        "ppm": 0,
+        "shown": 250,
+        "skipped": 0,
+        "underruns": 0
+      },
+      {
+        "dac_us": 20053348,
+        "media_us": 20053333,
+        "phase_us": 0,
+        "ppm": 0,
+        "shown": 501,
+        "skipped": 0,
+        "underruns": 0
+      },
+      {
+        "dac_us": 30080023,
+        "media_us": 30080000,
+        "phase_us": 0,
+        "ppm": 0,
+        "shown": 752,
+        "skipped": 0,
+        "underruns": 0
+      },
+      {
+        "dac_us": 40106697,
+        "media_us": 40106666,
+        "phase_us": 0,
+        "ppm": 0,
+        "shown": 1002,
+        "skipped": 0,
+        "underruns": 0
+      },
+      {
+        "dac_us": 50133372,
+        "media_us": 50133333,
+        "phase_us": 0,
+        "ppm": 0,
+        "shown": 1253,
+        "skipped": 0,
+        "underruns": 0
+      },
+      {
+        "dac_us": 60160046,
+        "media_us": 60160000,
+        "phase_us": 7231,
+        "ppm": 30,
+        "shown": 1504,
+        "skipped": 0,
+        "underruns": 0
+      },
+      {
+        "dac_us": 70186720,
+        "media_us": 70187740,
+        "phase_us": 7368,
+        "ppm": 331,
+        "shown": 1754,
+        "skipped": 0,
+        "underruns": 0
+      },
+      {
+        "dac_us": 80213393,
+        "media_us": 80218253,
+        "phase_us": 4732,
+        "ppm": 379,
+        "shown": 2005,
+        "skipped": 0,
+        "underruns": 0
+      },
+      {
+        "dac_us": 90240068,
+        "media_us": 90248421,
+        "phase_us": 2444,
+        "ppm": 270,
+        "shown": 2256,
+        "skipped": 0,
+        "underruns": 0
+      },
+      {
+        "dac_us": 100266742,
+        "media_us": 100277621,
+        "phase_us": 1123,
+        "ppm": 207,
+        "shown": 2507,
+        "skipped": 0,
+        "underruns": 0
+      },
+      {
+        "dac_us": 110293416,
+        "media_us": 110306258,
+        "phase_us": 363,
+        "ppm": 170,
+        "shown": 2757,
+        "skipped": 0,
+        "underruns": 0
+      },
+      {
+        "dac_us": 120320091,
+        "media_us": 120334569,
+        "phase_us": -69,
+        "ppm": 148,
+        "shown": 3008,
+        "skipped": 0,
+        "underruns": 0
+      },
+      {
+        "dac_us": 130346765,
+        "media_us": 130362690,
+        "phase_us": -311,
+        "ppm": 136,
+        "shown": 3258,
+        "skipped": 1,
+        "underruns": 0
+      },
+      {
+        "dac_us": 140373440,
+        "media_us": 140390701,
+        "phase_us": -442,
+        "ppm": 129,
+        "shown": 3508,
+        "skipped": 1,
+        "underruns": 0
+      },
+      {
+        "dac_us": 150400114,
+        "media_us": 150418648,
+        "phase_us": -510,
+        "ppm": 125,
+        "shown": 3759,
+        "skipped": 1,
+        "underruns": 0
+      },
+      {
+        "dac_us": 160426788,
+        "media_us": 160446557,
+        "phase_us": -540,
+        "ppm": 122,
+        "shown": 4010,
+        "skipped": 1,
+        "underruns": 0
+      },
+      {
+        "dac_us": 170453462,
+        "media_us": 170474445,
+        "phase_us": -549,
+        "ppm": 121,
+        "shown": 4261,
+        "skipped": 1,
+        "underruns": 0
+      },
+      {
+        "dac_us": 180480136,
+        "media_us": 180502321,
+        "phase_us": -547,
+        "ppm": 120,
+        "shown": 4511,
+        "skipped": 1,
+        "underruns": 0
+      },
+      {
+        "dac_us": 190506810,
+        "media_us": 190530191,
+        "phase_us": -539,
+        "ppm": 120,
+        "shown": 4762,
+        "skipped": 1,
+        "underruns": 0
+      },
+      {
+        "dac_us": 200533485,
+        "media_us": 200558055,
+        "phase_us": -524,
+        "ppm": 119,
+        "shown": 5013,
+        "skipped": 1,
+        "underruns": 0
+      },
+      {
+        "dac_us": 210560159,
+        "media_us": 210585918,
+        "phase_us": -510,
+        "ppm": 119,
+        "shown": 5263,
+        "skipped": 1,
+        "underruns": 0
+      },
+      {
+        "dac_us": 220586833,
+        "media_us": 220613778,
+        "phase_us": -492,
+        "ppm": 119,
+        "shown": 5514,
+        "skipped": 1,
+        "underruns": 0
+      },
+      {
+        "dac_us": 230613507,
+        "media_us": 230641641,
+        "phase_us": -478,
+        "ppm": 119,
+        "shown": 5765,
+        "skipped": 1,
+        "underruns": 0
+      },
+      {
+        "dac_us": 240640181,
+        "media_us": 240669503,
+        "phase_us": -463,
+        "ppm": 119,
+        "shown": 6015,
+        "skipped": 1,
+        "underruns": 0
+      },
+      {
+        "dac_us": 250666854,
+        "media_us": 250697365,
+        "phase_us": -448,
+        "ppm": 119,
+        "shown": 6266,
+        "skipped": 1,
+        "underruns": 0
+      },
+      {
+        "dac_us": 260693529,
+        "media_us": 260725230,
+        "phase_us": -434,
+        "ppm": 119,
+        "shown": 6517,
+        "skipped": 1,
+        "underruns": 0
+      },
+      {
+        "dac_us": 270720203,
+        "media_us": 270753094,
+        "phase_us": -421,
+        "ppm": 119,
+        "shown": 6768,
+        "skipped": 1,
+        "underruns": 0
+      },
+      {
+        "dac_us": 280746877,
+        "media_us": 280780958,
+        "phase_us": -407,
+        "ppm": 119,
+        "shown": 7018,
+        "skipped": 1,
+        "underruns": 0
+      },
+      {
+        "dac_us": 290773551,
+        "media_us": 290808822,
+        "phase_us": -394,
+        "ppm": 119,
+        "shown": 7266,
+        "skipped": 4,
+        "underruns": 0
+      },
+      {
+        "dac_us": 300842891,
+        "media_us": 300879357,
+        "phase_us": -381,
+        "ppm": 120,
+        "shown": 7517,
+        "skipped": 5,
+        "underruns": 0
+      },
+      {
+        "dac_us": 310869565,
+        "media_us": 310907223,
+        "phase_us": -370,
+        "ppm": 120,
+        "shown": 7765,
+        "skipped": 7,
+        "underruns": 0
+      },
+      {
+        "dac_us": 320906906,
+        "media_us": 320945757,
+        "phase_us": -359,
+        "ppm": 120,
+        "shown": 8016,
+        "skipped": 7,
+        "underruns": 0
+      },
+      {
+        "dac_us": 330933581,
+        "media_us": 330973622,
+        "phase_us": -347,
+        "ppm": 119,
+        "shown": 8267,
+        "skipped": 7,
+        "underruns": 0
+      },
+      {
+        "dac_us": 340960255,
+        "media_us": 341001481,
+        "phase_us": -331,
+        "ppm": 120,
+        "shown": 8518,
+        "skipped": 7,
+        "underruns": 0
+      },
+      {
+        "dac_us": 350986929,
+        "media_us": 351029349,
+        "phase_us": -323,
+        "ppm": 120,
+        "shown": 8764,
+        "skipped": 11,
+        "underruns": 0
+      },
+      {
+        "dac_us": 360010936,
+        "media_us": 360054432,
+        "phase_us": -316,
+        "ppm": 120,
+        "shown": 8990,
+        "skipped": 11,
+        "underruns": 0
+      },
+      {
+        "dac_us": 370037611,
+        "media_us": 370082300,
+        "phase_us": -307,
+        "ppm": 120,
+        "shown": 9241,
+        "skipped": 11,
+        "underruns": 0
+      },
+      {
+        "dac_us": 380064286,
+        "media_us": 380110167,
+        "phase_us": -296,
+        "ppm": 120,
+        "shown": 9491,
+        "skipped": 11,
+        "underruns": 0
+      },
+      {
+        "dac_us": 390090959,
+        "media_us": 390138035,
+        "phase_us": -288,
+        "ppm": 120,
+        "shown": 9742,
+        "skipped": 11,
+        "underruns": 0
+      },
+      {
+        "dac_us": 400149635,
+        "media_us": 400197907,
+        "phase_us": -278,
+        "ppm": 120,
+        "shown": 9993,
+        "skipped": 12,
+        "underruns": 0
+      },
+      {
+        "dac_us": 410176309,
+        "media_us": 410225775,
+        "phase_us": -270,
+        "ppm": 119,
+        "shown": 10243,
+        "skipped": 12,
+        "underruns": 0
+      },
+      {
+        "dac_us": 420202984,
+        "media_us": 420253642,
+        "phase_us": -260,
+        "ppm": 120,
+        "shown": 10493,
+        "skipped": 13,
+        "underruns": 0
+      },
+      {
+        "dac_us": 430229658,
+        "media_us": 430281505,
+        "phase_us": -252,
+        "ppm": 119,
+        "shown": 10744,
+        "skipped": 13,
+        "underruns": 0
+      },
+      {
+        "dac_us": 440256333,
+        "media_us": 440309365,
+        "phase_us": -240,
+        "ppm": 119,
+        "shown": 10994,
+        "skipped": 13,
+        "underruns": 0
+      },
+      {
+        "dac_us": 450283007,
+        "media_us": 450337225,
+        "phase_us": -229,
+        "ppm": 120,
+        "shown": 11245,
+        "skipped": 13,
+        "underruns": 0
+      },
+      {
+        "dac_us": 460309682,
+        "media_us": 460365095,
+        "phase_us": -223,
+        "ppm": 120,
+        "shown": 11492,
+        "skipped": 17,
+        "underruns": 0
+      },
+      {
+        "dac_us": 470347022,
+        "media_us": 470403633,
+        "phase_us": -220,
+        "ppm": 120,
+        "shown": 11743,
+        "skipped": 17,
+        "underruns": 0
+      },
+      {
+        "dac_us": 480373696,
+        "media_us": 480431500,
+        "phase_us": -213,
+        "ppm": 120,
+        "shown": 11993,
+        "skipped": 17,
+        "underruns": 0
+      },
+      {
+        "dac_us": 490400370,
+        "media_us": 490459370,
+        "phase_us": -207,
+        "ppm": 120,
+        "shown": 12243,
+        "skipped": 18,
+        "underruns": 0
+      },
+      {
+        "dac_us": 500437710,
+        "media_us": 500497908,
+        "phase_us": -202,
+        "ppm": 120,
+        "shown": 12494,
+        "skipped": 18,
+        "underruns": 0
+      },
+      {
+        "dac_us": 510464384,
+        "media_us": 510525771,
+        "phase_us": -192,
+        "ppm": 120,
+        "shown": 12745,
+        "skipped": 18,
+        "underruns": 0
+      },
+      {
+        "dac_us": 520491057,
+        "media_us": 520553639,
+        "phase_us": -187,
+        "ppm": 120,
+        "shown": 12995,
+        "skipped": 18,
+        "underruns": 0
+      },
+      {
+        "dac_us": 530517730,
+        "media_us": 530581507,
+        "phase_us": -180,
+        "ppm": 120,
+        "shown": 13246,
+        "skipped": 18,
+        "underruns": 0
+      },
+      {
+        "dac_us": 540576403,
+        "media_us": 540641381,
+        "phase_us": -174,
+        "ppm": 120,
+        "shown": 13498,
+        "skipped": 18,
+        "underruns": 0
+      },
+      {
+        "dac_us": 550603077,
+        "media_us": 550669251,
+        "phase_us": -168,
+        "ppm": 120,
+        "shown": 13748,
+        "skipped": 18,
+        "underruns": 0
+      },
+      {
+        "dac_us": 560629751,
+        "media_us": 560697121,
+        "phase_us": -161,
+        "ppm": 120,
+        "shown": 13999,
+        "skipped": 18,
+        "underruns": 0
+      },
+      {
+        "dac_us": 570656426,
+        "media_us": 570724991,
+        "phase_us": -154,
+        "ppm": 120,
+        "shown": 14250,
+        "skipped": 18,
+        "underruns": 0
+      },
+      {
+        "dac_us": 580693767,
+        "media_us": 580763529,
+        "phase_us": -147,
+        "ppm": 121,
+        "shown": 14501,
+        "skipped": 18,
+        "underruns": 0
+      },
+      {
+        "dac_us": 590720441,
+        "media_us": 590791406,
+        "phase_us": -143,
+        "ppm": 121,
+        "shown": 14751,
+        "skipped": 18,
+        "underruns": 0
+      },
+      {
+        "dac_us": 600747114,
+        "media_us": 600819282,
+        "phase_us": -140,
+        "ppm": 120,
+        "shown": 15002,
+        "skipped": 18,
+        "underruns": 0
+      },
+      {
+        "dac_us": 610773787,
+        "media_us": 610847155,
+        "phase_us": -136,
+        "ppm": 120,
+        "shown": 15253,
+        "skipped": 18,
+        "underruns": 0
+      },
+      {
+        "dac_us": 620800462,
+        "media_us": 620875025,
+        "phase_us": -127,
+        "ppm": 120,
+        "shown": 15504,
+        "skipped": 18,
+        "underruns": 0
+      },
+      {
+        "dac_us": 630827136,
+        "media_us": 630902897,
+        "phase_us": -122,
+        "ppm": 121,
+        "shown": 15753,
+        "skipped": 19,
+        "underruns": 0
+      },
+      {
+        "dac_us": 640853810,
+        "media_us": 640930771,
+        "phase_us": -119,
+        "ppm": 120,
+        "shown": 16004,
+        "skipped": 19,
+        "underruns": 0
+      },
+      {
+        "dac_us": 650880483,
+        "media_us": 650958645,
+        "phase_us": -117,
+        "ppm": 120,
+        "shown": 16255,
+        "skipped": 19,
+        "underruns": 0
+      },
+      {
+        "dac_us": 660907158,
+        "media_us": 660986519,
+        "phase_us": -112,
+        "ppm": 121,
+        "shown": 16505,
+        "skipped": 19,
+        "underruns": 0
+      },
+      {
+        "dac_us": 670933832,
+        "media_us": 671014397,
+        "phase_us": -112,
+        "ppm": 121,
+        "shown": 16756,
+        "skipped": 19,
+        "underruns": 0
+      },
+      {
+        "dac_us": 680960506,
+        "media_us": 681042273,
+        "phase_us": -109,
+        "ppm": 120,
+        "shown": 17007,
+        "skipped": 19,
+        "underruns": 0
+      },
+      {
+        "dac_us": 690987180,
+        "media_us": 691070146,
+        "phase_us": -103,
+        "ppm": 120,
+        "shown": 17256,
+        "skipped": 20,
+        "underruns": 0
+      },
+      {
+        "dac_us": 700011187,
+        "media_us": 700095234,
+        "phase_us": -101,
+        "ppm": 120,
+        "shown": 17482,
+        "skipped": 20,
+        "underruns": 0
+      },
+      {
+        "dac_us": 710037861,
+        "media_us": 710123110,
+        "phase_us": -98,
+        "ppm": 120,
+        "shown": 17733,
+        "skipped": 20,
+        "underruns": 0
+      }
+    ],
+    "underruns": 0
+  },
+  "wall_ms": 722652,
+  "seconds": 720,
+  "target_ppm": 120,
+  "stalls_450ms_at_ms": [
+    90000,
+    135000,
+    180000,
+    225000,
+    270000,
+    315000,
+    360000,
+    405000,
+    450000,
+    495000,
+    540000,
+    585000,
+    630000,
+    675000
+  ],
+  "source_lateness_us": [
+    [
+      0,
+      1916
+    ],
+    [
+      10000,
+      12756
+    ],
+    [
+      20000,
+      5025
+    ],
+    [
+      30000,
+      2550
+    ],
+    [
+      40000,
+      5015
+    ],
+    [
+      50000,
+      3419
+    ],
+    [
+      60000,
+      1776
+    ],
+    [
+      70000,
+      3325
+    ],
+    [
+      80000,
+      4506
+    ],
+    [
+      90000,
+      233
+    ],
+    [
+      100000,
+      5024
+    ],
+    [
+      110000,
+      5021
+    ],
+    [
+      120000,
+      1418
+    ],
+    [
+      130000,
+      5022
+    ],
+    [
+      140000,
+      6664
+    ],
+    [
+      150000,
+      5017
+    ],
+    [
+      160000,
+      4883
+    ],
+    [
+      170000,
+      5033
+    ],
+    [
+      180000,
+      2876
+    ],
+    [
+      190000,
+      3690
+    ],
+    [
+      200000,
+      879
+    ],
+    [
+      210000,
+      5024
+    ],
+    [
+      220000,
+      4582
+    ],
+    [
+      230000,
+      1660
+    ],
+    [
+      240000,
+      5022
+    ],
+    [
+      250000,
+      5021
+    ],
+    [
+      260000,
+      2058
+    ],
+    [
+      270000,
+      5029
+    ],
+    [
+      280000,
+      1194
+    ],
+    [
+      290000,
+      5034
+    ],
+    [
+      300000,
+      2025
+    ],
+    [
+      310000,
+      4358
+    ],
+    [
+      320000,
+      5140
+    ],
+    [
+      330000,
+      1521
+    ],
+    [
+      340000,
+      2257
+    ],
+    [
+      350000,
+      4365
+    ],
+    [
+      360000,
+      5058
+    ],
+    [
+      370000,
+      592
+    ],
+    [
+      380000,
+      4007
+    ],
+    [
+      390000,
+      5057
+    ],
+    [
+      400000,
+      5033
+    ],
+    [
+      410000,
+      1252
+    ],
+    [
+      420000,
+      5549
+    ],
+    [
+      430000,
+      4524
+    ],
+    [
+      440000,
+      8314
+    ],
+    [
+      450000,
+      6125
+    ],
+    [
+      460000,
+      5056
+    ],
+    [
+      470000,
+      6533
+    ],
+    [
+      480000,
+      3421
+    ],
+    [
+      490000,
+      2468
+    ],
+    [
+      500000,
+      5045
+    ],
+    [
+      510000,
+      800
+    ],
+    [
+      520000,
+      5021
+    ],
+    [
+      530000,
+      5214
+    ],
+    [
+      540000,
+      4956
+    ],
+    [
+      550000,
+      6333
+    ],
+    [
+      560000,
+      3653
+    ],
+    [
+      570000,
+      1484
+    ],
+    [
+      580000,
+      855
+    ],
+    [
+      590000,
+      878
+    ],
+    [
+      600000,
+      9212
+    ],
+    [
+      610000,
+      1232
+    ],
+    [
+      620000,
+      5030
+    ],
+    [
+      630000,
+      1559
+    ],
+    [
+      640000,
+      5033
+    ],
+    [
+      650000,
+      1421
+    ],
+    [
+      660000,
+      1938
+    ],
+    [
+      670000,
+      1184
+    ],
+    [
+      680000,
+      4294
+    ],
+    [
+      690000,
+      5263
+    ],
+    [
+      700000,
+      4037
+    ],
+    [
+      710000,
+      4121
+    ]
+  ],
+  "load_frames": [
+    11400,
+    11800,
+    11200
+  ],
+  "load_target_s": 120
+}

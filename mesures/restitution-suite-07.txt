@@ -1,0 +1,6 @@
+tests/segments/quatre.ts --mute
+images=100 sautées=0 retard_max_us=2245 pts_retard_us=3541334 premier_saut_us=None sous_alimentations=0 horloge_us=4033146
+tests/segments/acces-double.ts --recover --mute
+images=100 sautées=0 retard_max_us=2251 pts_retard_us=2821334 premier_saut_us=None sous_alimentations=0 horloge_us=4033227
+tests/segments/acces-perdu.ts --recover --mute
+images=75 sautées=0 retard_max_us=2236 pts_retard_us=661334 premier_saut_us=None sous_alimentations=0 horloge_us=4032403

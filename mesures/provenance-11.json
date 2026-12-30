@@ -1,0 +1,69 @@
+{
+  "bibliotheques": {
+    "0.10": {
+      "libcrc32fast.rlib": "80bf1c31377e733c7d5192ab48d8d7d342695f231f32eaa6776e7f870b439a7b",
+      "librust_h264.rlib": "5c447c0481c83506e2bbf6848b6435507d04817cf2eaa29fd818afb625d22348",
+      "librust_h265.rlib": "077a43e170952b6858573bf405b1459bcd029a7523bdbd695d0f9b00bea306f9"
+    },
+    "0.11": {
+      "libcrc32fast.rlib": "80bf1c31377e733c7d5192ab48d8d7d342695f231f32eaa6776e7f870b439a7b",
+      "librust_h264.rlib": "9d72ff61b355bcc63d690d3bad764f054fd4f0ac12dcb305a67cb26fdff94e65",
+      "librust_h265.rlib": "f63fb1b85f66a0cee0950a4fe60ddc3d396bb8cbc98dd5021d4fbaacbb85315f"
+    }
+  },
+  "binaires": {
+    "perf-10": "2f3c630636e32c870d2cc171834a0b146be79a1c1e601448cd2de820fcc88c35",
+    "perf-11": "531c003069d1dc566ee9aa489fe446931446a6189ccfd62a90f95fa5decadcb6",
+    "perf-intermediaire": "756e112d9bfb543aca4dc04cd481416afff94bda1aa344b5aa7e1de99f6582d9",
+    "perf-serie2": "6444bc8de1031d76d595623cf26fcd3bc51eaabd35d03a17cc2f7b3cfa88dbf6",
+    "perf-vlc": "372be3add6227bb581a46f73da3f76680855b056fd6c7a44dc43b7133750ae9b",
+    "sillage-10": "9abb7f72547c297188b39626cea3d2e307233cf9210bb274231871876c8646a4",
+    "sillage-11": "289a5e62e1e75dcb9620e6417786411cdaea3f574c1b7bbf5a6a5ca5864eee41",
+    "sillage-arm64": "f6e7ec13372149f52fc18cf726652f19d7ad7838c9ef6dad6359b0254848ad34",
+    "sillage-intermediaire": "187becb783e156869ed90e90aacc879a06f7f6e0d9f36fccc3edb2499abd0130",
+    "sillage-serie2": "7ac1f99a48245c2e05bbbf723a0a609f7b91028f1a66e58a0c074c63e1e5a5d8",
+    "vlc-arm64.dmg": "64a89d93cdd30b0e97131743e246373db82d6826ea882d265d46d74b136da2b7"
+  },
+  "entrainement": {
+    "264.mp4": {
+      "check": {
+        "start_us": 0,
+        "video": {
+          "first_us": 0,
+          "first_white_us": null,
+          "frames": 60,
+          "last_us": 1966666,
+          "last_white_us": null,
+          "pts_crc32": "a7bd75fe",
+          "rgb_crc32": "7b17b025",
+          "size": [
+            512,
+            288
+          ],
+          "white_transitions": 0
+        }
+      },
+      "sha256": "213bf273365bc5b5bd5ba5f163ef11fd4ef60a5ee22c9aff87637bc120fe6678"
+    },
+    "265.mp4": {
+      "check": {
+        "start_us": 0,
+        "video": {
+          "first_us": 0,
+          "first_white_us": null,
+          "frames": 60,
+          "last_us": 1966666,
+          "last_white_us": null,
+          "pts_crc32": "a7bd75fe",
+          "rgb_crc32": "e74fc68a",
+          "size": [
+            512,
+            288
+          ],
+          "white_transitions": 0
+        }
+      },
+      "sha256": "f10027273fd895de172795acb82b02d6b7db146c1fd9ad9f6eec783ff6215300"
+    }
+  }
+}

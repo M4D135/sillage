@@ -1,0 +1,70 @@
+// Référence externe indépendante. Sortie RV32, sans affichage.
+#include <vlc/vlc.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <stdint.h>
+#include <stdatomic.h>
+#include <time.h>
+#include <unistd.h>
+
+static unsigned width, height;
+static _Atomic unsigned delivered, presented;
+static uint64_t origin;
+// Réutiliser le RV32 libéré par la présentation, comme la sortie Rust.
+// Un verrouillage concurrent reçoit son propre tampon jusqu'à display().
+static _Atomic(void *) available;
+static void *lock(void *opaque, void **plane) {
+    (void)opaque;
+    *plane = atomic_exchange(&available, NULL);
+    if (!*plane && posix_memalign(plane,64,width*height*4)) abort();
+    return *plane;
+}
+static void unlock(void *opaque, void *picture, void *const *planes) {
+    (void)opaque; (void)picture; (void)planes;
+    delivered++;
+}
+static void display(void *opaque, void *picture) {
+    (void)opaque;
+    uint64_t now = clock_gettime_nsec_np(CLOCK_MONOTONIC);
+    unsigned n = ++presented;
+    if (n==1 || n==10 || n==185 || n==200) {
+        printf("%u %llu\n", n, (unsigned long long)((now-origin)/1000));
+        fflush(stdout);
+    }
+    free(atomic_exchange(&available, picture));
+}
+int main(int argc, char **argv) {
+    if (argc!=4) return 2;
+    height = atoi(argv[2]);
+    if (height!=720 && height!=1080 && height!=2160) return 2;
+    width = height*16/9;
+    origin = clock_gettime_nsec_np(CLOCK_MONOTONIC);
+    const char *args[]={"--ignore-config","--no-metadata-network-access","--quiet",
+        "--no-audio","--no-spu","--no-video-title-show","--no-osd","--avcodec-hw=none",
+        "--no-drop-late-frames","--no-skip-frames"};
+    libvlc_instance_t *vlc=libvlc_new(sizeof(args)/sizeof(*args),args);
+    if (!vlc) return 3;
+    libvlc_media_t *m=libvlc_media_new_path(vlc,argv[1]);
+    if (!m) return 4;
+    libvlc_media_add_option(m,":codec=avcodec,none");
+    libvlc_media_player_t *p=libvlc_media_player_new_from_media(m);
+    if (!p) return 5;
+    libvlc_video_set_callbacks(p,lock,unlock,display,NULL);
+    libvlc_video_set_format(p,"RV32",width,height,width*4);
+    if (libvlc_media_player_set_rate(p,atof(argv[3])) || libvlc_media_player_play(p)) return 6;
+    libvlc_state_t state=libvlc_NothingSpecial;
+    while ((clock_gettime_nsec_np(CLOCK_MONOTONIC)-origin)<60000000000ULL) {
+        usleep(10000);
+        state=libvlc_media_player_get_state(p);
+        if (state==libvlc_Ended || state==libvlc_Error) break;
+    }
+    libvlc_media_stats_t stats={0};
+    libvlc_media_get_stats(m,&stats);
+    libvlc_media_player_stop(p);
+    libvlc_media_player_release(p);
+    libvlc_media_release(m);
+    libvlc_release(vlc);
+    free(atomic_exchange(&available, NULL));
+    printf("fin %u %u %d\n",presented,delivered,stats.i_decoded_video);
+    return state!=libvlc_Ended;
+}

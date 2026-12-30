@@ -1,0 +1,12 @@
+tests/flux/avc.ts
+images=100 sautées=0 retard_max_us=2912 pts_retard_us=221334 premier_saut_us=None sous_alimentations=0 horloge_us=4032617
+tests/flux/hevc.ts
+images=100 sautées=0 retard_max_us=2491 pts_retard_us=3781334 premier_saut_us=None sous_alimentations=0 horloge_us=4033141
+tests/flux/master.m3u8
+images=100 sautées=0 retard_max_us=5155 pts_retard_us=240000 premier_saut_us=None sous_alimentations=0 horloge_us=4001984
+tests/flux/master.m3u8 --start-ms 1100
+images=72 sautées=0 retard_max_us=2480 pts_retard_us=1460000 premier_saut_us=None sous_alimentations=0 horloge_us=2901743
+tests/flux/hevc.ts --start-ms 1755
+images=56 sautées=0 retard_max_us=6652 pts_retard_us=226334 premier_saut_us=None sous_alimentations=0 horloge_us=2278265
+tests/media/minute.mp4 --start-ms 59400
+images=15 sautées=0 retard_max_us=7898 pts_retard_us=240000 premier_saut_us=None sous_alimentations=0 horloge_us=600403

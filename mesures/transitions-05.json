@@ -1,0 +1,39 @@
+{
+  "données_texte_ffmpeg": {
+    "wvtt": {
+      "octets": 360,
+      "crc32": "66874dcc"
+    },
+    "stpp": {
+      "octets": 316,
+      "crc32": "20662d7c"
+    }
+  },
+  "rgb_ffmpeg": "c2fd75cb",
+  "sillage": {
+    "texte.mp4": {
+      "images": 150,
+      "pts": "4eace32d",
+      "rgb_sans_texte": "c2fd75cb",
+      "rgb_wvtt": "ba8e96fb",
+      "rgb_stpp": "ba8e96fb",
+      "pcm": "874148c5"
+    },
+    "texte-mp4.m3u8": {
+      "images": 150,
+      "pts": "4eace32d",
+      "rgb_sans_texte": "c2fd75cb",
+      "rgb_wvtt": "ba8e96fb",
+      "rgb_stpp": "ba8e96fb",
+      "pcm": "874148c5"
+    },
+    "texte-mp4.mpd": {
+      "images": 150,
+      "pts": "4eace32d",
+      "rgb_sans_texte": "c2fd75cb",
+      "rgb_wvtt": "ba8e96fb",
+      "rgb_stpp": "ba8e96fb",
+      "pcm": null
+    }
+  }
+}

@@ -1,0 +1,9 @@
+#EXTM3U
+#EXT-X-VERSION:7
+#EXT-X-TARGETDURATION:3
+#EXT-X-MAP:URI="stpp-init.m4s"
+#EXTINF:3,
+stpp-1.m4s
+#EXTINF:3,
+stpp-2.m4s
+#EXT-X-ENDLIST

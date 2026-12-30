@@ -1,0 +1,528 @@
+{
+  "avc.mp4": {
+    "audio": {
+      "crc32": "2e3c73e2",
+      "duration_us": 2000000,
+      "first_signal_us": 400000,
+      "frames": 96000,
+      "hz": 48000,
+      "peak": 0.8239903450012207
+    },
+    "start_us": 0,
+    "video": {
+      "first_us": 0,
+      "first_white_us": 400000,
+      "frames": 50,
+      "last_us": 1960000,
+      "pts_crc32": "c1357791",
+      "rgb_crc32": "466310cc",
+      "size": [
+        160,
+        96
+      ],
+      "ffmpeg_crc32": "466310cc"
+    }
+  },
+  "dual.mkv": {
+    "audio": {
+      "crc32": "a1c7604c",
+      "duration_us": 2000000,
+      "first_signal_us": 400000,
+      "frames": 96000,
+      "hz": 48000,
+      "peak": 0.75
+    },
+    "start_us": 0,
+    "video": {
+      "first_us": 0,
+      "first_white_us": 400000,
+      "frames": 50,
+      "last_us": 1960000,
+      "pts_crc32": "c1357791",
+      "rgb_crc32": "466310cc",
+      "size": [
+        160,
+        96
+      ],
+      "ffmpeg_crc32": "466310cc"
+    }
+  },
+  "hevc.mp4": {
+    "audio": {
+      "crc32": "2e3c73e2",
+      "duration_us": 2000000,
+      "first_signal_us": 400000,
+      "frames": 96000,
+      "hz": 48000,
+      "peak": 0.8239903450012207
+    },
+    "start_us": 0,
+    "video": {
+      "first_us": 0,
+      "first_white_us": 400000,
+      "frames": 50,
+      "last_us": 1960000,
+      "pts_crc32": "c1357791",
+      "rgb_crc32": "466310cc",
+      "size": [
+        160,
+        96
+      ],
+      "ffmpeg_crc32": "466310cc"
+    }
+  },
+  "lossless.flac": {
+    "audio": {
+      "crc32": "a1c7604c",
+      "duration_us": 2000000,
+      "first_signal_us": 400000,
+      "frames": 96000,
+      "hz": 48000,
+      "peak": 0.75
+    },
+    "start_us": 0
+  },
+  "lossless.m4a": {
+    "audio": {
+      "crc32": "a1c7604c",
+      "duration_us": 2000000,
+      "first_signal_us": 400000,
+      "frames": 96000,
+      "hz": 48000,
+      "peak": 0.75
+    },
+    "start_us": 0
+  },
+  "matroska.mkv": {
+    "audio": {
+      "crc32": "a1c7604c",
+      "duration_us": 2000000,
+      "first_signal_us": 400000,
+      "frames": 96000,
+      "hz": 48000,
+      "peak": 0.75
+    },
+    "start_us": 0,
+    "video": {
+      "first_us": 0,
+      "first_white_us": 400000,
+      "frames": 50,
+      "last_us": 1960000,
+      "pts_crc32": "c1357791",
+      "rgb_crc32": "466310cc",
+      "size": [
+        160,
+        96
+      ],
+      "ffmpeg_crc32": "466310cc"
+    }
+  },
+  "minute.mp4": {
+    "audio": {
+      "crc32": "c7febb70",
+      "duration_us": 60000000,
+      "first_signal_us": 400000,
+      "frames": 2646000,
+      "hz": 44100,
+      "peak": 0.7935937643051147
+    },
+    "start_us": 0,
+    "video": {
+      "first_us": 0,
+      "first_white_us": 400000,
+      "frames": 1500,
+      "last_us": 59960000,
+      "pts_crc32": "f07e4de8",
+      "rgb_crc32": "91c2392e",
+      "size": [
+        160,
+        96
+      ],
+      "ffmpeg_crc32": "91c2392e"
+    }
+  },
+  "offset.mp4": {
+    "audio": {
+      "crc32": "199949b4",
+      "duration_us": 2120000,
+      "first_signal_us": 520000,
+      "frames": 101760,
+      "hz": 48000,
+      "peak": 0.75
+    },
+    "start_us": 0,
+    "video": {
+      "first_us": 0,
+      "first_white_us": 400000,
+      "frames": 50,
+      "last_us": 1960000,
+      "pts_crc32": "c1357791",
+      "rgb_crc32": "466310cc",
+      "size": [
+        160,
+        96
+      ],
+      "ffmpeg_crc32": "466310cc"
+    }
+  },
+  "pcm.aiff": {
+    "audio": {
+      "crc32": "a1c7604c",
+      "duration_us": 2000000,
+      "first_signal_us": 400000,
+      "frames": 96000,
+      "hz": 48000,
+      "peak": 0.75
+    },
+    "start_us": 0
+  },
+  "pcm.wav": {
+    "audio": {
+      "crc32": "a1c7604c",
+      "duration_us": 2000000,
+      "first_signal_us": 400000,
+      "frames": 96000,
+      "hz": 48000,
+      "peak": 0.75
+    },
+    "start_us": 0
+  },
+  "sample.mp3": {
+    "audio": {
+      "crc32": "c2dc8e09",
+      "duration_us": 2000000,
+      "first_signal_us": 400000,
+      "frames": 96000,
+      "hz": 48000,
+      "peak": 0.8453564047813416
+    },
+    "start_us": 0
+  },
+  "sample.ogg": {
+    "audio": {
+      "crc32": "da96d174",
+      "duration_us": 2000000,
+      "first_signal_us": 400000,
+      "frames": 96000,
+      "hz": 48000,
+      "peak": 0.8127782344818115
+    },
+    "start_us": 0
+  },
+  "video.mp4": {
+    "start_us": 0,
+    "video": {
+      "first_us": 0,
+      "first_white_us": null,
+      "frames": 30,
+      "last_us": 967633,
+      "pts_crc32": "59e081e7",
+      "rgb_crc32": "107f0699",
+      "size": [
+        192,
+        108
+      ],
+      "ffmpeg_crc32": "d592e443",
+      "rgb_abs_max": 1,
+      "rgb_abs_mean": 0.1781684027777778
+    }
+  },
+  "avc.ts": {
+    "audio": {
+      "crc32": "b7ff2b96",
+      "duration_us": 4032000,
+      "first_signal_us": 421333,
+      "frames": 193536,
+      "hz": 48000,
+      "peak": 0.8255364894866943
+    },
+    "start_us": 0,
+    "transport": [
+      {
+        "discontinuities": 0,
+        "index": 0,
+        "max_gap_us": 80000,
+        "packets": 209,
+        "pcr_count": 52,
+        "pcr_pid": 256,
+        "pcr_us": 3920000,
+        "start_byte": 0,
+        "wraps": 0
+      }
+    ],
+    "video": {
+      "first_us": 21334,
+      "first_white_us": 421334,
+      "frames": 100,
+      "last_us": 3981334,
+      "pts_crc32": "078d6892",
+      "rgb_crc32": "404da05c",
+      "size": [
+        160,
+        96
+      ],
+      "ffmpeg_crc32": "404da05c"
+    }
+  },
+  "hevc.ts": {
+    "audio": {
+      "crc32": "b7ff2b96",
+      "duration_us": 4032000,
+      "first_signal_us": 421333,
+      "frames": 193536,
+      "hz": 48000,
+      "peak": 0.8255364894866943
+    },
+    "start_us": 0,
+    "transport": [
+      {
+        "discontinuities": 0,
+        "index": 0,
+        "max_gap_us": 80000,
+        "packets": 203,
+        "pcr_count": 52,
+        "pcr_pid": 256,
+        "pcr_us": 3920000,
+        "start_byte": 0,
+        "wraps": 0
+      }
+    ],
+    "video": {
+      "first_us": 21334,
+      "first_white_us": 421334,
+      "frames": 100,
+      "last_us": 3981334,
+      "pts_crc32": "078d6892",
+      "rgb_crc32": "404da05c",
+      "size": [
+        160,
+        96
+      ],
+      "ffmpeg_crc32": "404da05c"
+    }
+  },
+  "low.m3u8": {
+    "audio": {
+      "crc32": "ea385271",
+      "duration_us": 4000000,
+      "first_signal_us": 400000,
+      "frames": 192000,
+      "hz": 48000,
+      "peak": 0.8255364894866943
+    },
+    "hls": {
+      "bitrates": [
+        0
+      ],
+      "decisions": [
+        {
+          "discontinuity": false,
+          "fallback": false,
+          "index": 0,
+          "measured_bps": 1544648648,
+          "start_us": 0,
+          "variant_bps": 0
+        },
+        {
+          "discontinuity": false,
+          "fallback": false,
+          "index": 1,
+          "measured_bps": 1504000000,
+          "start_us": 1000000,
+          "variant_bps": 0
+        },
+        {
+          "discontinuity": false,
+          "fallback": false,
+          "index": 2,
+          "measured_bps": 1654400000,
+          "start_us": 2000000,
+          "variant_bps": 0
+        },
+        {
+          "discontinuity": false,
+          "fallback": false,
+          "index": 3,
+          "measured_bps": 1754666666,
+          "start_us": 3000000,
+          "variant_bps": 0
+        }
+      ],
+      "duration_us": 4000000,
+      "end_list": true,
+      "segments": 4
+    },
+    "start_us": 0,
+    "transport": [
+      {
+        "discontinuities": 0,
+        "index": 0,
+        "max_gap_us": 40000,
+        "packets": 38,
+        "pcr_count": 25,
+        "pcr_pid": 256,
+        "pcr_us": 960000,
+        "start_byte": 0,
+        "wraps": 0
+      },
+      {
+        "discontinuities": 0,
+        "index": 1,
+        "max_gap_us": 40000,
+        "packets": 33,
+        "pcr_count": 25,
+        "pcr_pid": 256,
+        "pcr_us": 960000,
+        "start_byte": 0,
+        "wraps": 0
+      },
+      {
+        "discontinuities": 0,
+        "index": 2,
+        "max_gap_us": 40000,
+        "packets": 33,
+        "pcr_count": 25,
+        "pcr_pid": 256,
+        "pcr_us": 960000,
+        "start_byte": 0,
+        "wraps": 0
+      },
+      {
+        "discontinuities": 0,
+        "index": 3,
+        "max_gap_us": 40000,
+        "packets": 35,
+        "pcr_count": 25,
+        "pcr_pid": 256,
+        "pcr_us": 960000,
+        "start_byte": 0,
+        "wraps": 0
+      }
+    ],
+    "video": {
+      "first_us": 0,
+      "first_white_us": 400000,
+      "frames": 100,
+      "last_us": 3960000,
+      "pts_crc32": "95104ce3",
+      "rgb_crc32": "404da05c",
+      "size": [
+        160,
+        96
+      ],
+      "ffmpeg_crc32": "404da05c"
+    }
+  },
+  "high.m3u8": {
+    "audio": {
+      "crc32": "ea385271",
+      "duration_us": 4000000,
+      "first_signal_us": 400000,
+      "frames": 192000,
+      "hz": 48000,
+      "peak": 0.8255364894866943
+    },
+    "hls": {
+      "bitrates": [
+        0
+      ],
+      "decisions": [
+        {
+          "discontinuity": false,
+          "fallback": false,
+          "index": 0,
+          "measured_bps": 27267175,
+          "start_us": 0,
+          "variant_bps": 0
+        },
+        {
+          "discontinuity": false,
+          "fallback": false,
+          "index": 1,
+          "measured_bps": 1078956521,
+          "start_us": 1000000,
+          "variant_bps": 0
+        },
+        {
+          "discontinuity": false,
+          "fallback": false,
+          "index": 2,
+          "measured_bps": 1504000000,
+          "start_us": 2000000,
+          "variant_bps": 0
+        },
+        {
+          "discontinuity": false,
+          "fallback": false,
+          "index": 3,
+          "measured_bps": 1595151515,
+          "start_us": 3000000,
+          "variant_bps": 0
+        }
+      ],
+      "duration_us": 4000000,
+      "end_list": true,
+      "segments": 4
+    },
+    "start_us": 0,
+    "transport": [
+      {
+        "discontinuities": 0,
+        "index": 0,
+        "max_gap_us": 40000,
+        "packets": 38,
+        "pcr_count": 25,
+        "pcr_pid": 256,
+        "pcr_us": 960000,
+        "start_byte": 0,
+        "wraps": 0
+      },
+      {
+        "discontinuities": 0,
+        "index": 1,
+        "max_gap_us": 40000,
+        "packets": 33,
+        "pcr_count": 25,
+        "pcr_pid": 256,
+        "pcr_us": 960000,
+        "start_byte": 0,
+        "wraps": 0
+      },
+      {
+        "discontinuities": 0,
+        "index": 2,
+        "max_gap_us": 40000,
+        "packets": 33,
+        "pcr_count": 25,
+        "pcr_pid": 256,
+        "pcr_us": 960000,
+        "start_byte": 0,
+        "wraps": 0
+      },
+      {
+        "discontinuities": 0,
+        "index": 3,
+        "max_gap_us": 40000,
+        "packets": 35,
+        "pcr_count": 25,
+        "pcr_pid": 256,
+        "pcr_us": 960000,
+        "start_byte": 0,
+        "wraps": 0
+      }
+    ],
+    "video": {
+      "first_us": 0,
+      "first_white_us": 400000,
+      "frames": 100,
+      "last_us": 3960000,
+      "pts_crc32": "95104ce3",
+      "rgb_crc32": "bbe6d27d",
+      "size": [
+        320,
+        192
+      ],
+      "ffmpeg_crc32": "bbe6d27d"
+    }
+  }
+}

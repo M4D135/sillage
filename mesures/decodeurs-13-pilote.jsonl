@@ -1,0 +1,16 @@
+{"codec": 264, "height": 720, "version": "0.13-M5", "threads": 1, "trial": 1, "cpu_s": 0.785563, "frames": 200, "elapsed_s": 2.947572, "rss_bytes": 45875200, "load": 129.65, "yuv_crc32": "090dfea7"}
+{"codec": 264, "height": 720, "version": "0.12-M5", "threads": 1, "trial": 1, "cpu_s": 0.772676, "frames": 200, "elapsed_s": 2.642898, "rss_bytes": 46415872, "load": 129.65, "yuv_crc32": "090dfea7"}
+{"codec": 264, "height": 720, "version": "0.12-M5", "threads": 1, "trial": 2, "cpu_s": 0.742892, "frames": 200, "elapsed_s": 2.751279, "rss_bytes": 47316992, "load": 127.68, "yuv_crc32": "090dfea7"}
+{"codec": 264, "height": 720, "version": "0.13-M5", "threads": 1, "trial": 2, "cpu_s": 0.766069, "frames": 200, "elapsed_s": 4.469207, "rss_bytes": 50200576, "load": 127.68, "yuv_crc32": "090dfea7"}
+{"codec": 264, "height": 720, "version": "0.13-M5", "threads": 1, "trial": 3, "cpu_s": 0.757708, "frames": 200, "elapsed_s": 2.471569, "rss_bytes": 45301760, "load": 128.5, "yuv_crc32": "090dfea7"}
+{"codec": 264, "height": 720, "version": "0.12-M5", "threads": 1, "trial": 3, "cpu_s": 0.72996, "frames": 200, "elapsed_s": 2.465351, "rss_bytes": 54673408, "load": 129.34, "yuv_crc32": "090dfea7"}
+{"codec": 264, "height": 720, "version": "0.12-M5", "threads": 1, "trial": 4, "cpu_s": 0.754174, "frames": 200, "elapsed_s": 2.441854, "rss_bytes": 50364416, "load": 129.34, "yuv_crc32": "090dfea7"}
+{"codec": 264, "height": 720, "version": "0.13-M5", "threads": 1, "trial": 4, "cpu_s": 0.737648, "frames": 200, "elapsed_s": 2.375745, "rss_bytes": 46743552, "load": 130.28, "yuv_crc32": "090dfea7"}
+{"codec": 264, "height": 1080, "version": "0.13-M5", "threads": 1, "trial": 1, "cpu_s": 1.65769, "frames": 200, "elapsed_s": 5.673595, "rss_bytes": 104988672, "load": 137.61, "yuv_crc32": "3994242e"}
+{"codec": 264, "height": 1080, "version": "0.12-M5", "threads": 1, "trial": 1, "cpu_s": 1.702536, "frames": 200, "elapsed_s": 5.285906, "rss_bytes": 98746368, "load": 138.68, "yuv_crc32": "3994242e"}
+{"codec": 264, "height": 1080, "version": "0.12-M5", "threads": 1, "trial": 2, "cpu_s": 1.747167, "frames": 200, "elapsed_s": 6.116064, "rss_bytes": 89686016, "load": 137.74, "yuv_crc32": "3994242e"}
+{"codec": 264, "height": 1080, "version": "0.13-M5", "threads": 1, "trial": 2, "cpu_s": 1.572858, "frames": 200, "elapsed_s": 4.84109, "rss_bytes": 93421568, "load": 136.64, "yuv_crc32": "3994242e"}
+{"codec": 264, "height": 1080, "version": "0.13-M5", "threads": 1, "trial": 3, "cpu_s": 1.586603, "frames": 200, "elapsed_s": 3.630615, "rss_bytes": 87932928, "load": 138.03, "yuv_crc32": "3994242e"}
+{"codec": 264, "height": 1080, "version": "0.12-M5", "threads": 1, "trial": 3, "cpu_s": 1.60123, "frames": 200, "elapsed_s": 3.892639, "rss_bytes": 107020288, "load": 137.47, "yuv_crc32": "3994242e"}
+{"codec": 264, "height": 1080, "version": "0.12-M5", "threads": 1, "trial": 4, "cpu_s": 1.661101, "frames": 200, "elapsed_s": 4.296765, "rss_bytes": 91406336, "load": 136.15, "yuv_crc32": "3994242e"}
+{"codec": 264, "height": 1080, "version": "0.13-M5", "threads": 1, "trial": 4, "cpu_s": 1.652665, "frames": 200, "elapsed_s": 3.987544, "rss_bytes": 99467264, "load": 135.26, "yuv_crc32": "3994242e"}

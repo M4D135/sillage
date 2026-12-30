@@ -1,0 +1,52 @@
+--- a/src/lib.rs
++++ b/src/lib.rs
+@@ -292,6 +292,7 @@
+             Video::new(
+                 hevc,
+                 &config.context("Configuration AVC/HEVC absente")?.data,
++                matches!(self.reader, Reader::File(_)),
+             )?
+         };
+         Ok(decoder)
+--- a/src/video.rs
++++ b/src/video.rs
+@@ -277,10 +277,16 @@
+         }
+     }
+ 
+-    pub fn new(is_hevc: bool, config: &[u8]) -> Result<Self> {
++    pub fn new(is_hevc: bool, config: &[u8], local: bool) -> Result<Self> {
+         if is_hevc {
+             ensure!(config.len() >= 23 && config[0] == 1, "hvcC invalide");
+-            let mut d = Box::new(H265Decoder::new().with_display_order());
++            // En fichier local, deux images peuvent être décodées en parallèle.
++            // Le transport et les médias segmentés conservent leur délai initial.
++            let mut d = Box::new(
++                H265Decoder::new()
++                    .with_display_order()
++                    .with_threads(if local { 2 } else { 1 }),
++            );
+             let mut data = &config[23..];
+             for _ in 0..config[22] {
+                 let (head, rest) = data.split_at_checked(3).context("Tableau hvcC tronqué")?;
+@@ -388,6 +394,9 @@
+                 while let Some(f) = d.flush() {
+                     out.push(hevc(f, q)?);
+                 }
++                if let Some(error) = d.next_error() {
++                    return Err(error).context("Décodage HEVC différé");
++                }
+                 ensure!(q.is_empty(), "Images HEVC manquantes");
+                 Ok(out)
+             }
+@@ -481,8 +490,8 @@
+     #[test]
+     fn erreurs() {
+         assert!(convert(0, 2, 2, &[16], &[128], &[128]).is_err());
+-        assert!(Video::new(false, &[0, 1]).is_err());
+-        assert!(Video::new(true, &[0; 10]).is_err());
++        assert!(Video::new(false, &[0, 1], true).is_err());
++        assert!(Video::new(true, &[0; 10], true).is_err());
+         assert!(take_nal(&mut &[0, 4, 0][..], 2).is_err());
+     }
+ }

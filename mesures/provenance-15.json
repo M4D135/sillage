@@ -1,0 +1,118 @@
+{
+  "bibliotheques": {
+    "0.14": {
+      "libcrc32fast.rlib": "80bf1c31377e733c7d5192ab48d8d7d342695f231f32eaa6776e7f870b439a7b",
+      "librust_h264.rlib": "889938fd49d14be9d577989ea244e6313a5eb0b02adadcc52169698955941629",
+      "librust_h265.rlib": "2f69c4e8e13ab4d75481882c41836b3b0a2fb6ae73eaee20add8e392608b14d0"
+    },
+    "0.15": {
+      "libcrc32fast.rlib": "80bf1c31377e733c7d5192ab48d8d7d342695f231f32eaa6776e7f870b439a7b",
+      "librust_h264.rlib": "fe58be14ce437c4f39a8cd463f8d0604f1d58145a226c04d742da7bba0d29c67",
+      "librust_h265.rlib": "0d8c559b92b4dd29d13e14a1ceb16a8b505532f254ebaab4e1b3fccdd2e30328"
+    }
+  },
+  "binaires": {
+    "VLC-3.0.24-arm64.dmg": "64a89d93cdd30b0e97131743e246373db82d6826ea882d265d46d74b136da2b7",
+    "fenetre-vlc": "a8bfb30263235f8f3a3279d795bf75fd331ce19a6249f46c4fee0634dfc9f68d",
+    "perf-14": "235492d173a2d7ce4fd5a349ee84ad299ddb37234ff46c3430080b3bbcbae3c9",
+    "perf-15": "5d1579f9104825c13781ff5395c703350ec746d94bc7481462f908927011e6dd",
+    "perf-vlc": "512a12b635f0c6de39e14b38fcf4eaa4ab36079a8b21df240cf2ee04cb4bb26d",
+    "profil-14": "c33e5b25f521b009e7f6f18455a477924f858e8ce0d17487dc24ce8ce1208ac3",
+    "profil-15": "d1425b7c199fd061b16ffc60808ef2525d57c47421008211284be819f000d8df",
+    "sillage-14": "0512e65faf73bfeb1d72f1f713069ee32ca1a469e537bb19e55f30e55519cdf9",
+    "sillage-15": "79e530e220757001f172f8d88d630b832eb19753b699f9fce164e3387eba8dbb",
+    "sillage-arm64": "d64b4edc1d4cc364741c9a6a50dc7f334eb5ffaa54c50122a2576d80447fc2c1"
+  },
+  "entrainement": {
+    "264.mp4": {
+      "check": {
+        "start_us": 0,
+        "video": {
+          "first_us": 0,
+          "first_white_us": null,
+          "frames": 60,
+          "last_us": 1966666,
+          "last_white_us": null,
+          "pts_crc32": "a7bd75fe",
+          "rgb_crc32": "7b17b025",
+          "size": [
+            512,
+            288
+          ],
+          "white_transitions": 0
+        }
+      },
+      "sha256": "213bf273365bc5b5bd5ba5f163ef11fd4ef60a5ee22c9aff87637bc120fe6678"
+    },
+    "265.mp4": {
+      "check": {
+        "start_us": 0,
+        "video": {
+          "first_us": 0,
+          "first_white_us": null,
+          "frames": 60,
+          "last_us": 1966666,
+          "last_white_us": null,
+          "pts_crc32": "a7bd75fe",
+          "rgb_crc32": "e74fc68a",
+          "size": [
+            512,
+            288
+          ],
+          "white_transitions": 0
+        }
+      },
+      "sha256": "f10027273fd895de172795acb82b02d6b7db146c1fd9ad9f6eec783ff6215300"
+    },
+    "motion-264.mp4": {
+      "check": {
+        "start_us": 0,
+        "video": {
+          "first_us": 0,
+          "first_white_us": null,
+          "frames": 120,
+          "last_us": 4958333,
+          "last_white_us": null,
+          "pts_crc32": "fe9f4994",
+          "rgb_crc32": "ea66a8f6",
+          "size": [
+            864,
+            480
+          ],
+          "white_transitions": 0
+        }
+      },
+      "sha256": "2bbf652ce6e6837f2b3f3121586cb7a682551da5c59c1c47eefb404e9e883662"
+    },
+    "motion-265.mp4": {
+      "check": {
+        "start_us": 0,
+        "video": {
+          "first_us": 0,
+          "first_white_us": null,
+          "frames": 120,
+          "last_us": 4958333,
+          "last_white_us": null,
+          "pts_crc32": "fe9f4994",
+          "rgb_crc32": "961a4278",
+          "size": [
+            864,
+            480
+          ],
+          "white_transitions": 0
+        }
+      },
+      "sha256": "9f8c6116b5ecb569f10bee029fa083c0806defb734ab6f2150d6f8c8c2724adb"
+    }
+  },
+  "series": {
+    "fenetre-15.jsonl": "dfda1e08f9c2b6cfed0381faa54e646e2c41d2fa60636e7babfd3a9cd391a27f",
+    "perf-15.jsonl": "23cfae1ed582c45392dd9a4d2bfca0bb4fc44eff385f523449f31a779a6aa6fd",
+    "plans-15.jsonl": "0bab3432f2b740b3b26a1155f5fe7cda91b9c990b881e9414978cc95f574cc3c"
+  },
+  "sources": {
+    "chicago.webm": "6f064302dbe36b4b07898b1218e2fdf95db0f9b3aadec790b70a4dd2106c4dbe",
+    "neige.webm": "b4528cbe6d8121a38693e0bf54b2cd8c4592870241f5fbbe0809f7b40be35853"
+  },
+  "temoin_rust": "f0d62b4a08cfbae99e759db3858f130fcf14b9d0"
+}

@@ -1,0 +1,11 @@
+Finished `release` profile [optimized] target(s) in 0.06s
+     Running unittests src/lib.rs (target/release/deps/sillage-87dc47bbe6aa47f9)
+
+running 1 test
+"264-1080.mp4" 200 images, 0 mises à jour partielles
+"265-1080.mp4" 200 images, 0 mises à jour partielles
+"264-2160.mp4" 200 images, 0 mises à jour partielles
+"265-2160.mp4" 200 images, 0 mises à jour partielles
+test macos::decoded_frames_roundtrip_through_three_surfaces ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 31 filtered out; finished in 9.60s

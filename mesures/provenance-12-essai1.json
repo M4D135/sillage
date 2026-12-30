@@ -1,0 +1,79 @@
+{
+  "bibliotheques": {
+    "0.10": {
+      "libcrc32fast.rlib": "80bf1c31377e733c7d5192ab48d8d7d342695f231f32eaa6776e7f870b439a7b",
+      "librust_h264.rlib": "df04a38176c96f818b25498bebc97f2bf3b5466c6a5c15901c3b18af548852f3",
+      "librust_h265.rlib": "070ea6ecd9ed6b8c4e42469b40d0e315af567ebd92b99a26b06ec1e314727dd1"
+    },
+    "0.11": {
+      "libcrc32fast.rlib": "80bf1c31377e733c7d5192ab48d8d7d342695f231f32eaa6776e7f870b439a7b",
+      "librust_h264.rlib": "f5ce64c86c6fca61615f4c50d9f59a3c827011eddfdd928cd7bd57dbbe295308",
+      "librust_h265.rlib": "9fcfdf9c568855225b4c25ab62ee605934d084cd3ac760b9fb4663c48547dd3b"
+    },
+    "0.12": {
+      "libcrc32fast.rlib": "80bf1c31377e733c7d5192ab48d8d7d342695f231f32eaa6776e7f870b439a7b",
+      "librust_h264.rlib": "5e8a0205348caaa676dd9dda27497877895e175b6ad6b45f36f34e22ab64f210",
+      "librust_h265.rlib": "dd10fbc0d47d9227f9b0b9c2808f8800a500943b53194d3cfb04183ea924f28c"
+    }
+  },
+  "binaires": {
+    "fenetre-vlc": "90b420fcdcf8406f3b135353c871d9f0b49219d257ef953f90119cd783d71b7d",
+    "perf-10": "6adc9d055ea9da70f29060c34d775026a9af47215362e55d429e844e14cfddde",
+    "perf-11": "6ffc4994f2c8b2b2ba962d499a26c289059ae7371d1ef67ca05fcb763c47c4b7",
+    "perf-12": "c1392f2dd4db859edb1a79453284f0e9b2d6ab06b43fc886f9d1077303068829",
+    "perf-alpha": "505a5eee0e6c9327aa182d0ed634ac3f0c70c0fa0f9c80ca062a01282f04c82d",
+    "perf-beta": "1842862cc0252fcb6cfc5ba96f909feb2224590e8caeefb94bc1c960ebf73a19",
+    "perf-delta": "1842862cc0252fcb6cfc5ba96f909feb2224590e8caeefb94bc1c960ebf73a19",
+    "perf-vlc": "4e42a0526b0970cbd65b5216e5ab03208f2e3779008a013ef1f2cbcc982f9e31",
+    "sillage-10": "737668cc0fbf7d00f6fcd987bf363ce6408581e380069a54d82550d8013b0ef0",
+    "sillage-11": "96e498575488eaa3251f2ca39a673b6b3611ccafc5bb64a95aff3688d8102785",
+    "sillage-12": "b00358d10d2e7f2ce678de81257f902d04ea929ea14c43797b171291789c8a89",
+    "sillage-alpha": "414a97971f719d8dc978d7c7d4e00380ae0f425580ff8fabebdd9082903f95d2",
+    "sillage-arm64": "ea67f1e04e4815085fb49f56a79df88765a7c2757d186c02e92c513dc090f423",
+    "sillage-beta": "80e67c1503c05697120a16e22e341e81a7b398afd772df60b5f54260b6b110db",
+    "sillage-delta": "e94b4fbe53ae4bbe7f0b22024f278068c3dc7f1527ca52d62d95b2ea6dfe5790",
+    "vlc-arm64.dmg": "64a89d93cdd30b0e97131743e246373db82d6826ea882d265d46d74b136da2b7"
+  },
+  "entrainement": {
+    "264.mp4": {
+      "check": {
+        "start_us": 0,
+        "video": {
+          "first_us": 0,
+          "first_white_us": null,
+          "frames": 60,
+          "last_us": 1966666,
+          "last_white_us": null,
+          "pts_crc32": "a7bd75fe",
+          "rgb_crc32": "7b17b025",
+          "size": [
+            512,
+            288
+          ],
+          "white_transitions": 0
+        }
+      },
+      "sha256": "213bf273365bc5b5bd5ba5f163ef11fd4ef60a5ee22c9aff87637bc120fe6678"
+    },
+    "265.mp4": {
+      "check": {
+        "start_us": 0,
+        "video": {
+          "first_us": 0,
+          "first_white_us": null,
+          "frames": 60,
+          "last_us": 1966666,
+          "last_white_us": null,
+          "pts_crc32": "a7bd75fe",
+          "rgb_crc32": "e74fc68a",
+          "size": [
+            512,
+            288
+          ],
+          "white_transitions": 0
+        }
+      },
+      "sha256": "f10027273fd895de172795acb82b02d6b7db146c1fd9ad9f6eec783ff6215300"
+    }
+  }
+}

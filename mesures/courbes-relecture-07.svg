@@ -1,0 +1,128 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1080" height="915"
+ viewBox="0 0 1080 915" font-family="Helvetica, Arial, sans-serif">
+<title>Écart de mesure PCR pendant cinq minutes, en parties par million</title>
+<rect width="1080" height="915" fill="#ffffff"/>
+<text x="50" y="48" text-anchor="start" font-size="31" font-weight="700" fill="#19314e">Dérive PCR sur cinq minutes de transport MPEG-TS</text>
+<text x="50" y="83" text-anchor="start" font-size="17" font-weight="400" fill="#19314e">Écart à la cible de +25 ppm à la réception sur le Mac. Chaque échelle verticale est ajustée au maximum observé.</text>
+<text x="50" y="131" text-anchor="start" font-size="21" font-weight="700" fill="#a14b1d">Pente brute cumulée</text>
+<text x="1020" y="131" text-anchor="end" font-size="19" font-weight="600" fill="#a14b1d">Écart final  −5,04 ppm</text>
+<path d="M300 154v156" stroke="#e1e9f1"/>
+<path d="M480 154v156" stroke="#e1e9f1"/>
+<path d="M660 154v156" stroke="#e1e9f1"/>
+<path d="M840 154v156" stroke="#e1e9f1"/>
+<path d="M1020 154v156" stroke="#e1e9f1"/>
+<text x="101" y="316" text-anchor="end" font-size="17" font-weight="400" fill="#19314e">-50</text>
+<path d="M120 310H1020" stroke="#e1e9f1"/>
+<text x="101" y="238" text-anchor="end" font-size="17" font-weight="400" fill="#19314e">0</text>
+<path d="M120 232H1020" stroke="#63788f"/>
+<text x="101" y="160" text-anchor="end" font-size="17" font-weight="400" fill="#19314e">+50</text>
+<path d="M120 154H1020" stroke="#e1e9f1"/>
+<polyline points="329.97,223.89 359.99,236.83 389.97,238.21 419.97,239.94 449.99,241.53 479.99,250.73 509.97,254.67 539.82,261.04 569.98,267.85 599.72,265.85 629.98,261.69 659.99,258.75 689.97,255.79 719.96,254.34 749.96,252.05 779.98,249.59 809.99,246.75 839.99,244.93 869.96,242.93 899.99,241.60 929.96,240.65 959.98,241.48 989.98,241.36 1019.72,239.86" fill="none" stroke="#a14b1d" stroke-width="3" stroke-linejoin="round"/>
+<circle cx="329.97" cy="223.89" r="3.3" fill="#a14b1d"><title>70.0 s, écart de +5,20 ppm</title></circle>
+<circle cx="359.99" cy="236.83" r="3.3" fill="#a14b1d"><title>80.0 s, écart de −3,09 ppm</title></circle>
+<circle cx="389.97" cy="238.21" r="3.3" fill="#a14b1d"><title>90.0 s, écart de −3,98 ppm</title></circle>
+<circle cx="419.97" cy="239.94" r="3.3" fill="#a14b1d"><title>100.0 s, écart de −5,09 ppm</title></circle>
+<circle cx="449.99" cy="241.53" r="3.3" fill="#a14b1d"><title>110.0 s, écart de −6,11 ppm</title></circle>
+<circle cx="479.99" cy="250.73" r="3.3" fill="#a14b1d"><title>120.0 s, écart de −12,01 ppm</title></circle>
+<circle cx="509.97" cy="254.67" r="3.3" fill="#a14b1d"><title>130.0 s, écart de −14,53 ppm</title></circle>
+<circle cx="539.82" cy="261.04" r="3.3" fill="#a14b1d"><title>139.9 s, écart de −18,62 ppm</title></circle>
+<circle cx="569.98" cy="267.85" r="3.3" fill="#a14b1d"><title>150.0 s, écart de −22,98 ppm</title></circle>
+<circle cx="599.72" cy="265.85" r="3.3" fill="#a14b1d"><title>159.9 s, écart de −21,70 ppm</title></circle>
+<circle cx="629.98" cy="261.69" r="3.3" fill="#a14b1d"><title>170.0 s, écart de −19,04 ppm</title></circle>
+<circle cx="659.99" cy="258.75" r="3.3" fill="#a14b1d"><title>180.0 s, écart de −17,15 ppm</title></circle>
+<circle cx="689.97" cy="255.79" r="3.3" fill="#a14b1d"><title>190.0 s, écart de −15,25 ppm</title></circle>
+<circle cx="719.96" cy="254.34" r="3.3" fill="#a14b1d"><title>200.0 s, écart de −14,32 ppm</title></circle>
+<circle cx="749.96" cy="252.05" r="3.3" fill="#a14b1d"><title>210.0 s, écart de −12,85 ppm</title></circle>
+<circle cx="779.98" cy="249.59" r="3.3" fill="#a14b1d"><title>220.0 s, écart de −11,28 ppm</title></circle>
+<circle cx="809.99" cy="246.75" r="3.3" fill="#a14b1d"><title>230.0 s, écart de −9,45 ppm</title></circle>
+<circle cx="839.99" cy="244.93" r="3.3" fill="#a14b1d"><title>240.0 s, écart de −8,29 ppm</title></circle>
+<circle cx="869.96" cy="242.93" r="3.3" fill="#a14b1d"><title>250.0 s, écart de −7,00 ppm</title></circle>
+<circle cx="899.99" cy="241.60" r="3.3" fill="#a14b1d"><title>260.0 s, écart de −6,16 ppm</title></circle>
+<circle cx="929.96" cy="240.65" r="3.3" fill="#a14b1d"><title>270.0 s, écart de −5,55 ppm</title></circle>
+<circle cx="959.98" cy="241.48" r="3.3" fill="#a14b1d"><title>280.0 s, écart de −6,08 ppm</title></circle>
+<circle cx="989.98" cy="241.36" r="3.3" fill="#a14b1d"><title>290.0 s, écart de −6,00 ppm</title></circle>
+<circle cx="1019.72" cy="239.86" r="3.3" fill="#a14b1d"><title>299.9 s, écart de −5,04 ppm</title></circle>
+<text x="50" y="376" text-anchor="start" font-size="21" font-weight="700" fill="#007669">Médiane des pentes sur quatre minutes</text>
+<text x="1020" y="376" text-anchor="end" font-size="19" font-weight="600" fill="#007669">Écart final  −0,10 ppm</text>
+<path d="M300 399v156" stroke="#e1e9f1"/>
+<path d="M480 399v156" stroke="#e1e9f1"/>
+<path d="M660 399v156" stroke="#e1e9f1"/>
+<path d="M840 399v156" stroke="#e1e9f1"/>
+<path d="M1020 399v156" stroke="#e1e9f1"/>
+<text x="101" y="561" text-anchor="end" font-size="17" font-weight="400" fill="#19314e">-5</text>
+<path d="M120 555H1020" stroke="#e1e9f1"/>
+<text x="101" y="483" text-anchor="end" font-size="17" font-weight="400" fill="#19314e">0</text>
+<path d="M120 477H1020" stroke="#63788f"/>
+<text x="101" y="405" text-anchor="end" font-size="17" font-weight="400" fill="#19314e">+5</text>
+<path d="M120 399H1020" stroke="#e1e9f1"/>
+<polyline points="329.97,440.44 359.99,433.14 389.97,470.43 419.97,464.19 449.99,465.41 479.99,486.79 509.97,503.66 539.82,515.74 569.98,514.93 599.72,525.92 629.98,506.52 659.99,522.14 689.97,516.91 719.96,515.38 749.96,508.34 779.98,504.08 809.99,500.52 839.99,496.04 869.96,501.01 899.99,496.15 929.96,486.73 959.98,491.00 989.98,486.49 1019.72,478.52" fill="none" stroke="#007669" stroke-width="3" stroke-linejoin="round"/>
+<circle cx="329.97" cy="440.44" r="3.3" fill="#007669"><title>70.0 s, écart de +2,34 ppm</title></circle>
+<circle cx="359.99" cy="433.14" r="3.3" fill="#007669"><title>80.0 s, écart de +2,81 ppm</title></circle>
+<circle cx="389.97" cy="470.43" r="3.3" fill="#007669"><title>90.0 s, écart de +0,42 ppm</title></circle>
+<circle cx="419.97" cy="464.19" r="3.3" fill="#007669"><title>100.0 s, écart de +0,82 ppm</title></circle>
+<circle cx="449.99" cy="465.41" r="3.3" fill="#007669"><title>110.0 s, écart de +0,74 ppm</title></circle>
+<circle cx="479.99" cy="486.79" r="3.3" fill="#007669"><title>120.0 s, écart de −0,63 ppm</title></circle>
+<circle cx="509.97" cy="503.66" r="3.3" fill="#007669"><title>130.0 s, écart de −1,71 ppm</title></circle>
+<circle cx="539.82" cy="515.74" r="3.3" fill="#007669"><title>139.9 s, écart de −2,48 ppm</title></circle>
+<circle cx="569.98" cy="514.93" r="3.3" fill="#007669"><title>150.0 s, écart de −2,43 ppm</title></circle>
+<circle cx="599.72" cy="525.92" r="3.3" fill="#007669"><title>159.9 s, écart de −3,14 ppm</title></circle>
+<circle cx="629.98" cy="506.52" r="3.3" fill="#007669"><title>170.0 s, écart de −1,89 ppm</title></circle>
+<circle cx="659.99" cy="522.14" r="3.3" fill="#007669"><title>180.0 s, écart de −2,89 ppm</title></circle>
+<circle cx="689.97" cy="516.91" r="3.3" fill="#007669"><title>190.0 s, écart de −2,56 ppm</title></circle>
+<circle cx="719.96" cy="515.38" r="3.3" fill="#007669"><title>200.0 s, écart de −2,46 ppm</title></circle>
+<circle cx="749.96" cy="508.34" r="3.3" fill="#007669"><title>210.0 s, écart de −2,01 ppm</title></circle>
+<circle cx="779.98" cy="504.08" r="3.3" fill="#007669"><title>220.0 s, écart de −1,74 ppm</title></circle>
+<circle cx="809.99" cy="500.52" r="3.3" fill="#007669"><title>230.0 s, écart de −1,51 ppm</title></circle>
+<circle cx="839.99" cy="496.04" r="3.3" fill="#007669"><title>240.0 s, écart de −1,22 ppm</title></circle>
+<circle cx="869.96" cy="501.01" r="3.3" fill="#007669"><title>250.0 s, écart de −1,54 ppm</title></circle>
+<circle cx="899.99" cy="496.15" r="3.3" fill="#007669"><title>260.0 s, écart de −1,23 ppm</title></circle>
+<circle cx="929.96" cy="486.73" r="3.3" fill="#007669"><title>270.0 s, écart de −0,62 ppm</title></circle>
+<circle cx="959.98" cy="491.00" r="3.3" fill="#007669"><title>280.0 s, écart de −0,90 ppm</title></circle>
+<circle cx="989.98" cy="486.49" r="3.3" fill="#007669"><title>290.0 s, écart de −0,61 ppm</title></circle>
+<circle cx="1019.72" cy="478.52" r="3.3" fill="#007669"><title>299.9 s, écart de −0,10 ppm</title></circle>
+<text x="50" y="621" text-anchor="start" font-size="21" font-weight="700" fill="#3852ab">Enveloppe sur quatre minutes</text>
+<text x="1020" y="621" text-anchor="end" font-size="19" font-weight="600" fill="#3852ab">Écart final  −0,02 ppm</text>
+<path d="M300 644v156" stroke="#e1e9f1"/>
+<path d="M480 644v156" stroke="#e1e9f1"/>
+<path d="M660 644v156" stroke="#e1e9f1"/>
+<path d="M840 644v156" stroke="#e1e9f1"/>
+<path d="M1020 644v156" stroke="#e1e9f1"/>
+<text x="101" y="806" text-anchor="end" font-size="17" font-weight="400" fill="#19314e">-5</text>
+<path d="M120 800H1020" stroke="#e1e9f1"/>
+<text x="101" y="728" text-anchor="end" font-size="17" font-weight="400" fill="#19314e">0</text>
+<path d="M120 722H1020" stroke="#63788f"/>
+<text x="101" y="650" text-anchor="end" font-size="17" font-weight="400" fill="#19314e">+5</text>
+<path d="M120 644H1020" stroke="#e1e9f1"/>
+<polyline points="329.97,671.95 359.99,703.44 389.97,726.05 419.97,721.39 449.99,721.39 479.99,721.39 509.97,717.93 539.82,717.93 569.98,717.61 599.72,723.29 629.98,719.83 659.99,719.83 689.97,719.83 719.96,719.83 749.96,719.83 779.98,719.83 809.99,719.83 839.99,719.83 869.96,721.48 899.99,721.48 929.96,721.48 959.98,721.48 989.98,721.48 1019.72,722.33" fill="none" stroke="#3852ab" stroke-width="3" stroke-linejoin="round"/>
+<circle cx="329.97" cy="671.95" r="3.3" fill="#3852ab"><title>70.0 s, écart de +3,21 ppm</title></circle>
+<circle cx="359.99" cy="703.44" r="3.3" fill="#3852ab"><title>80.0 s, écart de +1,19 ppm</title></circle>
+<circle cx="389.97" cy="726.05" r="3.3" fill="#3852ab"><title>90.0 s, écart de −0,26 ppm</title></circle>
+<circle cx="419.97" cy="721.39" r="3.3" fill="#3852ab"><title>100.0 s, écart de +0,04 ppm</title></circle>
+<circle cx="449.99" cy="721.39" r="3.3" fill="#3852ab"><title>110.0 s, écart de +0,04 ppm</title></circle>
+<circle cx="479.99" cy="721.39" r="3.3" fill="#3852ab"><title>120.0 s, écart de +0,04 ppm</title></circle>
+<circle cx="509.97" cy="717.93" r="3.3" fill="#3852ab"><title>130.0 s, écart de +0,26 ppm</title></circle>
+<circle cx="539.82" cy="717.93" r="3.3" fill="#3852ab"><title>139.9 s, écart de +0,26 ppm</title></circle>
+<circle cx="569.98" cy="717.61" r="3.3" fill="#3852ab"><title>150.0 s, écart de +0,28 ppm</title></circle>
+<circle cx="599.72" cy="723.29" r="3.3" fill="#3852ab"><title>159.9 s, écart de −0,08 ppm</title></circle>
+<circle cx="629.98" cy="719.83" r="3.3" fill="#3852ab"><title>170.0 s, écart de +0,14 ppm</title></circle>
+<circle cx="659.99" cy="719.83" r="3.3" fill="#3852ab"><title>180.0 s, écart de +0,14 ppm</title></circle>
+<circle cx="689.97" cy="719.83" r="3.3" fill="#3852ab"><title>190.0 s, écart de +0,14 ppm</title></circle>
+<circle cx="719.96" cy="719.83" r="3.3" fill="#3852ab"><title>200.0 s, écart de +0,14 ppm</title></circle>
+<circle cx="749.96" cy="719.83" r="3.3" fill="#3852ab"><title>210.0 s, écart de +0,14 ppm</title></circle>
+<circle cx="779.98" cy="719.83" r="3.3" fill="#3852ab"><title>220.0 s, écart de +0,14 ppm</title></circle>
+<circle cx="809.99" cy="719.83" r="3.3" fill="#3852ab"><title>230.0 s, écart de +0,14 ppm</title></circle>
+<circle cx="839.99" cy="719.83" r="3.3" fill="#3852ab"><title>240.0 s, écart de +0,14 ppm</title></circle>
+<circle cx="869.96" cy="721.48" r="3.3" fill="#3852ab"><title>250.0 s, écart de +0,03 ppm</title></circle>
+<circle cx="899.99" cy="721.48" r="3.3" fill="#3852ab"><title>260.0 s, écart de +0,03 ppm</title></circle>
+<circle cx="929.96" cy="721.48" r="3.3" fill="#3852ab"><title>270.0 s, écart de +0,03 ppm</title></circle>
+<circle cx="959.98" cy="721.48" r="3.3" fill="#3852ab"><title>280.0 s, écart de +0,03 ppm</title></circle>
+<circle cx="989.98" cy="721.48" r="3.3" fill="#3852ab"><title>290.0 s, écart de +0,03 ppm</title></circle>
+<circle cx="1019.72" cy="722.33" r="3.3" fill="#3852ab"><title>299.9 s, écart de −0,02 ppm</title></circle>
+<text x="120" y="832" text-anchor="middle" font-size="17" font-weight="400" fill="#19314e">0 min</text>
+<text x="300" y="832" text-anchor="middle" font-size="17" font-weight="400" fill="#19314e">1 min</text>
+<text x="480" y="832" text-anchor="middle" font-size="17" font-weight="400" fill="#19314e">2 min</text>
+<text x="660" y="832" text-anchor="middle" font-size="17" font-weight="400" fill="#19314e">3 min</text>
+<text x="840" y="832" text-anchor="middle" font-size="17" font-weight="400" fill="#19314e">4 min</text>
+<text x="1020" y="832" text-anchor="middle" font-size="17" font-weight="400" fill="#19314e">5 min</text>
+<text x="50" y="882" text-anchor="start" font-size="17" font-weight="400" fill="#19314e">Chaque point représente un relevé du moniteur. Aucune pente n’est publiée avant une minute.</text>
+</svg>

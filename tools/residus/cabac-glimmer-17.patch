@@ -1,0 +1,15 @@
+--- a/cabac.rs
++++ b/cabac.rs
+@@ -304,8 +304,10 @@
+             self.low
+         };
+         self.low = lo << if hit { l } else { m };
+-        if self.low & CABAC_MASK == 0 {
+-            self.refill2();
++        if hit || m != 0 || self.low & CABAC_MASK == 0 {
++            if self.low & CABAC_MASK == 0 {
++                self.refill2();
++            }
+         }
+         ((s as u32) & 1) ^ hit as u32
+     }

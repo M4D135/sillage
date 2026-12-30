@@ -1,0 +1,104 @@
+{
+  "audio": {
+    "crc32": "b7ff2b96",
+    "duration_us": 4032000,
+    "first_signal_us": 421333,
+    "frames": 193536,
+    "hz": 48000,
+    "peak": 0.8255364894866943
+  },
+  "start_us": 0,
+  "transport": [
+    {
+      "continuity_gaps": 0,
+      "damaged_packets": 0,
+      "default_audio_switches": 0,
+      "discarded_pes": 25,
+      "discontinuities": 0,
+      "duplicates": 0,
+      "filtered_packets": 154,
+      "final_tracks": [
+        {
+          "codec": "Hevc",
+          "id": 256
+        },
+        {
+          "codec": "Aac",
+          "id": 257
+        }
+      ],
+      "index": 0,
+      "max_gap_us": 80000,
+      "packets": 379,
+      "pat_changes": 2,
+      "pat_version": 1,
+      "pcr_count": 51,
+      "pcr_pid": 258,
+      "pcr_pid_changes": 1,
+      "pcr_us": 3920000,
+      "pid_changes": 2,
+      "pmt_changes": 1,
+      "pmt_moves": 0,
+      "pmt_version": 0,
+      "program": 202,
+      "program_switches": 1,
+      "programs_added": 0,
+      "programs_removed": 1,
+      "resumed": 1,
+      "start_byte": 0,
+      "table_events": [
+        {
+          "packet": 97,
+          "pat": 0,
+          "program": 202,
+          "routes": {
+            "202": 4097
+          }
+        },
+        {
+          "packet": 99,
+          "pcr_pid": 258,
+          "pmt": 0,
+          "tracks": [
+            {
+              "codec": "Hevc",
+              "id": 256,
+              "pid": 258
+            },
+            {
+              "codec": "Aac",
+              "id": 257,
+              "pid": 259
+            }
+          ]
+        },
+        {
+          "packet": 282,
+          "pat": 1,
+          "program": 202,
+          "routes": {
+            "202": 4097
+          }
+        }
+      ],
+      "tracks_added": 0,
+      "tracks_removed": 0,
+      "unaligned_bytes": 0,
+      "wraps": 0
+    }
+  ],
+  "video": {
+    "first_us": 21334,
+    "first_white_us": 421334,
+    "frames": 75,
+    "last_us": 3981334,
+    "last_white_us": 3621334,
+    "pts_crc32": "ad74cef8",
+    "rgb_crc32": "5b4f734e",
+    "size": [
+      160,
+      96
+    ],
+    "white_transitions": 2
+  }
+}

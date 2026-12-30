@@ -1,0 +1,21 @@
+tests/media/hevc.mp4
+images=46 sautées=4 retard_max_us=63469 sous_alimentations=0 horloge_us=2000168
+real 2.59
+user 0.16
+sys 0.08
+            88473600  maximum resident set size
+                   0  average shared memory size
+../../work/mire-640x360.mp4
+images=150 sautées=0 retard_max_us=14471 sous_alimentations=0 horloge_us=3001111
+real 3.31
+user 0.34
+sys 0.09
+           127303680  maximum resident set size
+                   0  average shared memory size
+../../work/mire-1920x1080.mp4
+images=150 sautées=0 retard_max_us=9865 sous_alimentations=0 horloge_us=3001961
+real 3.34
+user 1.59
+sys 0.12
+           380338176  maximum resident set size
+                   0  average shared memory size

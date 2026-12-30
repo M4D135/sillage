@@ -1,0 +1,29 @@
+Sillage 0.8.0 · H.264 1080p x32
+Sort by top of stack, same collapsed (when >= 5):
+        rust_h264::cabac::CabacReader::decode_residual_cabac_field::h063dd7242d64295d  (in perf-symbols)        380
+        sillage::video::Picture::into_frame::h3a6e8ea768a405da  (in perf-symbols)        297
+        _dyld_start  (in dyld)        219
+        rust_h264::inter_pred::luma_mc_stride::hce56e8fc1db5feb4  (in perf-symbols)        150
+        rust_h264::deblock::filter_frame_inner_px::he6b05907e4da4555  (in perf-symbols)        140
+        <deduplicated_symbol>  (in perf-symbols)        137
+        rust_h264::decode_cabac::_$LT$impl$u20$rust_h264..slice_context..SliceContext$LT$P$GT$$GT$::decode_cabac_mb::h57f0fa64712c6974  (in perf-symbols)        128
+        rust_h264::inter_pred::chroma_mc::ha802251b66578764  (in perf-symbols)        117
+        rust_h264::chroma::_$LT$impl$u20$rust_h264..slice_context..SliceContext$LT$P$GT$$GT$::predict_chroma_part::h50ccf4b736f207b7  (in perf-symbols)        101
+        rust_h264::mv_pred::WeightContext::apply_bi::h16506e23930874df  (in perf-symbols)        82
+        rust_h264::decoder::run_slice_px::h2e544015035921d2  (in perf-symbols)        70
+        rust_h264::slice_context::SliceContext$LT$P$GT$::decode_p_skip_mb::h694f50883604e73c  (in perf-symbols)        49
+
+Sillage 0.8.0 · H.265 1080p x32
+Sort by top of stack, same collapsed (when >= 5):
+        rust_h265::residual_coding::decode_residual_coding::hc1c7535faa2d82c2  (in perf-symbols)        424
+        sillage::video::Picture::into_frame::h3a6e8ea768a405da  (in perf-symbols)        295
+        rust_h265::sao::sao_ctb_rows::hf10e209027030990  (in perf-symbols)        147
+        rust_h265::inter_pred::motion_compensation_pu::h78aadbb9331b7820  (in perf-symbols)        121
+        rust_h265::inter_pred::mc_luma_i16::h0bca512a36e0ae3f  (in perf-symbols)        106
+        rust_h265::inter_pred::mc_luma::hf22b310d05e773f6  (in perf-symbols)        89
+        rust_h265::deblock::filter_luma_edge::hffe4c2b81a853d7e  (in perf-symbols)        77
+        rust_h265::cu_tree::decode_prediction_unit::hd53dbbe21250f457  (in perf-symbols)        69
+        rust_h265::cu_tree::decode_coding_quadtree::he1f069587809f934  (in perf-symbols)        52
+        rust_h265::inter_pred::mc_chroma::h58cfc4026e71c89d  (in perf-symbols)        51
+        _platform_memmove  (in libsystem_platform.dylib)        43
+        rust_h265::sao::sao_edge_filter::hd08e4b4f0d05e184  (in perf-symbols)        42

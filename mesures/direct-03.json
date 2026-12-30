@@ -1,0 +1,262 @@
+{
+  "hls_avant_correction": {
+    "end_list": true,
+    "flashes": 302,
+    "frames": 15100,
+    "max_av_us": 0,
+    "media_s": 604,
+    "pcr_count": 15100,
+    "pulses": 302,
+    "samples": 28992512,
+    "segments": 604,
+    "step_s": 1,
+    "wall_ms": 603490,
+    "window_s": 20,
+    "max_rss_bytes": 14188544,
+    "excess_samples": 512,
+    "progress_s": [
+      [
+        30,
+        29
+      ],
+      [
+        60,
+        59
+      ],
+      [
+        90,
+        89
+      ],
+      [
+        120,
+        119
+      ],
+      [
+        150,
+        149
+      ],
+      [
+        180,
+        179
+      ],
+      [
+        210,
+        209
+      ],
+      [
+        240,
+        239
+      ],
+      [
+        270,
+        269
+      ],
+      [
+        300,
+        299
+      ],
+      [
+        330,
+        329
+      ],
+      [
+        360,
+        359
+      ],
+      [
+        390,
+        389
+      ],
+      [
+        420,
+        419
+      ],
+      [
+        450,
+        449
+      ],
+      [
+        480,
+        479
+      ],
+      [
+        510,
+        509
+      ],
+      [
+        540,
+        539
+      ],
+      [
+        570,
+        569
+      ],
+      [
+        600,
+        599
+      ]
+    ]
+  },
+  "hls_apres_correction": {
+    "cache_bytes": 52264,
+    "cached_segments": 8,
+    "end_list": true,
+    "flashes": 302,
+    "frames": 15100,
+    "max_av_us": 0,
+    "media_s": 604,
+    "pcr_count": 15100,
+    "pulses": 302,
+    "samples": 28992000,
+    "segments": 604,
+    "step_s": 1,
+    "wall_ms": 603107,
+    "window_s": 20,
+    "max_rss_bytes": 16367616,
+    "excess_samples": 0,
+    "progress_s": [
+      [
+        30,
+        29
+      ],
+      [
+        60,
+        59
+      ],
+      [
+        90,
+        89
+      ],
+      [
+        120,
+        119
+      ],
+      [
+        150,
+        149
+      ],
+      [
+        180,
+        179
+      ],
+      [
+        210,
+        209
+      ],
+      [
+        240,
+        239
+      ],
+      [
+        270,
+        269
+      ],
+      [
+        300,
+        299
+      ],
+      [
+        330,
+        329
+      ],
+      [
+        360,
+        359
+      ],
+      [
+        390,
+        389
+      ],
+      [
+        420,
+        419
+      ],
+      [
+        450,
+        449
+      ],
+      [
+        480,
+        479
+      ],
+      [
+        510,
+        509
+      ],
+      [
+        540,
+        539
+      ],
+      [
+        570,
+        569
+      ],
+      [
+        600,
+        599
+      ]
+    ]
+  },
+  "hls_accelere": {
+    "cache_bytes": 52264,
+    "cached_segments": 8,
+    "end_list": true,
+    "flashes": 3600,
+    "frames": 180000,
+    "max_av_us": 0,
+    "media_s": 7200,
+    "pcr_count": 180000,
+    "protocol": "hls",
+    "pulses": 3600,
+    "samples": 345600000,
+    "segments": 7200,
+    "step_s": 120,
+    "wall_ms": 59931,
+    "window_s": 2400,
+    "max_rss_bytes": 69992448,
+    "excess_samples": 0,
+    "progress_s": [
+      [
+        30,
+        3599
+      ]
+    ]
+  },
+  "dash_accelere": {
+    "cache_bytes": 11072,
+    "cached_segments": 8,
+    "end_list": true,
+    "flashes": 1200,
+    "frames": 90000,
+    "max_av_us": 0,
+    "media_s": 3600,
+    "pcr_count": null,
+    "protocol": "dash",
+    "pulses": 1200,
+    "samples": 172800000,
+    "segments": 3600,
+    "step_s": 24,
+    "wall_ms": 149715,
+    "window_s": 480,
+    "max_rss_bytes": 34603008,
+    "excess_samples": 0,
+    "progress_s": [
+      [
+        30,
+        719
+      ],
+      [
+        60,
+        1439
+      ],
+      [
+        90,
+        2159
+      ],
+      [
+        120,
+        2879
+      ]
+    ]
+  }
+}

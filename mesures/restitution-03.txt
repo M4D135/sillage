@@ -1,0 +1,14 @@
+tests/segments/multi.ts --program 101
+images=100 sautées=0 retard_max_us=22407 pts_retard_us=141334 premier_saut_us=None sous_alimentations=0 horloge_us=4034131
+tests/segments/multi.ts --program 202
+images=100 sautées=0 retard_max_us=2457 pts_retard_us=2061334 premier_saut_us=None sous_alimentations=0 horloge_us=4032679
+tests/segments/hevc.mp4
+images=150 sautées=0 retard_max_us=2492 pts_retard_us=3520000 premier_saut_us=None sous_alimentations=0 horloge_us=6001999
+tests/segments/cmaf.mp4
+images=150 sautées=0 retard_max_us=2473 pts_retard_us=3840000 premier_saut_us=None sous_alimentations=0 horloge_us=6001641
+tests/segments/video.m3u8
+images=150 sautées=0 retard_max_us=2489 pts_retard_us=2720000 premier_saut_us=None sous_alimentations=0 horloge_us=6001154
+tests/segments/video.mpd
+images=150 sautées=0 retard_max_us=2457 pts_retard_us=320000 premier_saut_us=None sous_alimentations=0 horloge_us=6000970
+tests/segments/video.mpd --start-ms 5145
+images=21 sautées=0 retard_max_us=2408 pts_retard_us=815000 premier_saut_us=None sous_alimentations=0 horloge_us=855961

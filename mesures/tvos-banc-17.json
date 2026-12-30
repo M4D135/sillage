@@ -1,0 +1,154 @@
+{
+  "date": "2026-12-30",
+  "plateforme": "AppleTV5,3",
+  "tvOS": "26.6.1 (23L781)",
+  "cible": "aarch64-apple-tvos",
+  "min_tvos": "17.0",
+  "rustc": "rustc 1.96.1 (31fca3adb 2026-06-26)",
+  "cargo": "cargo 1.96.1 (356927216 2026-06-26)",
+  "xcode": "Xcode 27.3\nBuild version 27C47",
+  "source": "7105da5 + modifications AVC 17",
+  "tv_before_sign": {
+    "rows": {
+      "sha256": "a34ea1ca544e2c04c83dbb9fbecfb63c37e14d861a176ff5d5cae1dce5bec1c9",
+      "bytes": 7378964,
+      "links": [
+        "/System/Library/Frameworks/UIKit.framework/UIKit",
+        "/System/Library/Frameworks/Foundation.framework/Foundation",
+        "/System/Library/Frameworks/CoreFoundation.framework/CoreFoundation",
+        "/usr/lib/libobjc.A.dylib",
+        "/usr/lib/libiconv.2.dylib",
+        "/System/Library/Frameworks/Security.framework/Security",
+        "/usr/lib/libSystem.B.dylib"
+      ]
+    },
+    "reserve": {
+      "sha256": "99c7c2b87f76df6443975e39dc282ad553bf116c19c2ea9475caae4df6329aea",
+      "bytes": 7378964,
+      "links": [
+        "/System/Library/Frameworks/UIKit.framework/UIKit",
+        "/System/Library/Frameworks/Foundation.framework/Foundation",
+        "/System/Library/Frameworks/CoreFoundation.framework/CoreFoundation",
+        "/usr/lib/libobjc.A.dylib",
+        "/usr/lib/libiconv.2.dylib",
+        "/System/Library/Frameworks/Security.framework/Security",
+        "/usr/lib/libSystem.B.dylib"
+      ]
+    },
+    "long1": {
+      "sha256": "2eaf1fc7189efaddfbabe7b58c9374e0dd8ae7063b1607ca93c33f8c269ef85b",
+      "bytes": 7381124,
+      "links": [
+        "/System/Library/Frameworks/UIKit.framework/UIKit",
+        "/System/Library/Frameworks/Foundation.framework/Foundation",
+        "/System/Library/Frameworks/CoreFoundation.framework/CoreFoundation",
+        "/usr/lib/libobjc.A.dylib",
+        "/usr/lib/libiconv.2.dylib",
+        "/System/Library/Frameworks/Security.framework/Security",
+        "/usr/lib/libSystem.B.dylib"
+      ]
+    },
+    "long2": {
+      "sha256": "462a3ab760cd22e01fb665b0f0672b825fb45f82f585d9dff0ed41c5536d28c3",
+      "bytes": 7381196,
+      "links": [
+        "/System/Library/Frameworks/UIKit.framework/UIKit",
+        "/System/Library/Frameworks/Foundation.framework/Foundation",
+        "/System/Library/Frameworks/CoreFoundation.framework/CoreFoundation",
+        "/usr/lib/libobjc.A.dylib",
+        "/usr/lib/libiconv.2.dylib",
+        "/System/Library/Frameworks/Security.framework/Security",
+        "/usr/lib/libSystem.B.dylib"
+      ]
+    },
+    "long3": {
+      "sha256": "ab884d13366b84cba41d3ff5dd4a90e3a0f824d7f7a64cd39287e40f1eb91408",
+      "bytes": 7381196,
+      "links": [
+        "/System/Library/Frameworks/UIKit.framework/UIKit",
+        "/System/Library/Frameworks/Foundation.framework/Foundation",
+        "/System/Library/Frameworks/CoreFoundation.framework/CoreFoundation",
+        "/usr/lib/libobjc.A.dylib",
+        "/usr/lib/libiconv.2.dylib",
+        "/System/Library/Frameworks/Security.framework/Security",
+        "/usr/lib/libSystem.B.dylib"
+      ]
+    },
+    "long4": {
+      "sha256": "0bbe345d9e78a2ecf5ddfdde61c957fcb653754a0a45ac366a1f1fdcd9c2f801",
+      "bytes": 7381260,
+      "links": [
+        "/System/Library/Frameworks/UIKit.framework/UIKit",
+        "/System/Library/Frameworks/Foundation.framework/Foundation",
+        "/System/Library/Frameworks/CoreFoundation.framework/CoreFoundation",
+        "/usr/lib/libobjc.A.dylib",
+        "/usr/lib/libiconv.2.dylib",
+        "/System/Library/Frameworks/Security.framework/Security",
+        "/usr/lib/libSystem.B.dylib"
+      ]
+    }
+  },
+  "host": {
+    "base": "f032cfdc33f710ecc30f4b9e012d7611f664a24d48da3d96d7537ef1df676635",
+    "rows": "730052cc22f3f4b898dfedf6681bf3060c169a28363388836de804383534ebb0"
+  },
+  "mac_m5": {
+    "m5.profdata": "750ec1cda10bbbf3ebff1230ff6a693af35f06964a96cf5eb4b8d8d5a09c9d88",
+    "perf-m5": "eac231c4392b38a69cf356cc20353e6717795a3cfa10029f839122432dcfe775",
+    "sillage-m5": "20afb52cb8c0e83f0b19d2b90c217491230182413a7a57ce583fefb815ebdb24",
+    "perf-vlc": "e30ca0a7cfa476ee955a23819ee050929b59ddeaeda74e5f4baa91419924244a",
+    "vlc.dmg": "64a89d93cdd30b0e97131743e246373db82d6826ea882d265d46d74b136da2b7"
+  },
+  "mac_7105da5": {
+    "m5.profdata": "c1cadf664cda2339877dffd29f7ac59e11720b6e6a00d063fc5337f49d88f53e",
+    "perf-m5": "fcb826978eeda45e1d20da74c706b93fb3f22d58560490777c422ef5a9dad5d0",
+    "sillage-m5": "cde332addb1eb2281f0243e5152aa57a91475f9d7cf1db12038ac2fe1944b36e"
+  },
+  "mac_final": {
+    "m5.profdata": "2be4563a127e891e16551a84bcbe6f32e55e391ca0580bbc82230a30ecb8a679",
+    "perf-m5": "21deca422b8b6cc1ded3527ba585ad57617dc6b3e530881ca54ad595fb3e42fd",
+    "sillage-m5": "d757b2e86f6c1edf2d50a71548f774b18d96556f75b827bbc94c5aa694ff998e"
+  },
+  "annex_b": {
+    "264-2160.h264": "9dfe415bb349d872c7a82b929cd1ef56a7511da391c7d05f6927c929769255b5",
+    "264-1080.h264": "e80fbe6816cfe67b2333c8464d0a0c21b77ec8936562d586ecf64ed7d8fd35ee"
+  },
+  "mac_liens": {
+    "perf-m5": [
+      "/System/Library/Frameworks/Security.framework/Versions/A/Security",
+      "/System/Library/Frameworks/ApplicationServices.framework/Versions/A/ApplicationServices",
+      "/System/Library/Frameworks/CoreGraphics.framework/Versions/A/CoreGraphics",
+      "/System/Library/Frameworks/CoreVideo.framework/Versions/A/CoreVideo",
+      "/System/Library/Frameworks/Carbon.framework/Versions/A/Carbon",
+      "/System/Library/Frameworks/CoreFoundation.framework/Versions/A/CoreFoundation",
+      "/System/Library/Frameworks/AppKit.framework/Versions/C/AppKit",
+      "/System/Library/Frameworks/Foundation.framework/Versions/C/Foundation",
+      "/usr/lib/libSystem.B.dylib",
+      "/usr/lib/libobjc.A.dylib",
+      "/System/Library/Frameworks/QuartzCore.framework/Versions/A/QuartzCore",
+      "/System/Library/Frameworks/IOSurface.framework/Versions/A/IOSurface",
+      "/usr/lib/libiconv.2.dylib",
+      "/System/Library/Frameworks/ColorSync.framework/Versions/A/ColorSync",
+      "/System/Library/Frameworks/CoreServices.framework/Versions/A/CoreServices"
+    ],
+    "sillage-m5": [
+      "/System/Library/Frameworks/CoreGraphics.framework/Versions/A/CoreGraphics",
+      "/System/Library/Frameworks/Security.framework/Versions/A/Security",
+      "/System/Library/Frameworks/ApplicationServices.framework/Versions/A/ApplicationServices",
+      "/System/Library/Frameworks/CoreVideo.framework/Versions/A/CoreVideo",
+      "/System/Library/Frameworks/Carbon.framework/Versions/A/Carbon",
+      "/System/Library/Frameworks/CoreFoundation.framework/Versions/A/CoreFoundation",
+      "/System/Library/Frameworks/AppKit.framework/Versions/C/AppKit",
+      "/System/Library/Frameworks/Foundation.framework/Versions/C/Foundation",
+      "/usr/lib/libSystem.B.dylib",
+      "/usr/lib/libobjc.A.dylib",
+      "/System/Library/Frameworks/QuartzCore.framework/Versions/A/QuartzCore",
+      "/System/Library/Frameworks/IOSurface.framework/Versions/A/IOSurface",
+      "/usr/lib/libiconv.2.dylib",
+      "/System/Library/Frameworks/AudioToolbox.framework/Versions/A/AudioToolbox",
+      "/System/Library/Frameworks/CoreAudio.framework/Versions/A/CoreAudio",
+      "/System/Library/Frameworks/ColorSync.framework/Versions/A/ColorSync",
+      "/System/Library/Frameworks/CoreServices.framework/Versions/A/CoreServices"
+    ]
+  }
+}

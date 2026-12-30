@@ -1,0 +1,1186 @@
+{
+  "pat_switch.ts": {
+    "images": 100,
+    "premier_indice_HEVC": 25,
+    "gris_par_image": [
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      255,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      255,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0
+    ],
+    "rgb_ffmpeg": "404da05c",
+    "rgb_sillage": "404da05c",
+    "pts": "078d6892",
+    "pcm_sillage": "b7ff2b96",
+    "transport": {
+      "continuity_gaps": 0,
+      "damaged_packets": 0,
+      "default_audio_switches": 0,
+      "discarded_pes": 0,
+      "discontinuities": 0,
+      "dts_pcr_max_us": 828000,
+      "dts_pcr_min_us": 337333,
+      "duplicates": 0,
+      "filtered_packets": 154,
+      "final_tracks": [
+        {
+          "codec": "Hevc",
+          "id": 256
+        },
+        {
+          "codec": "Aac",
+          "id": 257
+        }
+      ],
+      "index": 0,
+      "max_gap_us": 80000,
+      "packets": 379,
+      "pat_changes": 2,
+      "pat_version": 1,
+      "pcr_count": 51,
+      "pcr_pid": 258,
+      "pcr_pid_changes": 1,
+      "pcr_reanchors": 0,
+      "pcr_us": 3920000,
+      "pid_changes": 2,
+      "pmt_changes": 1,
+      "pmt_moves": 0,
+      "pmt_version": 0,
+      "program": 202,
+      "program_switches": 1,
+      "programs_added": 0,
+      "programs_removed": 1,
+      "psi": {
+        "abandoned": 0,
+        "errors": 0,
+        "future": 0,
+        "multi_pat": 0,
+        "multi_pmt": 0,
+        "pending": 0,
+        "repeated": 0,
+        "sections": 88
+      },
+      "resumed": 1,
+      "standby": {
+        "bytes": 141,
+        "losses": 0,
+        "pcr_handoffs": 1,
+        "pcr_shift_us": 0,
+        "pes": 2
+      },
+      "start_byte": 0,
+      "table_events": [
+        {
+          "packet": 97,
+          "pat": 0,
+          "program": 202,
+          "routes": {
+            "202": 4097
+          }
+        },
+        {
+          "packet": 97,
+          "pcr_pid": 258,
+          "pmt": 0,
+          "tracks": [
+            {
+              "codec": "Hevc",
+              "id": 256,
+              "pid": 258
+            },
+            {
+              "codec": "Aac",
+              "id": 257,
+              "pid": 259
+            }
+          ]
+        },
+        {
+          "packet": 282,
+          "pat": 1,
+          "program": 202,
+          "routes": {
+            "202": 4097
+          }
+        }
+      ],
+      "tracks_added": 0,
+      "tracks_removed": 0,
+      "unaligned_bytes": 0,
+      "wraps": 0
+    },
+    "AVC_vers_HEVC": [
+      {
+        "paquet": 10,
+        "premier_indice_entrant": 1,
+        "rgb": "404da05c"
+      },
+      {
+        "paquet": 18,
+        "premier_indice_entrant": 2,
+        "rgb": "404da05c"
+      },
+      {
+        "paquet": 27,
+        "premier_indice_entrant": 5,
+        "rgb": "404da05c"
+      },
+      {
+        "paquet": 36,
+        "premier_indice_entrant": 8,
+        "rgb": "404da05c"
+      },
+      {
+        "paquet": 49,
+        "premier_indice_entrant": 11,
+        "rgb": "404da05c"
+      },
+      {
+        "paquet": 59,
+        "premier_indice_entrant": 14,
+        "rgb": "404da05c"
+      },
+      {
+        "paquet": 68,
+        "premier_indice_entrant": 17,
+        "rgb": "404da05c"
+      },
+      {
+        "paquet": 83,
+        "premier_indice_entrant": 20,
+        "rgb": "404da05c"
+      },
+      {
+        "paquet": 91,
+        "premier_indice_entrant": 23,
+        "rgb": "404da05c"
+      },
+      {
+        "paquet": 97,
+        "premier_indice_entrant": 25,
+        "rgb": "404da05c"
+      },
+      {
+        "paquet": 107,
+        "premier_indice_entrant": 27,
+        "rgb": "404da05c"
+      },
+      {
+        "paquet": 120,
+        "premier_indice_entrant": 30,
+        "rgb": "404da05c"
+      },
+      {
+        "paquet": 129,
+        "premier_indice_entrant": 33,
+        "rgb": "404da05c"
+      },
+      {
+        "paquet": 138,
+        "premier_indice_entrant": 36,
+        "rgb": "404da05c"
+      },
+      {
+        "paquet": 152,
+        "premier_indice_entrant": 39,
+        "rgb": "404da05c"
+      },
+      {
+        "paquet": 161,
+        "premier_indice_entrant": 42,
+        "rgb": "404da05c"
+      },
+      {
+        "paquet": 170,
+        "premier_indice_entrant": 45,
+        "rgb": "404da05c"
+      },
+      {
+        "paquet": 183,
+        "premier_indice_entrant": 48,
+        "rgb": "404da05c"
+      },
+      {
+        "paquet": 188,
+        "premier_indice_entrant": 50,
+        "rgb": "404da05c"
+      },
+      {
+        "paquet": 192,
+        "premier_indice_entrant": 51,
+        "rgb": "404da05c"
+      },
+      {
+        "paquet": 201,
+        "premier_indice_entrant": 52,
+        "rgb": "404da05c"
+      },
+      {
+        "paquet": 214,
+        "premier_indice_entrant": 55,
+        "rgb": "404da05c"
+      },
+      {
+        "paquet": 223,
+        "premier_indice_entrant": 58,
+        "rgb": "404da05c"
+      },
+      {
+        "paquet": 232,
+        "premier_indice_entrant": 61,
+        "rgb": "404da05c"
+      },
+      {
+        "paquet": 246,
+        "premier_indice_entrant": 64,
+        "rgb": "404da05c"
+      },
+      {
+        "paquet": 255,
+        "premier_indice_entrant": 67,
+        "rgb": "404da05c"
+      },
+      {
+        "paquet": 264,
+        "premier_indice_entrant": 70,
+        "rgb": "404da05c"
+      },
+      {
+        "paquet": 273,
+        "premier_indice_entrant": 73,
+        "rgb": "404da05c"
+      },
+      {
+        "paquet": 282,
+        "premier_indice_entrant": 75,
+        "rgb": "404da05c"
+      },
+      {
+        "paquet": 286,
+        "premier_indice_entrant": 76,
+        "rgb": "404da05c"
+      },
+      {
+        "paquet": 295,
+        "premier_indice_entrant": 77,
+        "rgb": "404da05c"
+      },
+      {
+        "paquet": 304,
+        "premier_indice_entrant": 80,
+        "rgb": "404da05c"
+      },
+      {
+        "paquet": 317,
+        "premier_indice_entrant": 83,
+        "rgb": "404da05c"
+      },
+      {
+        "paquet": 326,
+        "premier_indice_entrant": 86,
+        "rgb": "404da05c"
+      },
+      {
+        "paquet": 335,
+        "premier_indice_entrant": 89,
+        "rgb": "404da05c"
+      },
+      {
+        "paquet": 351,
+        "premier_indice_entrant": 92,
+        "rgb": "404da05c"
+      },
+      {
+        "paquet": 360,
+        "premier_indice_entrant": 95,
+        "rgb": "404da05c"
+      },
+      {
+        "paquet": 369,
+        "premier_indice_entrant": 98,
+        "rgb": "404da05c"
+      }
+    ],
+    "HEVC_vers_AVC": [
+      {
+        "paquet": 10,
+        "premier_indice_entrant": 0,
+        "rgb": "404da05c"
+      },
+      {
+        "paquet": 18,
+        "premier_indice_entrant": 1,
+        "rgb": "404da05c"
+      },
+      {
+        "paquet": 27,
+        "premier_indice_entrant": 4,
+        "rgb": "404da05c"
+      },
+      {
+        "paquet": 36,
+        "premier_indice_entrant": 7,
+        "rgb": "404da05c"
+      },
+      {
+        "paquet": 49,
+        "premier_indice_entrant": 11,
+        "rgb": "404da05c"
+      },
+      {
+        "paquet": 59,
+        "premier_indice_entrant": 14,
+        "rgb": "404da05c"
+      },
+      {
+        "paquet": 68,
+        "premier_indice_entrant": 17,
+        "rgb": "404da05c"
+      },
+      {
+        "paquet": 83,
+        "premier_indice_entrant": 20,
+        "rgb": "404da05c"
+      },
+      {
+        "paquet": 91,
+        "premier_indice_entrant": 23,
+        "rgb": "404da05c"
+      },
+      {
+        "paquet": 97,
+        "premier_indice_entrant": 23,
+        "rgb": "404da05c"
+      },
+      {
+        "paquet": 107,
+        "premier_indice_entrant": 26,
+        "rgb": "404da05c"
+      },
+      {
+        "paquet": 120,
+        "premier_indice_entrant": 29,
+        "rgb": "404da05c"
+      },
+      {
+        "paquet": 129,
+        "premier_indice_entrant": 32,
+        "rgb": "404da05c"
+      },
+      {
+        "paquet": 138,
+        "premier_indice_entrant": 35,
+        "rgb": "404da05c"
+      },
+      {
+        "paquet": 152,
+        "premier_indice_entrant": 38,
+        "rgb": "404da05c"
+      },
+      {
+        "paquet": 161,
+        "premier_indice_entrant": 41,
+        "rgb": "404da05c"
+      },
+      {
+        "paquet": 170,
+        "premier_indice_entrant": 44,
+        "rgb": "404da05c"
+      },
+      {
+        "paquet": 183,
+        "premier_indice_entrant": 47,
+        "rgb": "404da05c"
+      },
+      {
+        "paquet": 188,
+        "premier_indice_entrant": 50,
+        "rgb": "404da05c"
+      },
+      {
+        "paquet": 192,
+        "premier_indice_entrant": 50,
+        "rgb": "404da05c"
+      },
+      {
+        "paquet": 201,
+        "premier_indice_entrant": 51,
+        "rgb": "404da05c"
+      },
+      {
+        "paquet": 214,
+        "premier_indice_entrant": 54,
+        "rgb": "404da05c"
+      },
+      {
+        "paquet": 223,
+        "premier_indice_entrant": 57,
+        "rgb": "404da05c"
+      },
+      {
+        "paquet": 232,
+        "premier_indice_entrant": 60,
+        "rgb": "404da05c"
+      },
+      {
+        "paquet": 246,
+        "premier_indice_entrant": 63,
+        "rgb": "404da05c"
+      },
+      {
+        "paquet": 255,
+        "premier_indice_entrant": 66,
+        "rgb": "404da05c"
+      },
+      {
+        "paquet": 264,
+        "premier_indice_entrant": 69,
+        "rgb": "404da05c"
+      },
+      {
+        "paquet": 273,
+        "premier_indice_entrant": 72,
+        "rgb": "404da05c"
+      },
+      {
+        "paquet": 282,
+        "premier_indice_entrant": 75,
+        "rgb": "404da05c"
+      },
+      {
+        "paquet": 286,
+        "premier_indice_entrant": 75,
+        "rgb": "404da05c"
+      },
+      {
+        "paquet": 295,
+        "premier_indice_entrant": 76,
+        "rgb": "404da05c"
+      },
+      {
+        "paquet": 304,
+        "premier_indice_entrant": 79,
+        "rgb": "404da05c"
+      },
+      {
+        "paquet": 317,
+        "premier_indice_entrant": 82,
+        "rgb": "404da05c"
+      },
+      {
+        "paquet": 326,
+        "premier_indice_entrant": 85,
+        "rgb": "404da05c"
+      },
+      {
+        "paquet": 335,
+        "premier_indice_entrant": 90,
+        "rgb": "404da05c"
+      },
+      {
+        "paquet": 351,
+        "premier_indice_entrant": 91,
+        "rgb": "404da05c"
+      },
+      {
+        "paquet": 360,
+        "premier_indice_entrant": 94,
+        "rgb": "404da05c"
+      },
+      {
+        "paquet": 369,
+        "premier_indice_entrant": 97,
+        "rgb": "404da05c"
+      }
+    ]
+  },
+  "rampe-switch.ts": {
+    "images": 100,
+    "premier_indice_HEVC": 27,
+    "gris_par_image": [
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      255,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      94,
+      95,
+      97,
+      98,
+      99,
+      100,
+      101,
+      102,
+      104,
+      105,
+      106,
+      107,
+      108,
+      109,
+      111,
+      112,
+      113,
+      114,
+      115,
+      116,
+      118,
+      119,
+      120,
+      121,
+      122,
+      123,
+      125,
+      126,
+      127,
+      128,
+      129,
+      130,
+      132,
+      133,
+      134,
+      135,
+      136,
+      137,
+      139,
+      140,
+      141,
+      142,
+      143,
+      144,
+      146,
+      147,
+      148,
+      149,
+      150,
+      151,
+      152,
+      154,
+      155,
+      156,
+      157,
+      158,
+      159,
+      161,
+      162,
+      163,
+      164,
+      165,
+      166,
+      168,
+      169,
+      170,
+      171,
+      172,
+      173,
+      175,
+      176,
+      177,
+      178
+    ],
+    "rgb_ffmpeg": "d365a670",
+    "rgb_sillage": "d365a670",
+    "pts": "078d6892",
+    "pcm_sillage": "b7ff2b96",
+    "transport": {
+      "continuity_gaps": 0,
+      "damaged_packets": 0,
+      "default_audio_switches": 0,
+      "discarded_pes": 0,
+      "discontinuities": 0,
+      "dts_pcr_max_us": 828000,
+      "dts_pcr_min_us": 337333,
+      "duplicates": 0,
+      "filtered_packets": 153,
+      "final_tracks": [
+        {
+          "codec": "Hevc",
+          "id": 256
+        },
+        {
+          "codec": "Aac",
+          "id": 257
+        }
+      ],
+      "index": 0,
+      "max_gap_us": 80000,
+      "packets": 382,
+      "pat_changes": 1,
+      "pat_version": 1,
+      "pcr_count": 52,
+      "pcr_pid": 258,
+      "pcr_pid_changes": 1,
+      "pcr_reanchors": 0,
+      "pcr_us": 3920000,
+      "pid_changes": 2,
+      "pmt_changes": 1,
+      "pmt_moves": 0,
+      "pmt_version": 0,
+      "program": 202,
+      "program_switches": 1,
+      "programs_added": 0,
+      "programs_removed": 1,
+      "psi": {
+        "abandoned": 0,
+        "errors": 0,
+        "future": 0,
+        "multi_pat": 0,
+        "multi_pmt": 0,
+        "pending": 0,
+        "repeated": 0,
+        "sections": 92
+      },
+      "resumed": 1,
+      "standby": {
+        "bytes": 202,
+        "losses": 0,
+        "pcr_handoffs": 1,
+        "pcr_shift_us": 0,
+        "pes": 3
+      },
+      "start_byte": 0,
+      "table_events": [
+        {
+          "packet": 110,
+          "pat": 1,
+          "program": 202,
+          "routes": {
+            "202": 4097
+          }
+        },
+        {
+          "packet": 110,
+          "pcr_pid": 258,
+          "pmt": 0,
+          "tracks": [
+            {
+              "codec": "Hevc",
+              "id": 256,
+              "pid": 258
+            },
+            {
+              "codec": "Aac",
+              "id": 257,
+              "pid": 259
+            }
+          ]
+        }
+      ],
+      "tracks_added": 0,
+      "tracks_removed": 0,
+      "unaligned_bytes": 0,
+      "wraps": 0
+    },
+    "AVC_vers_HEVC": [
+      {
+        "paquet": 10,
+        "premier_indice_entrant": 1,
+        "rgb": "8c586462"
+      },
+      {
+        "paquet": 18,
+        "premier_indice_entrant": 2,
+        "rgb": "b37c11d6"
+      },
+      {
+        "paquet": 27,
+        "premier_indice_entrant": 5,
+        "rgb": "0ab8fb78"
+      },
+      {
+        "paquet": 36,
+        "premier_indice_entrant": 8,
+        "rgb": "ae30685f"
+      },
+      {
+        "paquet": 49,
+        "premier_indice_entrant": 11,
+        "rgb": "3e3a557b"
+      },
+      {
+        "paquet": 59,
+        "premier_indice_entrant": 14,
+        "rgb": "c7b6809f"
+      },
+      {
+        "paquet": 68,
+        "premier_indice_entrant": 17,
+        "rgb": "2e67293b"
+      },
+      {
+        "paquet": 83,
+        "premier_indice_entrant": 20,
+        "rgb": "c0df0660"
+      },
+      {
+        "paquet": 92,
+        "premier_indice_entrant": 23,
+        "rgb": "441e35d8"
+      },
+      {
+        "paquet": 97,
+        "premier_indice_entrant": 25,
+        "rgb": "c339bf72"
+      },
+      {
+        "paquet": 101,
+        "premier_indice_entrant": 26,
+        "rgb": "d34f3d60"
+      },
+      {
+        "paquet": 110,
+        "premier_indice_entrant": 27,
+        "rgb": "d365a670"
+      },
+      {
+        "paquet": 123,
+        "premier_indice_entrant": 30,
+        "rgb": "1b8f5a98"
+      },
+      {
+        "paquet": 132,
+        "premier_indice_entrant": 33,
+        "rgb": "44f750ff"
+      },
+      {
+        "paquet": 141,
+        "premier_indice_entrant": 36,
+        "rgb": "0d638566"
+      },
+      {
+        "paquet": 155,
+        "premier_indice_entrant": 39,
+        "rgb": "b8139b4d"
+      },
+      {
+        "paquet": 164,
+        "premier_indice_entrant": 42,
+        "rgb": "cd99ff84"
+      },
+      {
+        "paquet": 173,
+        "premier_indice_entrant": 45,
+        "rgb": "6fa2fa83"
+      },
+      {
+        "paquet": 186,
+        "premier_indice_entrant": 48,
+        "rgb": "e3db6edc"
+      },
+      {
+        "paquet": 191,
+        "premier_indice_entrant": 50,
+        "rgb": "88a97607"
+      },
+      {
+        "paquet": 195,
+        "premier_indice_entrant": 51,
+        "rgb": "62ac71d9"
+      },
+      {
+        "paquet": 204,
+        "premier_indice_entrant": 52,
+        "rgb": "2911ab92"
+      },
+      {
+        "paquet": 217,
+        "premier_indice_entrant": 55,
+        "rgb": "8a2293b4"
+      },
+      {
+        "paquet": 226,
+        "premier_indice_entrant": 58,
+        "rgb": "1e717ffa"
+      },
+      {
+        "paquet": 235,
+        "premier_indice_entrant": 61,
+        "rgb": "69cf816f"
+      },
+      {
+        "paquet": 249,
+        "premier_indice_entrant": 64,
+        "rgb": "7695d07b"
+      },
+      {
+        "paquet": 258,
+        "premier_indice_entrant": 67,
+        "rgb": "92a6a0ce"
+      },
+      {
+        "paquet": 267,
+        "premier_indice_entrant": 70,
+        "rgb": "5a827c78"
+      },
+      {
+        "paquet": 276,
+        "premier_indice_entrant": 73,
+        "rgb": "576e8333"
+      },
+      {
+        "paquet": 285,
+        "premier_indice_entrant": 75,
+        "rgb": "f2015d65"
+      },
+      {
+        "paquet": 289,
+        "premier_indice_entrant": 76,
+        "rgb": "4e4062a6"
+      },
+      {
+        "paquet": 298,
+        "premier_indice_entrant": 77,
+        "rgb": "2469253d"
+      },
+      {
+        "paquet": 307,
+        "premier_indice_entrant": 80,
+        "rgb": "3d682e74"
+      },
+      {
+        "paquet": 320,
+        "premier_indice_entrant": 83,
+        "rgb": "66dd730d"
+      },
+      {
+        "paquet": 329,
+        "premier_indice_entrant": 86,
+        "rgb": "3ce82c31"
+      },
+      {
+        "paquet": 338,
+        "premier_indice_entrant": 89,
+        "rgb": "e7cc4164"
+      },
+      {
+        "paquet": 354,
+        "premier_indice_entrant": 92,
+        "rgb": "75c4d257"
+      },
+      {
+        "paquet": 363,
+        "premier_indice_entrant": 95,
+        "rgb": "d32e77d0"
+      },
+      {
+        "paquet": 372,
+        "premier_indice_entrant": 98,
+        "rgb": "1f5b961e"
+      }
+    ],
+    "HEVC_vers_AVC": [
+      {
+        "paquet": 10,
+        "premier_indice_entrant": 0,
+        "rgb": "404da05c"
+      },
+      {
+        "paquet": 18,
+        "premier_indice_entrant": 3,
+        "rgb": "d95e6247"
+      },
+      {
+        "paquet": 27,
+        "premier_indice_entrant": 5,
+        "rgb": "56f75ecf"
+      },
+      {
+        "paquet": 36,
+        "premier_indice_entrant": 9,
+        "rgb": "78c25060"
+      },
+      {
+        "paquet": 49,
+        "premier_indice_entrant": 11,
+        "rgb": "6275f0cc"
+      },
+      {
+        "paquet": 59,
+        "premier_indice_entrant": 15,
+        "rgb": "af4ac737"
+      },
+      {
+        "paquet": 68,
+        "premier_indice_entrant": 17,
+        "rgb": "72288c8c"
+      },
+      {
+        "paquet": 83,
+        "premier_indice_entrant": 21,
+        "rgb": "843ea190"
+      },
+      {
+        "paquet": 92,
+        "premier_indice_entrant": 23,
+        "rgb": "1851906f"
+      },
+      {
+        "paquet": 97,
+        "premier_indice_entrant": 25,
+        "rgb": "9f761ac5"
+      },
+      {
+        "paquet": 101,
+        "premier_indice_entrant": 25,
+        "rgb": "9f761ac5"
+      },
+      {
+        "paquet": 110,
+        "premier_indice_entrant": 28,
+        "rgb": "c574354a"
+      },
+      {
+        "paquet": 123,
+        "premier_indice_entrant": 30,
+        "rgb": "47c0ff2f"
+      },
+      {
+        "paquet": 132,
+        "premier_indice_entrant": 34,
+        "rgb": "dd4f3888"
+      },
+      {
+        "paquet": 141,
+        "premier_indice_entrant": 36,
+        "rgb": "512c20d1"
+      },
+      {
+        "paquet": 155,
+        "premier_indice_entrant": 40,
+        "rgb": "b8735299"
+      },
+      {
+        "paquet": 164,
+        "premier_indice_entrant": 42,
+        "rgb": "91d65a33"
+      },
+      {
+        "paquet": 173,
+        "premier_indice_entrant": 46,
+        "rgb": "596d90db"
+      },
+      {
+        "paquet": 186,
+        "premier_indice_entrant": 48,
+        "rgb": "bf94cb6b"
+      },
+      {
+        "paquet": 191,
+        "premier_indice_entrant": 50,
+        "rgb": "d4e6d3b0"
+      },
+      {
+        "paquet": 195,
+        "premier_indice_entrant": 50,
+        "rgb": "d4e6d3b0"
+      },
+      {
+        "paquet": 204,
+        "premier_indice_entrant": 53,
+        "rgb": "e4a0de75"
+      },
+      {
+        "paquet": 217,
+        "premier_indice_entrant": 55,
+        "rgb": "d66d3603"
+      },
+      {
+        "paquet": 226,
+        "premier_indice_entrant": 59,
+        "rgb": "a5abb135"
+      },
+      {
+        "paquet": 235,
+        "premier_indice_entrant": 61,
+        "rgb": "358024d8"
+      },
+      {
+        "paquet": 249,
+        "premier_indice_entrant": 65,
+        "rgb": "f8ee7f3a"
+      },
+      {
+        "paquet": 258,
+        "premier_indice_entrant": 67,
+        "rgb": "cee90579"
+      },
+      {
+        "paquet": 267,
+        "premier_indice_entrant": 71,
+        "rgb": "0ff37178"
+      },
+      {
+        "paquet": 276,
+        "premier_indice_entrant": 73,
+        "rgb": "0b212684"
+      },
+      {
+        "paquet": 285,
+        "premier_indice_entrant": 75,
+        "rgb": "ae4ef8d2"
+      },
+      {
+        "paquet": 289,
+        "premier_indice_entrant": 75,
+        "rgb": "ae4ef8d2"
+      },
+      {
+        "paquet": 298,
+        "premier_indice_entrant": 78,
+        "rgb": "f82f9d37"
+      },
+      {
+        "paquet": 307,
+        "premier_indice_entrant": 80,
+        "rgb": "61278bc3"
+      },
+      {
+        "paquet": 320,
+        "premier_indice_entrant": 84,
+        "rgb": "9b475bbe"
+      },
+      {
+        "paquet": 329,
+        "premier_indice_entrant": 86,
+        "rgb": "60a78986"
+      },
+      {
+        "paquet": 338,
+        "premier_indice_entrant": 90,
+        "rgb": "3256cafb"
+      },
+      {
+        "paquet": 354,
+        "premier_indice_entrant": 92,
+        "rgb": "298b77e0"
+      },
+      {
+        "paquet": 363,
+        "premier_indice_entrant": 96,
+        "rgb": "033bc75d"
+      },
+      {
+        "paquet": 372,
+        "premier_indice_entrant": 98,
+        "rgb": "431433a9"
+      }
+    ]
+  }
+}

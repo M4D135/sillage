@@ -1,0 +1,245 @@
+{
+  "progression": [
+    {
+      "receipt_ns": 9999683042,
+      "samples": 131,
+      "drift_ppm": null,
+      "low_delay_ppm": null,
+      "robust_ppm": null,
+      "envelope_ppm": null
+    },
+    {
+      "receipt_ns": 19995413958,
+      "samples": 261,
+      "drift_ppm": null,
+      "low_delay_ppm": null,
+      "robust_ppm": null,
+      "envelope_ppm": null
+    },
+    {
+      "receipt_ns": 29999001583,
+      "samples": 391,
+      "drift_ppm": null,
+      "low_delay_ppm": null,
+      "robust_ppm": null,
+      "envelope_ppm": null
+    },
+    {
+      "receipt_ns": 39994791667,
+      "samples": 521,
+      "drift_ppm": null,
+      "low_delay_ppm": null,
+      "robust_ppm": null,
+      "envelope_ppm": null
+    },
+    {
+      "receipt_ns": 49991270250,
+      "samples": 651,
+      "drift_ppm": null,
+      "low_delay_ppm": null,
+      "robust_ppm": null,
+      "envelope_ppm": null
+    },
+    {
+      "receipt_ns": 59918468250,
+      "samples": 780,
+      "drift_ppm": null,
+      "low_delay_ppm": null,
+      "robust_ppm": null,
+      "envelope_ppm": null
+    },
+    {
+      "receipt_ns": 69989780917,
+      "samples": 911,
+      "drift_ppm": 30.199309916277148,
+      "low_delay_ppm": 29.93852976516489,
+      "robust_ppm": 27.343604795136827,
+      "envelope_ppm": 28.208587239616126
+    },
+    {
+      "receipt_ns": 79997817583,
+      "samples": 1041,
+      "drift_ppm": 21.906625660542602,
+      "low_delay_ppm": 30.884897489226525,
+      "robust_ppm": 27.811359327065563,
+      "envelope_ppm": 26.189469858284284
+    },
+    {
+      "receipt_ns": 89989403208,
+      "samples": 1171,
+      "drift_ppm": 21.021648424160308,
+      "low_delay_ppm": 24.615367042436944,
+      "robust_ppm": 25.42115263797468,
+      "envelope_ppm": 24.74066217629621
+    },
+    {
+      "receipt_ns": 99988886875,
+      "samples": 1301,
+      "drift_ppm": 19.90714462338255,
+      "low_delay_ppm": 26.327313780296393,
+      "robust_ppm": 25.82094670844365,
+      "envelope_ppm": 25.038822735721855
+    },
+    {
+      "receipt_ns": 109997312208,
+      "samples": 1431,
+      "drift_ppm": 18.88782778069679,
+      "low_delay_ppm": 25.07774690268327,
+      "robust_ppm": 25.743013431949688,
+      "envelope_ppm": 25.038822735721855
+    },
+    {
+      "receipt_ns": 119995223958,
+      "samples": 1561,
+      "drift_ppm": 12.990599525132016,
+      "low_delay_ppm": 21.058563812900786,
+      "robust_ppm": 24.37234618082553,
+      "envelope_ppm": 25.038822735721855
+    },
+    {
+      "receipt_ns": 129990634958,
+      "samples": 1691,
+      "drift_ppm": 10.465058179153248,
+      "low_delay_ppm": 20.023869672368647,
+      "robust_ppm": 23.29122874321141,
+      "envelope_ppm": 25.26061724933212
+    },
+    {
+      "receipt_ns": 139939367875,
+      "samples": 1820,
+      "drift_ppm": 6.38167710008856,
+      "low_delay_ppm": 19.75041237458143,
+      "robust_ppm": 22.516497434701904,
+      "envelope_ppm": 25.26061724933212
+    },
+    {
+      "receipt_ns": 149993615417,
+      "samples": 1951,
+      "drift_ppm": 2.0177467240385645,
+      "low_delay_ppm": 19.947735129144085,
+      "robust_ppm": 22.568528998174905,
+      "envelope_ppm": 25.28167453583645
+    },
+    {
+      "receipt_ns": 159907090667,
+      "samples": 2080,
+      "drift_ppm": 3.3024955746541464,
+      "low_delay_ppm": 20.266430438690193,
+      "robust_ppm": 21.864262243676663,
+      "envelope_ppm": 24.91757277637497
+    },
+    {
+      "receipt_ns": 169993372667,
+      "samples": 2211,
+      "drift_ppm": 5.9648504204545745,
+      "low_delay_ppm": 21.520644601482996,
+      "robust_ppm": 23.108011831734636,
+      "envelope_ppm": 25.139045279493036
+    },
+    {
+      "receipt_ns": 179997823042,
+      "samples": 2341,
+      "drift_ppm": 7.852963241951849,
+      "low_delay_ppm": 20.210895705513504,
+      "robust_ppm": 22.10648276154505,
+      "envelope_ppm": 25.139045279493036
+    },
+    {
+      "receipt_ns": 189989914792,
+      "samples": 2471,
+      "drift_ppm": 9.749203758612792,
+      "low_delay_ppm": 20.36875084986511,
+      "robust_ppm": 22.441464059984856,
+      "envelope_ppm": 25.139045279493036
+    },
+    {
+      "receipt_ns": 199987114875,
+      "samples": 2601,
+      "drift_ppm": 10.678476314635011,
+      "low_delay_ppm": 20.948152607008232,
+      "robust_ppm": 22.53956158147487,
+      "envelope_ppm": 25.139045279493036
+    },
+    {
+      "receipt_ns": 209987827417,
+      "samples": 2731,
+      "drift_ppm": 12.149817187774367,
+      "low_delay_ppm": 21.680260521340383,
+      "robust_ppm": 22.991265702910272,
+      "envelope_ppm": 25.139045279493036
+    },
+    {
+      "receipt_ns": 219993702667,
+      "samples": 2861,
+      "drift_ppm": 13.724086181693059,
+      "low_delay_ppm": 22.2527997166574,
+      "robust_ppm": 23.26407250019786,
+      "envelope_ppm": 25.139045279493036
+    },
+    {
+      "receipt_ns": 229995168542,
+      "samples": 2991,
+      "drift_ppm": 15.5454966169878,
+      "low_delay_ppm": 22.799675325830226,
+      "robust_ppm": 23.49215089416309,
+      "envelope_ppm": 25.139045279493036
+    },
+    {
+      "receipt_ns": 239997258125,
+      "samples": 3121,
+      "drift_ppm": 16.7141366981445,
+      "low_delay_ppm": 23.406729671990448,
+      "robust_ppm": 23.779311624076694,
+      "envelope_ppm": 25.139045279493036
+    },
+    {
+      "receipt_ns": 249986217917,
+      "samples": 3251,
+      "drift_ppm": 17.995606834174488,
+      "low_delay_ppm": 23.52523716702012,
+      "robust_ppm": 23.460840534107035,
+      "envelope_ppm": 25.033587488521558
+    },
+    {
+      "receipt_ns": 259996069375,
+      "samples": 3381,
+      "drift_ppm": 18.844671467310953,
+      "low_delay_ppm": 23.984673909579787,
+      "robust_ppm": 23.772365616876016,
+      "envelope_ppm": 25.033587488521558
+    },
+    {
+      "receipt_ns": 269988263917,
+      "samples": 3511,
+      "drift_ppm": 19.454607646653788,
+      "low_delay_ppm": 24.386854625958073,
+      "robust_ppm": 24.376151361000833,
+      "envelope_ppm": 25.033587488521558
+    },
+    {
+      "receipt_ns": 279993916917,
+      "samples": 3641,
+      "drift_ppm": 18.923585941617795,
+      "low_delay_ppm": 23.43788181924552,
+      "robust_ppm": 24.102766716921774,
+      "envelope_ppm": 25.033587488521558
+    },
+    {
+      "receipt_ns": 289993709417,
+      "samples": 3771,
+      "drift_ppm": 18.9986711066186,
+      "low_delay_ppm": 22.95650678868307,
+      "robust_ppm": 24.391730993896303,
+      "envelope_ppm": 25.033587488521558
+    }
+  ],
+  "reception": {
+    "receipt_ns": 299907682750,
+    "samples": 3900,
+    "drift_ppm": 19.961564548480762,
+    "low_delay_ppm": 23.360237791372718,
+    "robust_ppm": 24.902675300486464,
+    "envelope_ppm": 24.97872442001976
+  },
+  "verified_reports": 30
+}

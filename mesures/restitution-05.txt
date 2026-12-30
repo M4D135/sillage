@@ -1,0 +1,14 @@
+tests/segments/pat_move.ts --mute
+images=100 sautées=0 retard_max_us=8399 pts_retard_us=221334 premier_saut_us=None sous_alimentations=0 horloge_us=4032297
+tests/segments/late.ts --mute
+images=100 sautées=0 retard_max_us=2227 pts_retard_us=1240000 premier_saut_us=None sous_alimentations=0 horloge_us=4013714
+tests/segments/add.ts --audio 259 --mute
+images=100 sautées=0 retard_max_us=2207 pts_retard_us=3621334 premier_saut_us=None sous_alimentations=0 horloge_us=4022046
+tests/segments/groupes.m3u8 --audio-lang en --mute
+images=150 sautées=0 retard_max_us=3159 pts_retard_us=240000 premier_saut_us=None sous_alimentations=0 horloge_us=6002203
+tests/segments/texte.mp4 --sub-lang fra --mute
+images=150 sautées=0 retard_max_us=2916 pts_retard_us=240000 premier_saut_us=None sous_alimentations=0 horloge_us=6002217
+tests/segments/texte-mp4.m3u8 --sub-lang en --mute
+images=150 sautées=0 retard_max_us=2291 pts_retard_us=240000 premier_saut_us=None sous_alimentations=0 horloge_us=6001958
+tests/segments/texte-mp4.mpd --sub-lang fr --start-ms 3010 --mute
+images=74 sautées=0 retard_max_us=10543 pts_retard_us=2750000 premier_saut_us=None sous_alimentations=0 horloge_us=2992051

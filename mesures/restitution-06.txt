@@ -1,0 +1,6 @@
+tests/segments/pat_switch.ts --mute
+images=100 sautées=0 retard_max_us=2498 pts_retard_us=1701334 premier_saut_us=None sous_alimentations=0 horloge_us=4033059
+tests/segments/rampe-switch.ts --mute
+images=100 sautées=0 retard_max_us=2429 pts_retard_us=701334 premier_saut_us=None sous_alimentations=0 horloge_us=4032368
+tests/segments/rampe-switch.ts --start-ms 1102 --mute
+images=72 sautées=0 retard_max_us=2500 pts_retard_us=2639334 premier_saut_us=None sous_alimentations=0 horloge_us=2930180

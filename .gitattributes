@@ -1,0 +1,9 @@
+parite/*.tsv -whitespace
+parite/videolan/* -text -whitespace
+notices/* -text -whitespace
+tests/media/* binary
+tests/flux/*.ts binary
+tests/segments/*.ts binary
+tests/segments/*.mp4 binary
+tests/segments/*.m4s binary
+tools/residus/*.patch -whitespace

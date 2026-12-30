@@ -1,0 +1,283 @@
+--- a/codecs/hevc/src/inverse_transform.rs
++++ b/codecs/hevc/src/inverse_transform.rs
+@@ -255,53 +255,130 @@
+ /// the row pass over the `N / 2` outputs of each half of a row.
+ macro_rules! impl_idct_skip {
+     ($fn_name:ident, $n:expr, $h:expr, $m:ident) => {
+-        // Not inlined: three large kernels would bloat the dispatch.
+         #[inline(never)]
+         fn $fn_name(coeffs: &mut [i16], bit_depth: u32, nz_cols: usize, nz_rows: usize) {
+             const N: usize = $n;
+             const H: usize = $h;
+-            const L: usize = 8;
+             let coeffs: &mut [i16; N * N] = (&mut coeffs[..N * N]).try_into().unwrap();
+-            let (nz_cols, nz_rows) = (nz_cols.clamp(1, N), nz_rows.clamp(1, N));
++            let nz_cols = nz_cols.clamp(1, N);
++            let nz_rows = nz_rows.clamp(1, N);
+
+-            // Pass 1: vertical. Columns at or past nz_cols are zero in and
+-            // out, so only the chunks covering 0..nz_cols run.
+-            for c0 in (0..nz_cols).step_by(L) {
+-                let mut inp = [[0i32; L]; N];
+-                for (k, row) in inp.iter_mut().enumerate().take(nz_rows) {
+-                    for (l, v) in row.iter_mut().enumerate() {
+-                        *v = coeffs[k * N + c0 + l] as i32;
++            // Scan unique : colonnes actives et nnz. Une colonne tout-zéro
++            // reste tout-zéro après la passe verticale, donc la passe 2
++            // peut l'ignorer exactement.
++            let mut active_cols = [0usize; $n];
++            let mut n_active = 0usize;
++            let mut nnz = 0usize;
++            for c in 0..nz_cols {
++                let mut any = false;
++                for r in 0..nz_rows {
++                    if coeffs[r * N + c] != 0 {
++                        any = true;
++                        nnz += 1;
+                     }
+                 }
+-                for i in 0..H {
+-                    let (mut e, mut o) = ([0i32; L], [0i32; L]);
+-                    for k in (0..nz_rows).step_by(2) {
+-                        let (we, wo) = ($m[k][i], $m[k + 1][i]);
+-                        let (re, ro) = (&inp[k], &inp[k + 1]);
+-                        for l in 0..L {
+-                            e[l] += we * re[l];
+-                            o[l] += wo * ro[l];
++                if any {
++                    active_cols[n_active] = c;
++                    n_active += 1;
++                }
++            }
++            let active_cols = &active_cols[..n_active];
++
++            if 2 * nnz <= nz_rows * nz_cols {
++                // Passe 1 clairsemée : O(nnz * H) au lieu de
++                // O(nz_rows * nz_cols * H).
++                for &c in active_cols {
++                    let mut e = [0i32; H];
++                    let mut o = [0i32; H];
++                    for r in 0..nz_rows {
++                        let v = coeffs[r * N + c] as i32;
++                        if v == 0 {
++                            continue;
+                         }
++                        let w = &$m[r];
++                        if r % 2 == 0 {
++                            for j in 0..H {
++                                e[j] += w[j] * v;
++                            }
++                        } else {
++                            for j in 0..H {
++                                o[j] += w[j] * v;
++                            }
++                        }
+                     }
+-                    for l in 0..L {
+-                        coeffs[i * N + c0 + l] = clip_i16((e[l] + o[l] + 64) >> 7);
+-                        coeffs[(N - 1 - i) * N + c0 + l] = clip_i16((e[l] - o[l] + 64) >> 7);
++                    for j in 0..H {
++                        coeffs[j * N + c] = clip_i16((e[j] + o[j] + 64) >> 7);
++                        coeffs[(N - 1 - j) * N + c] = clip_i16((e[j] - o[j] + 64) >> 7);
+                     }
+                 }
++            } else {
++                // Passe 1 dense : chunks de 8, paires de lignes vides
++                // sautées, queue bornée à nz_cols, k impair traité seul.
++                const L: usize = 8;
++                for c0 in (0..nz_cols).step_by(L) {
++                    let l_end = (nz_cols - c0).min(L);
++                    if !active_cols.iter().any(|&c| (c0..c0 + l_end).contains(&c)) {
++                        continue;
++                    }
++                    let mut inp = [[0i32; L]; N];
++                    for (k, row) in inp.iter_mut().enumerate().take(nz_rows) {
++                        for (l, v) in row.iter_mut().enumerate().take(l_end) {
++                            *v = coeffs[k * N + c0 + l] as i32;
++                        }
++                    }
++                    let mut pair_active = [false; $n / 2];
++                    for p in 0..N / 2 {
++                        let k = 2 * p;
++                        if k < nz_rows {
++                            pair_active[p] = inp[k][..l_end].iter().any(|&x| x != 0)
++                                || (k + 1 < nz_rows && inp[k + 1][..l_end].iter().any(|&x| x != 0));
++                        }
++                    }
++                    for i in 0..H {
++                        let (mut e, mut o) = ([0i32; L], [0i32; L]);
++                        for p in 0..N / 2 {
++                            if !pair_active[p] {
++                                continue;
++                            }
++                            let k = 2 * p;
++                            for l in 0..l_end {
++                                e[l] += $m[k][i] * inp[k][l];
++                            }
++                            if k + 1 < nz_rows {
++                                for l in 0..l_end {
++                                    o[l] += $m[k + 1][i] * inp[k + 1][l];
++                                }
++                            }
++                        }
++                        for l in 0..l_end {
++                            coeffs[i * N + c0 + l] = clip_i16((e[l] + o[l] + 64) >> 7);
++                            coeffs[(N - 1 - i) * N + c0 + l] = clip_i16((e[l] - o[l] + 64) >> 7);
++                        }
++                    }
++                }
+             }
+
+-            // Pass 2: horizontal, every row; inputs past nz_cols are zero.
++            // Passe 2 : colonnes actives uniquement. Toutes les lignes
++            // restent traitées : la passe 1 densifie les lignes.
+             let shift = 20u32.saturating_sub(bit_depth);
+             let add = 1i32 << (shift.max(1) - 1);
+             for row in coeffs.chunks_exact_mut(N) {
+                 let (mut e, mut o) = ([0i32; H], [0i32; H]);
+-                for k in (0..nz_cols).step_by(2) {
+-                    let (ce, co) = (row[k] as i32, row[k + 1] as i32);
+-                    let (me, mo) = (&$m[k], &$m[k + 1]);
+-                    for j in 0..H {
+-                        e[j] += me[j] * ce;
+-                        o[j] += mo[j] * co;
++                for &k in active_cols {
++                    let v = row[k] as i32;
++                    if v == 0 {
++                        continue;
+                     }
++                    let w = &$m[k];
++                    if k % 2 == 0 {
++                        for j in 0..H {
++                            e[j] += w[j] * v;
++                        }
++                    } else {
++                        for j in 0..H {
++                            o[j] += w[j] * v;
++                        }
++                    }
+                 }
+                 for j in 0..H {
+                     row[j] = clip_i16((e[j] + o[j] + add) >> shift);
+@@ -646,5 +723,121 @@
+             "DST non-DC test failed\nOurs: {:?}\nExpected: {:?}",
+             our_result2, expected2
+         );
++    }
++
++    #[test]
++    fn skip_transforms_match_butterflies_odd_bounds_dense_and_sparse() {
++        let mut seed = 0x9e37_79b9_7f4a_7c15u64;
++        let mut rnd = move || {
++            seed ^= seed << 13;
++            seed ^= seed >> 7;
++            seed ^= seed << 17;
++            seed
++        };
++        type Reference = fn(&mut [i16], u32);
++        type Kernel = fn(&mut [i16], u32, usize, usize);
++        let cases: [(usize, Reference, Kernel); 3] = [
++            (8, idct_8x8, idct_8x8_skip),
++            (16, idct_16x16, idct_16x16_skip),
++            (32, idct_32x32, idct_32x32_skip),
++        ];
++        for (n, reference, skip) in cases {
++            let bounds: Vec<usize> = if n == 8 {
++                vec![1, 2, 3, 4, 5, 6, 7, 8]
++            } else {
++                vec![1, 2, 3, 4, 5, 7, 8, 9, 15, 16, 17, n - 1, n]
++            };
++            for &cols in bounds.iter().filter(|&&c| c <= n) {
++                for &rows in bounds.iter().filter(|&&r| r <= n) {
++                    for pattern in 0..3u8 {
++                        let mut block = vec![0i16; n * n];
++                        for y in 0..rows {
++                            for x in 0..cols {
++                                block[y * n + x] = match pattern {
++                                    0 => (rnd() % 512) as i16 - 256, // dense 100%
++                                    1 => {
++                                        if (x + 3 * y) % 5 == 0 {
++                                            (rnd() % 512) as i16 - 256
++                                        } else {
++                                            0
++                                        }
++                                    } // clairsemé
++                                    _ => match (x + y) % 4 {
++                                        0 => i16::MAX,
++                                        1 => i16::MIN,
++                                        2 => 32767,
++                                        _ => -32768,
++                                    }, // saturation
++                                };
++                            }
++                        }
++                        for bd in [8, 10, 12] {
++                            let (mut a, mut b) = (block.clone(), block.clone());
++                            reference(&mut a, bd);
++                            skip(&mut b, bd, cols, rows);
++                            assert_eq!(a, b, "{n}x{n} {cols}x{rows} pattern {pattern} bd {bd}");
++                        }
++                    }
++                }
++            }
++        }
+     }
++
++    #[test]
++    fn skip_single_coefficient_all_positions() {
++        type Reference = fn(&mut [i16], u32);
++        type Kernel = fn(&mut [i16], u32, usize, usize);
++        let cases: [(usize, Reference, Kernel); 3] = [
++            (8, idct_8x8, idct_8x8_skip),
++            (16, idct_16x16, idct_16x16_skip),
++            (32, idct_32x32, idct_32x32_skip),
++        ];
++        for (n, reference, skip) in cases {
++            let positions: Vec<(usize, usize)> = if n == 32 {
++                vec![
++                    (0, 0),
++                    (1, 0),
++                    (0, 1),
++                    (31, 31),
++                    (30, 31),
++                    (31, 30),
++                    (16, 16),
++                    (15, 17),
++                    (17, 15),
++                    (1, 2),
++                    (2, 1),
++                    (31, 0),
++                    (0, 31),
++                ]
++            } else {
++                (0..n).flat_map(|y| (0..n).map(move |x| (x, y))).collect()
++            };
++            for (x, y) in positions {
++                for v in [1i16, -1, i16::MAX, i16::MIN] {
++                    let mut block = vec![0i16; n * n];
++                    block[y * n + x] = v;
++                    for bd in [8, 10, 12] {
++                        let (mut a, mut b) = (block.clone(), block.clone());
++                        reference(&mut a, bd);
++                        skip(&mut b, bd, x + 1, y + 1);
++                        assert_eq!(a, b, "{n}x{n} coeff {v} at {x},{y} bd {bd}");
++                    }
++                }
++            }
++        }
++    }
++
++    #[test]
++    fn skip_zero_block_matches_reference() {
++        for bd in [8, 9, 10, 11, 12] {
++            let (mut a, mut b) = (vec![0i16; 1024], vec![0i16; 1024]);
++            idct_32x32(&mut a, bd);
++            idct_32x32_skip(&mut b, bd, 32, 32);
++            assert_eq!(a, b, "zero 32x32 bd {bd}");
++            let (mut a, mut b) = (vec![0i16; 64], vec![0i16; 64]);
++            idct_8x8(&mut a, bd);
++            idct_8x8_skip(&mut b, bd, 1, 1);
++            assert_eq!(a, b, "zero 8x8 bd {bd}");
++        }
++    }
+ }

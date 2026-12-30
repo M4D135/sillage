@@ -1,0 +1,255 @@
+--- a/src/cabac.rs
++++ b/src/cabac.rs
+@@ -166,6 +166,7 @@
+     range.leading_zeros().saturating_sub(23)
+ }
+
++#[cfg(test)]
+ #[inline]
+ fn lps_range_lookup(range: u32, state: u8) -> u32 {
+     // States are 0..=127, so the index is below 512 (the mask lets the
+@@ -297,6 +298,35 @@
+     #[inline]
+     pub fn get_cabac(&mut self, state: &mut u8) -> u32 {
+         let s = *state;
++        let f = FUSED[4 * (self.range as usize & 192) + s as usize];
++        let lps = f & 255;
++        let mps = self.range - lps;
++        let bound = mps << (CABAC_BITS + 1);
++        let hit = (bound.wrapping_sub(self.low) as i32) < 0;
++        let next = if hit { f >> 16 } else { f >> 8 };
++        *state = next as u8;
++        let mps_shift = norm_shift(mps);
++        let lps_shift = f >> 24;
++        self.range = if hit {
++            lps << lps_shift
++        } else {
++            mps << mps_shift
++        };
++        let lo = if hit {
++            self.low.wrapping_sub(bound)
++        } else {
++            self.low
++        };
++        self.low = lo << if hit { lps_shift } else { mps_shift };
++        if self.low & CABAC_MASK == 0 {
++            self.refill2();
++        }
++        ((s as u32) & 1) ^ hit as u32
++    }
++
++    #[cfg(test)]
++    fn previous(&mut self, state: &mut u8) -> u32 {
++        let s = *state;
+         let range_lps = lps_range_lookup(self.range, s);
+
+         self.range -= range_lps;
+@@ -1039,6 +1069,208 @@
+     }
+ }
+
++static FUSED: [u32; 1024] = {
++    let mut t = [0; 1024];
++    let mut i = 0;
++    while i < 1024 {
++        let s = i & 255;
++        let l = LPS_RANGE[(i >> 8) * 128 + (s & 127)] as u32;
++        let m = MLPS_STATE[(128 + s) & 255] as u32;
++        let a = MLPS_STATE[(383 - s) & 255] as u32;
++        t[i] = l | (m << 8) | (a << 16) | ((l.leading_zeros() - 23) << 24);
++        i += 1;
++    }
++    t
++};
++
++#[test]
++fn transition_grid() {
++    let mut a = CabacReader::new(&[5, 7, 9, 11], 0);
++    let mut b = CabacReader::new(&[5, 7, 9, 11], 0);
++    for range in 256..=511 {
++        for s in 0..=255 {
++            let k = (range - lps_range_lookup(range, s)) << (CABAC_BITS + 1);
++            for low in [1, 512, k - 1, k, k + 1, k + 128, u32::MAX, 0x80000000] {
++                a.range = range;
++                b.range = range;
++                a.low = low;
++                b.low = low;
++                a.pos = 2;
++                b.pos = 2;
++                let (mut sa, mut sb) = (s, s);
++                let x = a.previous(&mut sa);
++                let y = b.get_cabac(&mut sb);
++                assert_eq!(
++                    (x, sa, a.range, a.low, a.pos),
++                    (y, sb, b.range, b.low, b.pos)
++                );
++                b.range = range;
++                b.low = low;
++                b.pos = 2;
++                sb = s;
++                let z = b.experiment(&mut sb);
++                assert_eq!(
++                    (x, sa, a.range, a.low, a.pos),
++                    (z, sb, b.range, b.low, b.pos)
++                );
++            }
++        }
++    }
++}
++
++#[cfg(test)]
++fn bench<const MODE: u8>(buf: &[u8]) -> (u64, u32, u32, usize, [u8; 128]) {
++    let mut r = CabacReader::new(buf, 0);
++    let mut hit = 0u64;
++    let mut states: [u8; 128] = core::array::from_fn(|i| i as u8);
++    for i in 0..1_000_000 {
++        let s = &mut states[i & 127];
++        hit += match MODE {
++            0 => r.previous(s),
++            1 => r.get_cabac(s),
++            _ => r.experiment(s),
++        } as u64;
++    }
++    (hit, r.range, r.low, r.pos, states)
++}
++
++#[cfg(test)]
++mod comparison {
++    use super::*;
++    #[derive(Clone, Copy)]
++    struct CabacEntry {
++        lps_range: u8,
++        next_mask0: u8, // MLPS_STATE[128 + state]
++        next_mask1: u8, // MLPS_STATE[127 - state]
++    }
++
++    const fn build_cabac_fused() -> [CabacEntry; 512] {
++        let mut t = [CabacEntry {
++            lps_range: 0,
++            next_mask0: 0,
++            next_mask1: 0,
++        }; 512];
++        let mut i = 0;
++        while i < 512 {
++            let state = (i & 127) as u8;
++            t[i] = CabacEntry {
++                lps_range: LPS_RANGE[i],
++                next_mask0: MLPS_STATE[128 + (state as usize)],
++                next_mask1: MLPS_STATE[127usize - (state as usize)],
++            };
++            i += 1;
++        }
++        t
++    }
++
++    const CABAC_FUSED: [CabacEntry; 512] = build_cabac_fused();
++
++    #[inline]
++    fn load2_bytes(data: &[u8], pos: usize) -> (u32, u32) {
++        if let Some(&[b0, b1]) = data.get(pos..pos.saturating_add(2)) {
++            (b0 as u32, b1 as u32)
++        } else {
++            (
++                data.get(pos).copied().unwrap_or(0) as u32,
++                pos.checked_add(1)
++                    .and_then(|i| data.get(i))
++                    .copied()
++                    .unwrap_or(0) as u32,
++            )
++        }
++    }
++    impl CabacReader<'_> {
++        #[inline]
++        pub(super) fn experiment(&mut self, state: &mut u8) -> u32 {
++            let s = *state;
++            if s > 127 {
++                return self.get_cabac_slow(state);
++            }
++            // Octets indépendants de low/range : chargés tôt, utilisés seulement au renorm.
++            let (b0, b1) = load2_bytes(self.data, self.pos);
++            let entry = CABAC_FUSED[((self.range & 0xC0) << 1) as usize + (s as usize)];
++            self.range -= entry.lps_range as u32;
++            let range_mps = self.range << (CABAC_BITS + 1);
++            let lps_mask = ((range_mps.wrapping_sub(self.low)) as i32 >> 31) as u32;
++            self.low = self.low.wrapping_sub(range_mps & lps_mask);
++            self.range = self
++                .range
++                .wrapping_add((entry.lps_range as u32).wrapping_sub(self.range) & lps_mask);
++            // Sélection sans branche : mask_u8 vaut 0 ou 0xFF.
++            let mask_u8 = lps_mask as u8;
++            *state = entry.next_mask0 ^ ((entry.next_mask0 ^ entry.next_mask1) & mask_u8);
++            let bit = ((s & 1) as u32) ^ ((lps_mask >> 31) & 1);
++            let shift = norm_shift(self.range);
++            self.range <<= shift;
++            self.low = self.low.wrapping_shl(shift);
++            if self.low & CABAC_MASK == 0 {
++                let i = self.low.trailing_zeros().wrapping_sub(CABAC_BITS);
++                let x = ((b0 << 9) | (b1 << 1)).wrapping_sub(CABAC_MASK);
++                self.low = self.low.wrapping_add(x << i);
++                self.pos += 2;
++            }
++            bit
++        }
++
++        #[inline(never)]
++        #[cold]
++        fn get_cabac_slow(&mut self, state: &mut u8) -> u32 {
++            // Corps d'origine, inchangé : états >127 restaient acceptés sans panic.
++            let s = *state;
++            let range_lps = lps_range_lookup(self.range, s);
++            self.range -= range_lps;
++            let lps_mask =
++                (((self.range << (CABAC_BITS + 1)).wrapping_sub(self.low)) as i32 >> 31) as u32;
++            self.low = self
++                .low
++                .wrapping_sub((self.range << (CABAC_BITS + 1)) & lps_mask);
++            self.range = self
++                .range
++                .wrapping_add(range_lps.wrapping_sub(self.range) & lps_mask);
++            let s = (s as i32) ^ (lps_mask as i32);
++            *state = MLPS_STATE[(128 + s) as usize & 0xFF];
++            let bit = (s & 1) as u32;
++            let shift = norm_shift(self.range);
++            self.range <<= shift;
++            self.low = self.low.wrapping_shl(shift);
++            if self.low & CABAC_MASK == 0 {
++                self.refill2();
++            }
++            bit
++        }
++    }
++}
++
++#[test]
++fn bench_grid() {
++    use std::time::Instant;
++
++    println!("524288 transitions identiques");
++    let mut n = 2781759923u32;
++    let data: Vec<u8> = (0..1_000_000)
++        .map(|_| {
++            n = n.wrapping_mul(1664525).wrapping_add(1013904223);
++            (n >> 24) as u8
++        })
++        .collect();
++    let expected = bench::<0>(&data);
++    for i in 0..18 {
++        for j in 0..3 {
++            let mode = (i + j) % 3;
++            let now = Instant::now();
++            let buf = std::hint::black_box(&data);
++            let out = match mode {
++                0 => bench::<0>(buf),
++                1 => bench::<1>(buf),
++                _ => bench::<2>(buf),
++            };
++            let ns = now.elapsed().as_nanos();
++            assert_eq!(out, expected);
++            println!("{i}\t{mode}\t{ns}");
++        }
++    }
++}
++
+ #[cfg(test)]
+ mod tests {
+     use super::*;

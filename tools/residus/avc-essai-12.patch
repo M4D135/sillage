@@ -1,0 +1,215 @@
+diff --git a/codecs/avc/src/cabac.rs b/codecs/avc/src/cabac.rs
+index 2dd6f52..6f511db 100644
+--- a/codecs/avc/src/cabac.rs
++++ b/codecs/avc/src/cabac.rs
+@@ -255,44 +255,29 @@ impl<'a> CabacReader<'a> {
+     }
+ 
+     /// Refill the low register with 2 bytes from the bitstream.
+-    #[inline]
+-    fn refill(&mut self) {
+-        let b0 = if self.pos < self.data.len() {
+-            self.data[self.pos]
+-        } else {
+-            0
+-        };
+-        let b1 = if self.pos + 1 < self.data.len() {
+-            self.data[self.pos + 1]
++    #[inline(always)]
++    fn refill_word(&mut self) -> u32 {
++        // Read a big-endian word with one bounds check on the hot path.
++        // A truncated pair still consumes two bytes, padding on the right.
++        let pos = self.pos;
++        self.pos += 2;
++        let bits = if let Some(word) = self.data.get(pos..self.pos) {
++            u16::from_be_bytes([word[0], word[1]])
+         } else {
+-            0
++            u16::from(self.data.get(pos).copied().unwrap_or(0)) << 8
+         };
+-        self.low = self.low.wrapping_add((b0 as u32) << 9);
+-        self.low = self.low.wrapping_add((b1 as u32) << 1);
+-        self.low = self.low.wrapping_sub(CABAC_MASK);
+-        self.pos += 2;
++        (u32::from(bits) << 1).wrapping_sub(CABAC_MASK)
+     }
+ 
+-    /// Refill variant used after renormalization in get_cabac.
+     #[inline]
+     fn refill2(&mut self) {
+-        // Count trailing zeros to determine shift
+-        let i = self.low.trailing_zeros().wrapping_sub(CABAC_BITS);
++        let shift = self.low.trailing_zeros().wrapping_sub(CABAC_BITS);
++        self.low = self.low.wrapping_add(self.refill_word() << shift);
++    }
+ 
+-        let b0 = if self.pos < self.data.len() {
+-            self.data[self.pos]
+-        } else {
+-            0
+-        };
+-        let b1 = if self.pos + 1 < self.data.len() {
+-            self.data[self.pos + 1]
+-        } else {
+-            0
+-        };
+-        let x = (b0 as u32) << 9 | (b1 as u32) << 1;
+-        let x = x.wrapping_sub(CABAC_MASK);
+-        self.low = self.low.wrapping_add(x << i);
+-        self.pos += 2;
++    #[inline]
++    fn refill(&mut self) {
++        self.low = self.low.wrapping_add(self.refill_word());
+     }
+ 
+     /// Decode a single binary decision using the given context state.
+@@ -381,10 +366,13 @@ impl<'a> CabacReader<'a> {
+             self.refill();
+         }
+         let range = self.range << (CABAC_BITS + 1);
+-        self.low = self.low.wrapping_sub(range);
+-        let mask = (self.low as i32) >> 31; // -1 if low >= range, 0 otherwise
+-        self.low = self.low.wrapping_add(range & mask as u32);
+-        (val ^ mask) - mask
++        let diff = self.low.wrapping_sub(range);
++        if (diff as i32) < 0 {
++            val.wrapping_neg()
++        } else {
++            self.low = diff;
++            val
++        }
+     }
+ 
+     /// Decode the end-of-slice flag.
+@@ -620,9 +608,10 @@ impl CabacReader<'_> {
+         for pos in 0..max_coeff - 1 {
+             let sig_ctx = sig_base + sig_inc[pos & 63] as usize;
+             let sig = self.get_cabac(&mut state[sig_ctx & 1023]);
++            // The next significant position overwrites any speculative store.
++            sig_positions[sig_count] = pos as u8;
++            sig_count += sig as usize;
+             if sig != 0 {
+-                sig_positions[sig_count] = pos as u8;
+-                sig_count += 1;
+                 let last_ctx = last_base + last_inc[pos & 63] as usize;
+                 let last = self.get_cabac(&mut state[last_ctx & 1023]);
+                 if last != 0 {
+@@ -878,11 +867,7 @@ impl CabacReader<'_> {
+         let mut mode = self.get_cabac(&mut state[69]) as u8;
+         mode |= (self.get_cabac(&mut state[69]) as u8) << 1;
+         mode |= (self.get_cabac(&mut state[69]) as u8) << 2;
+-        if mode >= pred_mode {
+-            mode + 1
+-        } else {
+-            mode
+-        }
++        if mode >= pred_mode { mode + 1 } else { mode }
+     }
+ 
+     /// Decode chroma intra prediction mode (spec 9.3.3.1.1.4).
+@@ -1232,3 +1217,18 @@ mod tests {
+         }
+     }
+ }
++
++#[test]
++fn sillage_cabac_words_pad_the_last_byte() {
++    for data in [vec![0, 0], vec![0, 0, 254], vec![0, 0, 254, 233]] {
++        let mut reader = CabacReader::new(&data, 0);
++        reader.pos = 2;
++        for pos in [2, 4] {
++            let hi = data.get(pos).copied().unwrap_or(0);
++            let lo = data.get(pos + 1).copied().unwrap_or(0);
++            let expected = ((u32::from(hi) << 9) | (u32::from(lo) << 1)).wrapping_sub(CABAC_MASK);
++            assert_eq!(reader.refill_word(), expected);
++            assert_eq!(reader.pos, pos + 2);
++        }
++    }
++}
+diff --git a/codecs/avc/src/chroma.rs b/codecs/avc/src/chroma.rs
+index 115cafb..197e1d2 100644
+--- a/codecs/avc/src/chroma.rs
++++ b/codecs/avc/src/chroma.rs
+@@ -355,11 +355,9 @@ impl<P: Pixel> SliceContext<'_, P> {
+                             &mut *self.nc_cr
+                         };
+                         nc_arr[mb_idx * 8 + blk] = tc;
+-                        for &(p, v) in coeffs {
+-                            let (r, c) = zigzag[p + 1];
+-                            block[r * 4 + c] = v;
+-                        }
+-                        dequant_4x4_ac_raster(&mut block, qp_c, &scale);
++                        crate::residual::scatter_chroma_ac(
++                            &mut block, coeffs, zigzag, qp_c, &scale,
++                        );
+                         has_ac = true;
+                     }
+                 }
+diff --git a/codecs/avc/src/residual.rs b/codecs/avc/src/residual.rs
+index 7fc2c77..dc24e5c 100644
+--- a/codecs/avc/src/residual.rs
++++ b/codecs/avc/src/residual.rs
+@@ -610,6 +610,33 @@ pub(crate) const RASTER_TO_ZIGZAG_4X4: [u8; 16] = {
+     t
+ };
+ 
++/// Scatter only the non-zero AC levels. Scaling lists are always indexed
++/// in frame zigzag order, even when the stream uses field scan order.
++#[inline]
++pub(crate) fn scatter_chroma_ac(
++    block: &mut [i32; 16],
++    levels: &[(usize, i32)],
++    scan: &[(usize, usize); 16],
++    qp: i32,
++    scale: &[u8; 16],
++) {
++    let q = qp / 6;
++    let ls = LEVEL_SCALE[(qp % 6) as usize];
++    let left = (q - 4).max(0) as u32;
++    let right = (4 - q).max(0) as u32;
++    let round = (1 << right) >> 1;
++    for &(p, level) in levels {
++        let (y, x) = scan[p + 1];
++        let index = 4 * y + x;
++        let gain = ls[position_category(y, x)] * scale[RASTER_TO_ZIGZAG_4X4[index] as usize] as i32;
++        block[index] = level
++            .wrapping_mul(gain)
++            .wrapping_shl(left)
++            .wrapping_add(round)
++            >> right;
++    }
++}
++
+ pub fn dequant_4x4_full(block: &mut [i32; 16], qp: i32, scale: &[u8; 16]) {
+     let qp_per = qp / 6;
+     let ls = LEVEL_SCALE[(qp % 6) as usize];
+@@ -635,6 +662,29 @@ pub fn dequant_4x4_full(block: &mut [i32; 16], qp: i32, scale: &[u8; 16]) {
+ mod tests {
+     use super::*;
+ 
++    #[test]
++    fn sparse_chroma_matches_dense_dequantization() {
++        for qp in 0..=63 {
++            for scan in [&ZIGZAG_4X4, &ZIGZAG_4X4_FIELD] {
++                for scale in [[16; 16], std::array::from_fn(|i| (i * 17) as u8)] {
++                    for n in 0..=15 {
++                        let coeffs: [_; 15] =
++                            std::array::from_fn(|i| (i, [1, -3, 37, i32::MIN, i32::MAX][i % 5]));
++                        let mut dense = [0; 16];
++                        for &(i, value) in &coeffs[..n] {
++                            let (y, x) = scan[i + 1];
++                            dense[4 * y + x] = value;
++                        }
++                        dequant_4x4_full(&mut dense, qp, &scale);
++                        let mut sparse = [0; 16];
++                        scatter_chroma_ac(&mut sparse, &coeffs[..n], scan, qp, &scale);
++                        assert_eq!(dense, sparse);
++                    }
++                }
++            }
++        }
++    }
++
+     #[test]
+     fn test_inverse_hadamard_4x4_all_same() {
+         // If all DC values are the same, Hadamard should concentrate energy in [0]

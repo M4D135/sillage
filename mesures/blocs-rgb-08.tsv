@@ -1,0 +1,9 @@
+taille	paires	lignes_ns	mad_lignes_ns	blocs_ns	mad_blocs_ns	comparaison
+1x1	1	42	0	41	0	identique
+1x17	1	125	0	125	0	identique
+37x1	1	83	0	208	0	identique
+3x7	1	84	0	125	0	identique
+317x238	1	72792	0	277916	0	identique
+319x241	1	75583	0	281833	0	identique
+1280x720	175	1085625	394041	6694916	3662041	identique
+1920x1080	175	4562250	2380416	46819209	31675332	identique

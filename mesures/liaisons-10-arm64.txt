@@ -1,0 +1,22 @@
+140 noms de cibles Rust distincts
+anyhow, autocfg, base64, base64ct, bitflags, block2, build-script-build, bytemuck, bytes, cfg_aliases, cfg_if, chrono, core_foundation, core_foundation_sys, core_graphics, core_graphics_types, coreaudio, cpal, crc32fast, cursor_icon, dasp_sample, der, dispatch, displaydoc, dpi, errno, extended, fastrand, font8x8, foreign_types, foreign_types_macros, foreign_types_shared, form_urlencoded, getrandom, hound, http, httparse, icu_collections, icu_locale_core, icu_normalizer, icu_normalizer_data, icu_properties, icu_properties_data, icu_provider, idna, idna_adapter, itoa, lazy_static, libc, litemap, log, m3u8_rs, mach2, memchr, minimal_lexical, native_tls, nom, num_complex, num_integer, num_traits, objc2, objc2_app_kit, objc2_audio_toolbox, objc2_core_audio, objc2_core_audio_types, objc2_core_foundation, objc2_core_graphics, objc2_encode, objc2_foundation, objc2_quartz_core, objc_sys, once_cell, pem_rfc7468, percent_encoding, pin_project_lite, potential_utf, primal_check, proc_macro2, quote, raw_window_handle, regex_lite, roxmltree, rtrb, rust_h264, rust_h265, rustfft, rustix, rustls_pki_types, security_framework, security_framework_sys, serde_core, serde_json, sillage, smallvec, smol_str, softbuffer, stable_deref_trait, strength_reduce, symphonia, symphonia_bundle_flac, symphonia_bundle_mp3, symphonia_codec_aac, symphonia_codec_adpcm, symphonia_codec_alac, symphonia_codec_pcm, symphonia_codec_vorbis, symphonia_common, symphonia_core, symphonia_format_caf, symphonia_format_isomp4, symphonia_format_mkv, symphonia_format_ogg, symphonia_format_riff, symphonia_metadata, syn, synstructure, tempfile, tinystr, tracing, tracing_core, transpose, unicode_ident, ureq, ureq_proto, url, utf8_iter, utf8_zero, utf_types, webpki_root_certs, winit, writeable, yoke, yoke_derive, zerofrom, zerofrom_derive, zeroize, zerotrie, zerovec, zerovec_derive, zmij
+Liaisons déclarées par les scripts Cargo
+dylib=objc
+Liaisons dynamiques directes de sillage
+/System/Library/Frameworks/QuartzCore.framework/Versions/A/QuartzCore (compatibility version 1.2.0, current version 1223.20.11)
+/System/Library/Frameworks/Foundation.framework/Versions/C/Foundation (compatibility version 300.0.0, current version 5027.2.9)
+/System/Library/Frameworks/CoreGraphics.framework/Versions/A/CoreGraphics (compatibility version 64.0.0, current version 2050.2.3)
+/System/Library/Frameworks/ApplicationServices.framework/Versions/A/ApplicationServices (compatibility version 1.0.0, current version 66.0.0)
+/System/Library/Frameworks/CoreVideo.framework/Versions/A/CoreVideo (compatibility version 1.2.0, current version 780.2.0)
+/System/Library/Frameworks/Carbon.framework/Versions/A/Carbon (compatibility version 2.0.0, current version 170.0.0)
+/System/Library/Frameworks/AppKit.framework/Versions/C/AppKit (compatibility version 45.0.0, current version 2775.30.113)
+/usr/lib/libSystem.B.dylib (compatibility version 1.0.0, current version 1359.40.3)
+/usr/lib/libobjc.A.dylib (compatibility version 1.0.0, current version 228.0.0)
+/System/Library/Frameworks/Security.framework/Versions/A/Security (compatibility version 1.0.0, current version 62460.61.3)
+/System/Library/Frameworks/CoreFoundation.framework/Versions/A/CoreFoundation (compatibility version 150.0.0, current version 5027.2.9)
+/usr/lib/libiconv.2.dylib (compatibility version 7.0.0, current version 7.0.0)
+/System/Library/Frameworks/AudioToolbox.framework/Versions/A/AudioToolbox (compatibility version 1.0.0, current version 1000.0.0)
+/System/Library/Frameworks/CoreAudio.framework/Versions/A/CoreAudio (compatibility version 1.0.0, current version 1.0.0)
+/System/Library/Frameworks/ColorSync.framework/Versions/A/ColorSync (compatibility version 1.0.0, current version 3929.2.3)
+/System/Library/Frameworks/CoreServices.framework/Versions/A/CoreServices (compatibility version 1.0.0, current version 1226.0.0)
+16 liaisons directes, toutes système

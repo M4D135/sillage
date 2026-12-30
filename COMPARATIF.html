@@ -1,0 +1,202 @@
+<!doctype html><html lang="fr"><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Sillage et libVLC • Comparatif CPU</title>
+<style>
+*{box-sizing:border-box}body{max-width:970px;margin:auto;padding:3vw;background:#f6f7f5;
+color:#152435;font:16px/1.45 system-ui;font-variant-numeric:tabular-nums}
+h1,h2,h3,p{margin:.5em 0}h1{font-size:clamp(28px,5vw,47px);letter-spacing:-.04em}
+h2{margin-top:1.55em}article{padding:1em 1.2em;margin:1em 0;background:white;
+border:1px solid #dfe5e7;border-radius:12px;break-inside:avoid}
+nav a{display:inline-block;margin:.5em 1em .2em 0;color:#006554}
+.small,summary{font-size:.87rem;color:#42546a}summary{cursor:pointer}
+.line{display:grid;grid-template-columns: minmax(78px,17%) 1fr 106px;gap:10px;
+align-items:center;margin:.55em 0}.meter{height:12px;border-radius:3px;background:#eef0f4}
+i{display:block;height:100%;border-radius:3px}.vlc{background:#d36b1c}.rust{background:#098573}
+.old{background:#93a5b6}.ok{color:#006554}.loss{color:#a6361e}strong{text-align:right}
+details{border-top:1px solid #e6eaee;padding:.45em 0;overflow:auto}
+table{width:100%;white-space:nowrap;font-size:.86rem}th,td{text-align:right;padding:.22em .4em}
+th:first-child,td:first-child{text-align:left}td{border-top:1px solid #eee}
+@media(max-width:570px){article{padding:.75em}.line{grid-template-columns:75px 1fr 93px;font-size:.88rem}}
+@media print{body{padding:0}i{print-color-adjust:exact}nav{display:none}}
+</style>
+<header><div class="small">MACBOOK AIR M5　 /　 ARM64　 /　 29 DÉCEMBRE 2026</div>
+<h1>Sillage Rust et libVLC 3.0.24</h1>
+<p>Temps CPU médian pendant la lecture stabilisée. Une barre courte indique une consommation plus faible.
+Chaque ligne regroupe trois lectures à vitesse normale, après chauffe. Le gain compare les deux médianes.</p>
+<nav><a href="#films">Images filmées · 0.15</a><a href="#mires">Mires · 0.14</a><a href="#methode">Méthode</a></nav></header>
+<h2 id="films">Images filmées · Sillage 0.15</h2>
+<article><h3>En mémoire · Rust gagne 5/12 passages CPU</h3>
+<p class="small">2 400 / 2 400 images Rust · Retard maximal 5,07 ms
+</p>
+<h3>H.264 1080p　<span class="ok">13,0 % de moins</span></h3>
+<div class="line">libVLC*<div class="meter"><i class="vlc" style="width:36.0902%"></i></div><strong>1,92 s</strong></div>
+<div class="line">Rust 0.15<div class="meter"><i class="rust" style="width:31.3910%"></i></div><strong>1,67 s</strong></div>
+<div class="line">Rust 0.14<div class="meter"><i class="old" style="width:33.4586%"></i></div><strong>1,78 s</strong></div>
+<details><summary>Rust gagne 2/3 passages · Voir les relevés</summary>
+<table><tr><th>Lecteur</th><th>Tour 1 (s)</th><th>Tour 2 (s)</th><th>Tour 3 (s)</th><th>Pic RSS médian (Mio)</th></tr>
+<tr><td>libVLC*</td> <td>1,28</td> <td>2,02</td> <td>1,92</td> <td>222,8</td></tr>
+<tr><td>Rust 0.15</td> <td>1,54</td> <td>1,67</td> <td>1,69</td> <td>134,7</td></tr>
+<tr><td>Rust 0.14</td> <td>1,78</td> <td>1,73</td> <td>1,83</td> <td>181,1</td></tr>
+</table></details>
+<h3>HEVC 1080p　<span class="ok">21,1 % de moins</span></h3>
+<div class="line">libVLC*<div class="meter"><i class="vlc" style="width:38.3459%"></i></div><strong>2,04 s</strong></div>
+<div class="line">Rust 0.15<div class="meter"><i class="rust" style="width:30.2632%"></i></div><strong>1,61 s</strong></div>
+<div class="line">Rust 0.14<div class="meter"><i class="old" style="width:31.3910%"></i></div><strong>1,67 s</strong></div>
+<details><summary>Rust gagne 3/3 passages · Voir les relevés</summary>
+<table><tr><th>Lecteur</th><th>Tour 1 (s)</th><th>Tour 2 (s)</th><th>Tour 3 (s)</th><th>Pic RSS médian (Mio)</th></tr>
+<tr><td>libVLC*</td> <td>2,09</td> <td>2,04</td> <td>1,97</td> <td>255,7</td></tr>
+<tr><td>Rust 0.15</td> <td>1,58</td> <td>1,63</td> <td>1,61</td> <td>125,9</td></tr>
+<tr><td>Rust 0.14</td> <td>1,67</td> <td>1,60</td> <td>1,68</td> <td>166,1</td></tr>
+</table></details>
+<h3>H.264 4K UHD　<span class="loss">15,3 % de plus</span></h3>
+<div class="line">libVLC*<div class="meter"><i class="vlc" style="width:75.9398%"></i></div><strong>4,04 s</strong></div>
+<div class="line">Rust 0.15<div class="meter"><i class="rust" style="width:87.5940%"></i></div><strong>4,66 s</strong></div>
+<div class="line">Rust 0.14<div class="meter"><i class="old" style="width:92.4812%"></i></div><strong>4,92 s</strong></div>
+<details><summary>Rust gagne 0/3 passages · Voir les relevés</summary>
+<table><tr><th>Lecteur</th><th>Tour 1 (s)</th><th>Tour 2 (s)</th><th>Tour 3 (s)</th><th>Pic RSS médian (Mio)</th></tr>
+<tr><td>libVLC*</td> <td>3,98</td> <td>4,06</td> <td>4,04</td> <td>635,3</td></tr>
+<tr><td>Rust 0.15</td> <td>4,66</td> <td>4,75</td> <td>4,64</td> <td>345,2</td></tr>
+<tr><td>Rust 0.14</td> <td>4,90</td> <td>5,01</td> <td>4,92</td> <td>978,8</td></tr>
+</table></details>
+<h3>HEVC 4K UHD　<span class="loss">18,0 % de plus</span></h3>
+<div class="line">libVLC*<div class="meter"><i class="vlc" style="width:84.7744%"></i></div><strong>4,51 s</strong></div>
+<div class="line">Rust 0.15<div class="meter"><i class="rust" style="width:100.0000%"></i></div><strong>5,32 s</strong></div>
+<div class="line">Rust 0.14<div class="meter"><i class="old" style="width:86.2782%"></i></div><strong>4,59 s</strong></div>
+<details><summary>Rust gagne 0/3 passages · Voir les relevés</summary>
+<table><tr><th>Lecteur</th><th>Tour 1 (s)</th><th>Tour 2 (s)</th><th>Tour 3 (s)</th><th>Pic RSS médian (Mio)</th></tr>
+<tr><td>libVLC*</td> <td>4,58</td> <td>4,51</td> <td>4,50</td> <td>770,1</td></tr>
+<tr><td>Rust 0.15</td> <td>5,31</td> <td>5,32</td> <td>5,33</td> <td>393,0</td></tr>
+<tr><td>Rust 0.14</td> <td>4,60</td> <td>4,59</td> <td>4,57</td> <td>1003,2</td></tr>
+</table></details>
+<div class="small">Relevés · perf-15.jsonl</div></article>
+<article><h3>Fenêtre et son · Rust gagne 6/12 passages CPU</h3>
+<p class="small">2 400 / 2 400 images Rust · Retard maximal 0,65 ms
+ · 0 sous-alimentation(s) audio
+</p>
+<h3>H.264 1080p　<span class="ok">19,9 % de moins</span></h3>
+<div class="line">libVLC*<div class="meter"><i class="vlc" style="width:44.8413%"></i></div><strong>2,26 s</strong></div>
+<div class="line">Rust 0.15<div class="meter"><i class="rust" style="width:35.9127%"></i></div><strong>1,81 s</strong></div>
+<details><summary>Rust gagne 3/3 passages · Voir les relevés</summary>
+<table><tr><th>Lecteur</th><th>Tour 1 (s)</th><th>Tour 2 (s)</th><th>Tour 3 (s)</th><th>Pic RSS médian (Mio)</th></tr>
+<tr><td>libVLC*</td> <td>2,22</td> <td>2,26</td> <td>2,36</td> <td>261,2</td></tr>
+<tr><td>Rust 0.15</td> <td>1,81</td> <td>1,80</td> <td>1,82</td> <td>249,4</td></tr>
+</table></details>
+<h3>HEVC 1080p　<span class="ok">22,8 % de moins</span></h3>
+<div class="line">libVLC*<div class="meter"><i class="vlc" style="width:44.4444%"></i></div><strong>2,24 s</strong></div>
+<div class="line">Rust 0.15<div class="meter"><i class="rust" style="width:34.3254%"></i></div><strong>1,73 s</strong></div>
+<details><summary>Rust gagne 3/3 passages · Voir les relevés</summary>
+<table><tr><th>Lecteur</th><th>Tour 1 (s)</th><th>Tour 2 (s)</th><th>Tour 3 (s)</th><th>Pic RSS médian (Mio)</th></tr>
+<tr><td>libVLC*</td> <td>2,24</td> <td>2,18</td> <td>2,26</td> <td>291,7</td></tr>
+<tr><td>Rust 0.15</td> <td>1,71</td> <td>1,76</td> <td>1,73</td> <td>234,9</td></tr>
+</table></details>
+<h3>H.264 4K UHD　<span class="loss">9,8 % de plus</span></h3>
+<div class="line">libVLC*<div class="meter"><i class="vlc" style="width:84.9206%"></i></div><strong>4,28 s</strong></div>
+<div class="line">Rust 0.15<div class="meter"><i class="rust" style="width:93.2540%"></i></div><strong>4,70 s</strong></div>
+<details><summary>Rust gagne 0/3 passages · Voir les relevés</summary>
+<table><tr><th>Lecteur</th><th>Tour 1 (s)</th><th>Tour 2 (s)</th><th>Tour 3 (s)</th><th>Pic RSS médian (Mio)</th></tr>
+<tr><td>libVLC*</td> <td>4,28</td> <td>4,33</td> <td>4,26</td> <td>645,6</td></tr>
+<tr><td>Rust 0.15</td> <td>4,69</td> <td>4,72</td> <td>4,70</td> <td>538,3</td></tr>
+</table></details>
+<h3>HEVC 4K UHD　<span class="loss">15,3 % de plus</span></h3>
+<div class="line">libVLC*<div class="meter"><i class="vlc" style="width:86.7063%"></i></div><strong>4,37 s</strong></div>
+<div class="line">Rust 0.15<div class="meter"><i class="rust" style="width:100.0000%"></i></div><strong>5,04 s</strong></div>
+<details><summary>Rust gagne 0/3 passages · Voir les relevés</summary>
+<table><tr><th>Lecteur</th><th>Tour 1 (s)</th><th>Tour 2 (s)</th><th>Tour 3 (s)</th><th>Pic RSS médian (Mio)</th></tr>
+<tr><td>libVLC*</td> <td>4,40</td> <td>4,35</td> <td>4,37</td> <td>769,8</td></tr>
+<tr><td>Rust 0.15</td> <td>5,04</td> <td>5,06</td> <td>5,04</td> <td>575,8</td></tr>
+</table></details>
+<div class="small">Relevés · fenetre-15.jsonl</div></article>
+<h2 id="mires">Mires synthétiques · Sillage 0.14</h2>
+<article><h3>En mémoire · Rust gagne 12/12 passages CPU</h3>
+<p class="small">2 400 / 2 400 images Rust · Retard maximal 15,91 ms
+</p>
+<h3>H.264 720p　<span class="ok">54,6 % de moins</span></h3>
+<div class="line">libVLC*<div class="meter"><i class="vlc" style="width:100.0000%"></i></div><strong>0,97 s</strong></div>
+<div class="line">Rust 0.14<div class="meter"><i class="rust" style="width:45.3608%"></i></div><strong>0,44 s</strong></div>
+<div class="line">Rust 0.13<div class="meter"><i class="old" style="width:46.3918%"></i></div><strong>0,45 s</strong></div>
+<details><summary>Rust gagne 3/3 passages · Voir les relevés</summary>
+<table><tr><th>Lecteur</th><th>Tour 1 (s)</th><th>Tour 2 (s)</th><th>Tour 3 (s)</th><th>Pic RSS médian (Mio)</th></tr>
+<tr><td>libVLC*</td> <td>0,97</td> <td>0,88</td> <td>0,97</td> <td>143,0</td></tr>
+<tr><td>Rust 0.14</td> <td>0,44</td> <td>0,44</td> <td>0,42</td> <td>69,7</td></tr>
+<tr><td>Rust 0.13</td> <td>0,45</td> <td>0,40</td> <td>0,45</td> <td>69,1</td></tr>
+</table></details>
+<h3>HEVC 720p　<span class="ok">17,2 % de moins</span></h3>
+<div class="line">libVLC*<div class="meter"><i class="vlc" style="width:29.8969%"></i></div><strong>0,29 s</strong></div>
+<div class="line">Rust 0.14<div class="meter"><i class="rust" style="width:24.7423%"></i></div><strong>0,24 s</strong></div>
+<div class="line">Rust 0.13<div class="meter"><i class="old" style="width:25.7732%"></i></div><strong>0,25 s</strong></div>
+<details><summary>Rust gagne 3/3 passages · Voir les relevés</summary>
+<table><tr><th>Lecteur</th><th>Tour 1 (s)</th><th>Tour 2 (s)</th><th>Tour 3 (s)</th><th>Pic RSS médian (Mio)</th></tr>
+<tr><td>libVLC*</td> <td>0,29</td> <td>0,29</td> <td>0,30</td> <td>155,0</td></tr>
+<tr><td>Rust 0.14</td> <td>0,24</td> <td>0,24</td> <td>0,24</td> <td>61,2</td></tr>
+<tr><td>Rust 0.13</td> <td>0,25</td> <td>0,25</td> <td>0,25</td> <td>62,0</td></tr>
+</table></details>
+<h3>H.264 1080p　<span class="ok">7,7 % de moins</span></h3>
+<div class="line">libVLC*<div class="meter"><i class="vlc" style="width:53.6082%"></i></div><strong>0,52 s</strong></div>
+<div class="line">Rust 0.14<div class="meter"><i class="rust" style="width:49.4845%"></i></div><strong>0,48 s</strong></div>
+<div class="line">Rust 0.13<div class="meter"><i class="old" style="width:52.5773%"></i></div><strong>0,51 s</strong></div>
+<details><summary>Rust gagne 3/3 passages · Voir les relevés</summary>
+<table><tr><th>Lecteur</th><th>Tour 1 (s)</th><th>Tour 2 (s)</th><th>Tour 3 (s)</th><th>Pic RSS médian (Mio)</th></tr>
+<tr><td>libVLC*</td> <td>0,52</td> <td>0,53</td> <td>0,51</td> <td>224,5</td></tr>
+<tr><td>Rust 0.14</td> <td>0,48</td> <td>0,48</td> <td>0,48</td> <td>99,5</td></tr>
+<tr><td>Rust 0.13</td> <td>0,51</td> <td>0,50</td> <td>0,53</td> <td>98,4</td></tr>
+</table></details>
+<h3>HEVC 1080p　<span class="ok">40,2 % de moins</span></h3>
+<div class="line">libVLC*<div class="meter"><i class="vlc" style="width:100.0000%"></i></div><strong>0,97 s</strong></div>
+<div class="line">Rust 0.14<div class="meter"><i class="rust" style="width:59.7938%"></i></div><strong>0,58 s</strong></div>
+<div class="line">Rust 0.13<div class="meter"><i class="old" style="width:64.9485%"></i></div><strong>0,63 s</strong></div>
+<details><summary>Rust gagne 3/3 passages · Voir les relevés</summary>
+<table><tr><th>Lecteur</th><th>Tour 1 (s)</th><th>Tour 2 (s)</th><th>Tour 3 (s)</th><th>Pic RSS médian (Mio)</th></tr>
+<tr><td>libVLC*</td> <td>0,69</td> <td>0,97</td> <td>1,18</td> <td>251,7</td></tr>
+<tr><td>Rust 0.14</td> <td>0,58</td> <td>0,54</td> <td>1,13</td> <td>132,3</td></tr>
+<tr><td>Rust 0.13</td> <td>0,61</td> <td>0,63</td> <td>1,18</td> <td>137,4</td></tr>
+</table></details>
+<div class="small">Relevés · perf-14.jsonl</div></article>
+<article><h3>Fenêtre et son · Rust gagne 12/12 passages CPU</h3>
+<p class="small">2 400 / 2 400 images Rust · Retard maximal 1,81 ms
+ · 0 sous-alimentation(s) audio
+</p>
+<h3>H.264 720p　<span class="ok">53,6 % de moins</span></h3>
+<div class="line">libVLC*<div class="meter"><i class="vlc" style="width:49.7738%"></i></div><strong>1,10 s</strong></div>
+<div class="line">Rust 0.14<div class="meter"><i class="rust" style="width:23.0769%"></i></div><strong>0,51 s</strong></div>
+<details><summary>Rust gagne 3/3 passages · Voir les relevés</summary>
+<table><tr><th>Lecteur</th><th>Tour 1 (s)</th><th>Tour 2 (s)</th><th>Tour 3 (s)</th><th>Pic RSS médian (Mio)</th></tr>
+<tr><td>libVLC*</td> <td>1,10</td> <td>1,11</td> <td>0,76</td> <td>188,7</td></tr>
+<tr><td>Rust 0.14</td> <td>0,23</td> <td>0,52</td> <td>0,51</td> <td>150,2</td></tr>
+</table></details>
+<h3>HEVC 720p　<span class="ok">48,8 % de moins</span></h3>
+<div class="line">libVLC*<div class="meter"><i class="vlc" style="width:55.6561%"></i></div><strong>1,23 s</strong></div>
+<div class="line">Rust 0.14<div class="meter"><i class="rust" style="width:28.5068%"></i></div><strong>0,63 s</strong></div>
+<details><summary>Rust gagne 3/3 passages · Voir les relevés</summary>
+<table><tr><th>Lecteur</th><th>Tour 1 (s)</th><th>Tour 2 (s)</th><th>Tour 3 (s)</th><th>Pic RSS médian (Mio)</th></tr>
+<tr><td>libVLC*</td> <td>1,23</td> <td>1,23</td> <td>1,21</td> <td>199,2</td></tr>
+<tr><td>Rust 0.14</td> <td>0,63</td> <td>0,62</td> <td>0,63</td> <td>156,2</td></tr>
+</table></details>
+<h3>H.264 1080p　<span class="ok">58,1 % de moins</span></h3>
+<div class="line">libVLC*<div class="meter"><i class="vlc" style="width:89.5928%"></i></div><strong>1,98 s</strong></div>
+<div class="line">Rust 0.14<div class="meter"><i class="rust" style="width:37.5566%"></i></div><strong>0,83 s</strong></div>
+<details><summary>Rust gagne 3/3 passages · Voir les relevés</summary>
+<table><tr><th>Lecteur</th><th>Tour 1 (s)</th><th>Tour 2 (s)</th><th>Tour 3 (s)</th><th>Pic RSS médian (Mio)</th></tr>
+<tr><td>libVLC*</td> <td>2,00</td> <td>1,33</td> <td>1,98</td> <td>264,1</td></tr>
+<tr><td>Rust 0.14</td> <td>0,86</td> <td>0,83</td> <td>0,59</td> <td>215,8</td></tr>
+</table></details>
+<h3>HEVC 1080p　<span class="ok">53,4 % de moins</span></h3>
+<div class="line">libVLC*<div class="meter"><i class="vlc" style="width:100.0000%"></i></div><strong>2,21 s</strong></div>
+<div class="line">Rust 0.14<div class="meter"><i class="rust" style="width:46.6063%"></i></div><strong>1,03 s</strong></div>
+<details><summary>Rust gagne 3/3 passages · Voir les relevés</summary>
+<table><tr><th>Lecteur</th><th>Tour 1 (s)</th><th>Tour 2 (s)</th><th>Tour 3 (s)</th><th>Pic RSS médian (Mio)</th></tr>
+<tr><td>libVLC*</td> <td>2,26</td> <td>2,12</td> <td>2,21</td> <td>289,0</td></tr>
+<tr><td>Rust 0.14</td> <td>1,01</td> <td>1,05</td> <td>1,03</td> <td>244,9</td></tr>
+</table></details>
+<div class="small">Relevés · fenetre-14.jsonl</div></article>
+<footer id="methode"><h2>Comment lire les chiffres</h2>
+<p>* Le témoin est le moteur officiel libVLC piloté par le banc de test. Les deux lecteurs décodent par logiciel.
+Chaque vidéo dure 8 s, à 25 images/s. Le CPU cumule les fils du processus, hors coût du compositeur système.
+Il est relevé de l’image 10 à l’image 185 en mémoire et de 0,6 à 7,4 s avec fenêtre et son.
+Une égalité ne vaut pas victoire. Les deux séries ont été mesurées séparément.</p>
+<p>Les quatre fichiers filmés reprennent le même montage de deux plans. Piste de test AAC synthétique en fenêtre.
+Les compteurs mesurent la remise au système, sans mesure optique de l’écran.
+Ce test ne couvre ni le décodage matériel ni toutes les fonctions de VLC.</p>
+<p class="small">Images adaptées de <a href="https://commons.wikimedia.org/wiki/File:Aerial_view_of_snowy_landscape.webm">Mecha.Me · CC0</a>
+et <a href="https://commons.wikimedia.org/wiki/File:Chicago_Day_and_Night.webm">eli noto</a> ·
+<a href="https://creativecommons.org/licenses/by/3.0/">CC BY 3.0</a>.
+Extraits, montage, changement de cadence, réduction en 1080p et réencodage.</p></footer></html>
