@@ -7,6 +7,10 @@ Les deux bibliothèques sont des versions locales modifiées. Les versions des p
 | [rust_h264 0.6.1](https://github.com/roticv/rust_h264/tree/64363352b2796624da4d86b7b4ee3ff2ba9f69e7) · [MIT](avc/LICENSE-MIT) · [Apache-2.0](avc/LICENSE-APACHE) | `49a852e1544c48fba7d072620420c602f195092e3774655584ef5e4e6fd056a9` |
 | [rust_h265 0.5.0](https://github.com/roticv/rust_h265/tree/81ac0ad248ce9e7edd74a7410db0daa147d68d25) · [MIT](hevc/LICENSE-MIT) · [Apache-2.0](hevc/LICENSE-APACHE) | `136c8cbd70fc2e95b3d40a089a06f8af6a5d913aae29954ef26faf78369773f6` |
 
+## 30 décembre 2026 · Priorité des images H.264
+
+- AVC, `avc/src/threading.rs`. Le lecteur peut indiquer au décodeur parallèle une fonction à appeler avant chaque image sur le fil qui la décode. La fonction est choisie à la mise en file. Elle reste facultative et le décodeur ne dépend d’aucune API de gestion des priorités. Un test utilise un flux à plusieurs tranches par image puis désactive la fonction.
+
 ## 30 décembre 2026 · Bords des images H.264
 
 - AVC, `avc/src/inter_pred.rs`. Pour les blocs dont le mouvement dépasse le bord, une fenêtre locale réplique les dernières colonnes et lignes utiles avant de réutiliser les noyaux de prédiction du reste de l’image. Calcul par échantillon conservé si la fenêtre ne tient pas. Contrôles différentiels sur la luminance, les chromas, les champs et les vecteurs extrêmes. Proposition de Claude Code revue et intégrée dans Sillage.

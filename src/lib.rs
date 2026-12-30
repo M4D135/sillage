@@ -23,6 +23,7 @@ pub use transport::Media;
 use anyhow::{Context, Result, bail, ensure};
 use std::fs::File;
 use std::path::Path;
+use std::sync::atomic::{AtomicUsize, Ordering as AtomicOrder};
 use symphonia::core::{
     codecs::video::well_known::{CODEC_ID_H264, CODEC_ID_HEVC, extra_data::*},
     formats::{FormatReader, Track, TrackType, probe::Hint, well_known::FORMAT_ID_ISOMP4},
@@ -835,6 +836,8 @@ impl Input {
         } else {
             0
         };
+        let depth = AtomicUsize::new(0);
+        let ready = avc_uhd.then_some(&depth);
         std::thread::scope(|scope| {
             let (tx, rx) = std::sync::mpsc::sync_channel(slots);
             let worker = std::thread::Builder::new()
@@ -882,6 +885,11 @@ impl Input {
                     let mut priming = mac_uhd || group.is_some();
                     let send = |batch: &mut Vec<video::Prepared>, budget: &mut usize| {
                         let count = batch.len();
+                        if let Some(ready) = ready {
+                            // Incrément avant l’envoi, car le lecteur peut
+                            // recevoir le lot avant le retour de send.
+                            ready.fetch_add(count, AtomicOrder::Relaxed);
+                        }
                         send_video_batch(&tx, batch, avc_uhd)?;
                         if hd {
                             *budget = if full_hd { 3 } else { 6 } * mib;
@@ -906,7 +914,7 @@ impl Input {
                             ),
                         ))
                     };
-                    let result = self.decode(|picture| {
+                    let result = self.decode_buffered(ready, |picture| {
                         let picture = video::Prepared::from_picture(picture, &mut reference, reuse);
                         let n = picture.bytes();
                         if !batch.is_empty() && bytes + n > budget {
@@ -977,6 +985,9 @@ impl Input {
                 })?;
             for batch in rx {
                 for picture in batch {
+                    if let Some(ready) = ready {
+                        ready.fetch_sub(1, AtomicOrder::Relaxed);
+                    }
                     if !emit(picture)? {
                         return Ok(());
                     }
@@ -988,7 +999,15 @@ impl Input {
         })
     }
 
-    fn decode(mut self, mut deliver: impl FnMut(video::Picture) -> Result<bool>) -> Result<()> {
+    fn decode(self, deliver: impl FnMut(video::Picture) -> Result<bool>) -> Result<()> {
+        self.decode_buffered(None, deliver)
+    }
+
+    fn decode_buffered(
+        mut self,
+        _ready: Option<&AtomicUsize>,
+        mut deliver: impl FnMut(video::Picture) -> Result<bool>,
+    ) -> Result<()> {
         let mut decoder = self.decoder()?;
         let pixels = self.local_pixels();
         let mut pace = adaptive_file(pixels).then(|| DecodePace {
@@ -1026,6 +1045,21 @@ impl Input {
             let incoming = if let Some((pts, p, _)) = &packet {
                 if reset {
                     decoder = self.decoder()?;
+                }
+                // Seule la file du fichier AVC UHD sur Mac donne un niveau.
+                // L’indication est consultative. Une lecture concurrente un
+                // peu ancienne ne change ni l’ordre ni les dates de sortie.
+                #[cfg(all(feature = "desktop", target_os = "macos"))]
+                if let Some(depth) = _ready
+                    && let Video::Avc(video::AvcDecoder::Parallel(d, _), ..) = &mut decoder
+                {
+                    d.set_before_picture(Some(
+                        if depth.load(AtomicOrder::Relaxed) < AVC_UHD_FRAMES / 2 {
+                            apple_clock::urgent_picture
+                        } else {
+                            apple_clock::video_worker
+                        },
+                    ));
                 }
                 let start = pace.as_ref().map(|_| std::time::Instant::now());
                 let frames = decoder.push_with_handoff(*pts, &p.data, &mut promote)?;

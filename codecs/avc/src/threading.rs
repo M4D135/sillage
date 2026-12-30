@@ -57,6 +57,7 @@ use crate::sps::Sps;
 type WorkerResult = Result<PictureState, DecodeError>;
 
 struct DecodeJob {
+    before_picture: Option<fn()>,
     seq: u64,
     slices: Vec<SlicePlan>,
     writer: Option<PictureWriter>,
@@ -91,6 +92,7 @@ struct OpenPicture {
 /// }
 /// ```
 pub struct ThreadedDecoder {
+    before_picture: Option<fn()>,
     threads: usize,
     spatial_rows: bool,
     sps_table: BTreeMap<u32, Arc<Sps>>,
@@ -150,6 +152,9 @@ impl ThreadedDecoder {
                         };
                         let Ok(job) = job else { break };
                         let result = catch_unwind(AssertUnwindSafe(move || {
+                            if let Some(prepare) = job.before_picture {
+                                prepare();
+                            }
                             run_picture(job.slices, job.writer)
                         }))
                         .unwrap_or(Err(DecodeError::InvalidSyntax("decode worker panicked")));
@@ -172,6 +177,7 @@ impl ThreadedDecoder {
             done_tx,
             done_rx,
             job_tx: Some(job_tx),
+            before_picture: None,
             workers,
             pending_field: None,
             last_commit_output: false,
@@ -192,6 +198,13 @@ impl ThreadedDecoder {
     /// once on each worker thread before it accepts the first picture.
     pub fn in_coded_order_with_init(threads: usize, init: fn()) -> Self {
         Self::start(threads, 0, init)
+    }
+
+    /// Optional worker hook sampled when a picture is submitted. The hook
+    /// runs on the worker, never on a synchronous fallback. It must not panic.
+    /// Queued pictures keep their previous setting.
+    pub fn set_before_picture(&mut self, hook: Option<fn()>) {
+        self.before_picture = hook;
     }
 
     /// Only called on a fresh decoder, before the first job is submitted.
@@ -426,6 +439,7 @@ impl ThreadedDecoder {
         let slices = open.slices;
         let done_tx = self.done_tx.clone();
         let job = DecodeJob {
+            before_picture: self.before_picture,
             seq,
             slices,
             writer,
@@ -715,6 +729,32 @@ mod tests {
                 assert_same(name, &pictures, &frames);
             }
         }
+    }
+
+    #[test]
+    fn worker_hook_counts_pictures_not_slices() {
+        use std::sync::atomic::{AtomicUsize, Ordering};
+        static CALLED: AtomicUsize = AtomicUsize::new(0);
+        let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("testdata/x264_pyramid_weightp_sliced.h264");
+        let bytes = std::fs::read(path).unwrap();
+        let mut decoder = ThreadedDecoder::in_coded_order(3);
+        decoder.set_before_picture(Some(|| {
+            CALLED.fetch_add(1, Ordering::Relaxed);
+        }));
+        for n in parse_annex_b(&bytes).iter() {
+            decoder.decode_nal(n).unwrap();
+        }
+        decoder.flush_checked().unwrap();
+        let pictures = decoder.pictures_started() as usize;
+        assert!(pictures > 1);
+        assert_eq!(CALLED.load(Ordering::Relaxed), pictures);
+        decoder.set_before_picture(None);
+        for n in parse_annex_b(&bytes).iter() {
+            decoder.decode_nal(n).unwrap();
+        }
+        decoder.flush_checked().unwrap();
+        assert_eq!(CALLED.load(Ordering::Relaxed), pictures);
     }
 
     #[test]

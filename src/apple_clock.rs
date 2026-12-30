@@ -2,15 +2,28 @@
 // Le fil de décodage prépare de courts lots que la présentation attend.
 // La demande expire avec le fil et ne modifie aucun autre processus.
 pub(crate) fn video_worker() {
+    set_video_qos(0x19); // QOS_CLASS_USER_INITIATED
+}
+
+#[cfg(target_os = "macos")]
+pub(crate) fn urgent_picture() {
+    set_video_qos(0x21); // QOS_CLASS_USER_INTERACTIVE
+}
+
+fn set_video_qos(class: u32) {
     unsafe extern "C" {
         fn pthread_set_qos_class_self_np(class: u32, relative: i32) -> i32;
     }
-    const QOS_CLASS_USER_INITIATED: u32 = 0x19;
     // SAFETY: constantes de sys/qos.h et pthread/qos.h, aucun pointeur.
     // Si le système refuse la demande, le fil garde sa classe initiale.
-    unsafe {
-        pthread_set_qos_class_self_np(QOS_CLASS_USER_INITIATED, 0);
+    thread_local! {
+        static APPLIED: std::cell::Cell<u32> = const { std::cell::Cell::new(0) };
     }
+    APPLIED.with(|current| {
+        if current.get() != class && unsafe { pthread_set_qos_class_self_np(class, 0) } == 0 {
+            current.set(class);
+        }
+    });
 }
 
 /// Attente bloquante sans boucle active. Reprendre l’attente standard
