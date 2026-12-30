@@ -58,6 +58,19 @@ Deux passages avec une charge variable ne suffisent pas à établir l’amplitud
 
 Les [lectures de diagnostic](mesures/pression-20.jsonl) en mémoire cadencée utilisent uniquement Sillage. Elles portent sur des étapes intermédiaires. Dans la première série, `base` précède la nouvelle réserve UHD et `reserve` correspond à la série 19. Une lecture HEVC 4K de `reserve` a livré 200 images dont 191 en retard, avec un pic de 4,177 s. Dans la seconde série, une lecture H.264 4K de `wide` avec le nouveau CABAC seul a livré 200 images dont 88 en retard. Une image livrée trop tard reste un échec au contrôle du délai, même lorsque le nombre total est exact.
 
+### Relectures hors du comparatif
+
+Après les duels, [vingt lectures en mémoire](mesures/relectures-20.jsonl) ont opposé le même exécutable Sillage à deux variantes expérimentales, sans VLC. Chaque ligne du tableau donne le temps CPU stabilisé moyen et le nombre total de retards d’au moins 40 ms. Les résultats restent séparés des scores du README.
+
+| Essai | Film | Lectures par version | Série 20 | Variante |
+|---|---|---:|---:|---:|
+| Envoi HD image par image après amorçage | HEVC 1080p | 2 | 1,955 s · 0 retard | 2,215 s · 0 retard |
+| Envoi HD image par image après amorçage | H.264 1080p | 2 | 2,130 s · 0 retard | 2,175 s · 0 retard |
+| Filtrage groupé des bords de chrominance et sélection des filtres de luminance | H.264 4K | 4 | 9,375 s · 2 retards | 9,400 s · 0 retard |
+| Même filtrage | H.264 1080p | 2 | 2,460 s · 0 retard | 2,605 s · 71 retards |
+
+La référence a livré toutes les images. Les deux retards H.264 4K se concentrent sur une même lecture avec un pic de 91,202 ms. Les retards HEVC 1080p de la série principale ne se sont pas reproduits. Le temps CPU moyen du lecteur complet ne baisse dans aucun des quatre cas. Les deux variantes restent au stade expérimental.
+
 ### Validation des décodeurs
 
 Les [changements de décodage](codecs/ORIGINES.md) restent en Rust. Sur les quatre films et les quatre flux complémentaires, la comparaison YUV a reproduit [les mêmes résultats](mesures/pixels-19.jsonl). Huit [séquences supplémentaires](mesures/blocs-20.jsonl) exercent les transformations de luminance, la prédiction intra contrainte, CAVLC et HEVC en 8 et 10 bits. Les 1 472 images totalisent 6 337 585 152 octets identiques à FFmpeg. Les tests 10 bits portent sur les décodeurs isolés. Les films du comparatif sont en 8 bits.
