@@ -126,15 +126,18 @@ def group(items):
                 **fixed_stats(drift))
 
 
-def collect(folder, partial=False):
+def collect(folder, partial=False, *, memory_only=False):
+    modes = ("video",) if memory_only else ("son", "video")
     ref = {r["media"]: r["images"] for r in map(json.loads, (folder/"frames.jsonl").read_text().splitlines())}
     rows = []
     for f in sorted(folder.glob("*-*-*-*-*.json")):
         m = json.loads(f.read_text())
+        if memory_only and m["mode"] == "son":
+            continue
         rows.append(decode(m, f.with_suffix(".log").read_text().splitlines(), ref[m["media"]]))
     if not partial:
-        require(len(rows) == 48 and len(ref) == 4, "Campagne incomplète")
-        for mode in ["son", "video"]:
+        require(len(rows) == 24 * len(modes) and len(ref) == 4, "Campagne incomplète")
+        for mode in modes:
             for name in ref:
                 for n in range(1, 4):
                     pair = [r for r in rows if (r["mode"], r["media"], r["trial"]) == (mode, name, n)]
@@ -145,7 +148,7 @@ def collect(folder, partial=False):
 
 if __name__ == "__main__":
     partial = "--suivi" in sys.argv
-    for item in collect(Path(sys.argv[1]), partial):
+    for item in collect(Path(sys.argv[1]), partial, memory_only="--memoire" in sys.argv):
         if partial:
             print(item["mode"], item["media"][:8], item["trial"], item["player"],
                   item["unique"], item["repeats"], item["late"], item["max_us"], item.get("audio_frames"))

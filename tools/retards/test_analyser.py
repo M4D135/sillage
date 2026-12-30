@@ -1,6 +1,9 @@
+import json
+from pathlib import Path
+from tempfile import TemporaryDirectory
 import unittest
 
-from analyser import decode, group, stats
+from analyser import collect, decode, group, stats
 
 
 class Timing(unittest.TestCase):
@@ -38,6 +41,30 @@ class Timing(unittest.TestCase):
                       ["@i 7 b I420 1920 1080", "@i 8 b I420 1920 1080"]]:
             with self.assertRaises(ValueError):
                 decode(dict(media="265-1080.mp4", mode="son", player="VLC"), lines, {"b": [1]})
+
+    def test_memory_campaign_requires_all_twelve_pairs_and_matching_files(self):
+        with TemporaryDirectory() as root:
+            lab = Path(root)
+            movies = [f"{c}-{h}.mp4" for c in (264, 265) for h in (1080, 2160)]
+            (lab / "frames.jsonl").write_text("\n".join(
+                json.dumps(dict(media=f, images={"a": [0]})) for f in movies))
+            for movie in movies:
+                for n in range(1, 4):
+                    for player in ("Rust", "VLC"):
+                        meta = dict(media=movie, mode="video", player=player, trial=n, sha256=movie)
+                        path = lab / f"video-{Path(movie).stem}-{n}-{player}.json"
+                        path.write_text(json.dumps(meta))
+                        tag = "@s 0 0 0" if player == "Rust" else f"@i 0 a I420 {int(movie[4:8])*16//9} {movie[4:8]}\n@m 0"
+                        path.with_suffix(".log").write_text(tag + "\nfin 1 1 1\n")
+            self.assertEqual(len(collect(lab, memory_only=True)), 24)
+            with self.assertRaisesRegex(ValueError, "incomplète"):
+                collect(lab)
+            path.write_text(json.dumps(dict(meta, sha256="autre")))
+            with self.assertRaisesRegex(ValueError, "non apparié"):
+                collect(lab, memory_only=True)
+            path.unlink()
+            with self.assertRaisesRegex(ValueError, "incomplète"):
+                collect(lab, memory_only=True)
 
     def test_lost_and_reordered(self):
         with self.assertRaises(ValueError):
