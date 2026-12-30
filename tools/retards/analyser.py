@@ -33,8 +33,17 @@ def stats(events):
     return dict(unique=len(seen), missing=sorted(set(range(COUNT))-seen), repeats=repeated,
                 backwards=backwards, late=sum(d >= PERIOD for d in delays),
                 max_us=max(delays), median_us=median(delays), p95_us=percentile(delays, 95),
-                fixed_max_us=max(drift), fixed_late=sum(t >= PERIOD for t in drift),
-                fixed_early=sum(t <= -PERIOD for t in drift))
+                **fixed_stats(drift))
+
+
+def fixed_stats(drift):
+    # Le maximum positif de la série 23 reste inchangé. Mesurer aussi
+    # les écarts dans les deux sens, sans annuler une avance par un retard.
+    absolute = list(map(abs, drift))
+    return dict(fixed_max_us=max(drift), fixed_late=sum(t >= PERIOD for t in drift),
+                fixed_early=sum(t <= -PERIOD for t in drift),
+                fixed_abs_median_us=median(absolute), fixed_abs_p95_us=percentile(absolute, 95),
+                fixed_abs_max_us=max(absolute))
 
 
 def percentile(items, p):
@@ -103,17 +112,18 @@ def decode(meta, lines, index):
 
 
 def group(items):
-    delays = []
+    delays, drift = [], []
     for r in items:
         seen = set()
         for i, at, due in r['events']:
             if i not in seen:
                 seen.add(i)
+                drift.append(at - (i - r["events"][0][0]) * PERIOD)
                 delays.append(max(0, at-due))
     return dict(n=len(items), count=len(delays), missing=COUNT*len(items)-len(delays),
                 repeats=sum(r["repeats"] for r in items), late=sum(d >= PERIOD for d in delays),
                 median_us=median(delays), p95_us=percentile(delays, 95), max_us=max(delays),
-                fixed_max_us=max(r["fixed_max_us"] for r in items), fixed_late=sum(r["fixed_late"] for r in items))
+                **fixed_stats(drift))
 
 
 def collect(folder, partial=False):
