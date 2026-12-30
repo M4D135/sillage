@@ -142,15 +142,8 @@ const UHD: u32 = 3840 * 2160;
 // La sélection ne concerne que les fichiers. Le direct et les fragments
 // ont local_pixels() == 0 et gardent leur chemin à faible latence.
 fn file_workers(pixels: u32, hevc: bool) -> usize {
-    if cfg!(target_os = "macos") && pixels >= FULL_HD {
-        let cap = if hevc {
-            2
-        } else if pixels >= UHD {
-            5
-        } else {
-            3
-        };
-        std::thread::available_parallelism().map_or(2, |n| n.get().clamp(2, cap))
+    if pixels >= UHD && cfg!(target_os = "macos") && !hevc {
+        std::thread::available_parallelism().map_or(2, |n| n.get().clamp(2, 5))
     } else if pixels
         >= if cfg!(target_os = "tvos") {
             1280 * 720
@@ -161,6 +154,46 @@ fn file_workers(pixels: u32, hevc: bool) -> usize {
         2
     } else {
         1
+    }
+}
+
+// Sur les fichiers HD, commencer en série. Mesurer seulement le travail
+// de décodage, sans inclure les attentes de présentation ou du canal.
+// Un passage à plusieurs fils est définitif pour cette lecture.
+#[derive(Default)]
+struct DecodePace {
+    first: Option<i64>,
+    elapsed: std::time::Duration,
+    count: usize,
+}
+
+impl DecodePace {
+    fn observe(&mut self, pts: i64) -> bool {
+        if let Some(first) = self.first {
+            self.count += 1;
+            if self.count < 4 {
+                return false;
+            }
+            if slow_start(first, pts, self.elapsed) {
+                return true;
+            }
+        }
+        self.first = Some(pts);
+        self.count = 0;
+        self.elapsed = std::time::Duration::ZERO;
+        false
+    }
+}
+
+#[test]
+fn parallelism_ignores_startup_and_uses_the_last_four_intervals() {
+    let mut pace = DecodePace::default();
+    for (i, ms) in [900, 20, 20, 20, 20, 30, 30, 30, 30]
+        .into_iter()
+        .enumerate()
+    {
+        pace.elapsed += std::time::Duration::from_millis(ms);
+        assert_eq!(pace.observe(40_000 * i as i64), i == 8);
     }
 }
 
@@ -184,8 +217,8 @@ fn hd_queue_boundaries() {
     assert_eq!(hd_group(UHD - 1), Some(1));
     assert_eq!(hd_group(UHD), None);
     if cfg!(target_os = "macos") {
-        assert_eq!(file_workers(FULL_HD, true), 2);
-        assert!((2..=3).contains(&file_workers(FULL_HD, false)));
+        assert_eq!(file_workers(FULL_HD, true), 1);
+        assert_eq!(file_workers(FULL_HD, false), 1);
         assert_eq!(file_workers(FULL_HD - 1, false), 1);
     }
 }
@@ -718,6 +751,9 @@ impl Input {
 
     fn decode(mut self, mut deliver: impl FnMut(video::Picture) -> Result<bool>) -> Result<()> {
         let mut decoder = self.decoder()?;
+        let mut pace = (cfg!(target_os = "macos") && hd_group(self.local_pixels()).is_some())
+            .then(DecodePace::default);
+        let mut promote = false;
         let mut pending = Vec::new();
         let mut decoded = false;
         let mut active_floor = 0;
@@ -748,7 +784,12 @@ impl Input {
                 if reset {
                     decoder = self.decoder()?;
                 }
-                decoder.push(*pts, &p.data)?
+                let start = pace.as_ref().map(|_| std::time::Instant::now());
+                let frames = decoder.push_with_handoff(*pts, &p.data, &mut promote)?;
+                if let (Some(p), Some(t)) = (&mut pace, start) {
+                    p.elapsed += t.elapsed();
+                }
+                frames
             } else {
                 Vec::new()
             };
@@ -767,7 +808,12 @@ impl Input {
                 || (!decoded && pending.last().is_some_and(|f| Some(f.pts) == floor))
             {
                 decoded = true;
-                if !deliver(pending.pop().context("File vidéo vide")?)? {
+                let frame = pending.pop().context("File vidéo vide")?;
+                if pace.as_mut().is_some_and(|p| p.observe(frame.pts)) {
+                    promote = true;
+                    pace = None;
+                }
+                if !deliver(frame)? {
                     return Ok(());
                 }
             }

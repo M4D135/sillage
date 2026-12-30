@@ -194,6 +194,19 @@ impl ThreadedDecoder {
         Self::start(threads, 0, init)
     }
 
+    /// Only called on a fresh decoder, before the first job is submitted.
+    pub(crate) fn resume(
+        &mut self,
+        sps: BTreeMap<u32, Arc<Sps>>,
+        pps: BTreeMap<u32, Arc<Pps>>,
+        dpb: Dpb,
+    ) {
+        debug_assert_eq!(self.next_seq, 0);
+        self.sps_table = sps;
+        self.pps_table = pps;
+        self.dpb = dpb;
+    }
+
     /// Choose whether spatial direct prediction may start before its
     /// reference picture is complete. Waiting for the full motion table
     /// trades throughput for fewer wakeups during paced playback.
@@ -661,6 +674,47 @@ mod tests {
     #[test]
     fn complete_motion_table_matches_serial_with_two_threads() {
         compare_all(2, false);
+    }
+
+    #[test]
+    fn handoff_keeps_references_b_pictures_and_slice_tags() {
+        for name in ["b_hier_test.h264", "x264_pyramid_weightp_sliced.h264"] {
+            let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+                .join("testdata")
+                .join(name);
+            let data = std::fs::read(path).unwrap();
+            let nals = parse_annex_b(&data);
+            let mut reference = OrderedDecoder::with_max_depth(1);
+            let mut expected = Vec::new();
+            for (tag, n) in nals.iter().enumerate() {
+                expected.extend(reference.decode_nal_with_meta(n, tag).unwrap());
+            }
+            expected.extend(reference.flush_with_meta());
+            expected.sort_by_key(|(_, tag)| *tag);
+            let (pictures, tags): (Vec<_>, Vec<_>) = expected.into_iter().unzip();
+            assert!(tags.len() >= 3);
+            for &boundary in tags.iter().skip(1).take(4) {
+                let mut serial = OrderedDecoder::with_max_depth(1);
+                let mut prior = Vec::new();
+                for (tag, n) in nals[..boundary].iter().enumerate() {
+                    prior.extend(serial.decode_nal_with_meta(n, tag).unwrap());
+                }
+                let (tail, mut parallel) = serial.handoff(3, || {}).unwrap();
+                prior.extend(tail);
+                prior.sort_by_key(|(_, tag)| *tag);
+                let (mut frames, mut ids): (Vec<_>, Vec<_>) = prior.into_iter().unzip();
+                for (tag, n) in nals.iter().enumerate().skip(boundary) {
+                    let before = parallel.pictures_started();
+                    frames.extend(parallel.decode_nal(n).unwrap());
+                    if parallel.pictures_started() != before {
+                        ids.push(tag);
+                    }
+                }
+                frames.extend(parallel.flush_checked().unwrap());
+                assert_eq!(ids, tags);
+                assert_same(name, &pictures, &frames);
+            }
+        }
     }
 
     #[test]

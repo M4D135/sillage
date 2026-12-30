@@ -2019,6 +2019,48 @@ impl<M> Default for OrderedDecoder<M> {
 }
 
 impl<M> OrderedDecoder<M> {
+    /// Hand off a progressive stream at a picture boundary. Completed
+    /// pictures keep their metadata. The caller must reorder the returned
+    /// pictures and subsequent coded-order output by presentation time.
+    /// On success the serial decoder is reset. A stream with field pictures
+    /// or missing metadata stays on the serial path without any changes.
+    #[cfg(feature = "std")]
+    pub fn handoff(
+        &mut self,
+        threads: usize,
+        init: fn(),
+    ) -> Option<(Vec<(Frame, M)>, crate::threading::ThreadedDecoder)> {
+        if self.inner.sps_table.is_empty()
+            || self
+                .inner
+                .sps_table
+                .values()
+                .any(|s| !s.frame_mbs_only_flag)
+            || self.inner.pending_field.is_some()
+            || self
+                .inner
+                .pending
+                .as_ref()
+                .is_some_and(|p| p.field_pic_flag)
+            || (self.inner.pending.is_some() && self.building_meta.is_none())
+            || self.buffer.iter().any(|(_, _, tag)| tag.is_none())
+        {
+            return None;
+        }
+        let output = self.flush_with_meta();
+        let Decoder {
+            sps_table,
+            pps_table,
+            dpb,
+            ..
+        } = core::mem::take(&mut self.inner);
+        self.gop_id = 0;
+        self.building_meta = None;
+        let mut next = crate::threading::ThreadedDecoder::in_coded_order_with_init(threads, init);
+        next.resume(sps_table, pps_table, dpb);
+        Some((output, next))
+    }
+
     /// Create a new ordering decoder with a default reorder buffer depth of
     /// 16 frames (sufficient for any practical bframes setting). Existing
     /// callers receive frames only; use [`decode_nal_with_meta`](OrderedDecoder::decode_nal_with_meta)

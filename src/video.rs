@@ -769,7 +769,17 @@ impl Video {
         }
     }
 
-    pub fn push(&mut self, pts: i64, mut data: &[u8]) -> Result<Vec<Picture>> {
+    #[cfg(test)]
+    pub fn push(&mut self, pts: i64, data: &[u8]) -> Result<Vec<Picture>> {
+        self.push_with_handoff(pts, data, &mut false)
+    }
+
+    pub fn push_with_handoff(
+        &mut self,
+        pts: i64,
+        mut data: &[u8],
+        promote: &mut bool,
+    ) -> Result<Vec<Picture>> {
         ensure!(!data.is_empty(), "Paquet vidéo vide");
         let mut out = Vec::new();
         match self {
@@ -791,11 +801,35 @@ impl Video {
                     nals
                 };
                 for nal in nals {
+                    use rust_h264::nal::NalUnitType::{Slice, SliceIdr};
+                    // first_mb_in_slice == 0 se code par un premier bit à 1.
+                    // Conserver toutes les tranches d'une image sur le même décodeur.
+                    if *promote
+                        && matches!(nal.nal_unit_type, Slice | SliceIdr)
+                        && nal.rbsp.first().is_some_and(|b| b & 0x80 != 0)
+                    {
+                        *promote = false;
+                        let n =
+                            std::thread::available_parallelism().map_or(2, |n| n.get().clamp(2, 3));
+                        if let AvcDecoder::Serial(serial) = d
+                            && let Some((frames, next)) = serial.handoff(n, picture_worker)
+                        {
+                            for f in frames {
+                                out.push(avc(f)?);
+                            }
+                            *d = AvcDecoder::Parallel(Box::new(next), VecDeque::new());
+                        }
+                    }
                     avc_depth(&nal, depth);
                     d.push(&nal, pts, &mut out)?;
                 }
             }
             Self::Hevc(d, ls, q, first) => {
+                if std::mem::take(promote) {
+                    // Conserver les références et la file de présentation.
+                    let serial = std::mem::take(&mut **d);
+                    **d = serial.with_threads(2);
+                }
                 ensure!(q.len() < 32, "Plus de 32 images HEVC en attente");
 
                 let nals = if *ls == 0 {
@@ -855,6 +889,52 @@ impl Video {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn handoff_preserves_pts_and_all_three_planes() -> Result<()> {
+        use symphonia::core::formats::TrackType;
+        for path in ["tests/media/b264.mp4", "tests/media/b265.mp4"] {
+            let read = |at: usize| -> Result<Vec<Picture>> {
+                let mut input =
+                    crate::Input::select(std::path::Path::new(path), TrackType::Video, None)?
+                        .unwrap();
+                let mut decoder = input.decoder()?;
+                let mut result = Vec::new();
+                let mut promote = false;
+                let mut count = 0;
+                while let Some((pts, packet, reset)) = input.packet()? {
+                    assert!(!reset);
+                    if count == at {
+                        promote = true;
+                    }
+                    result.extend(decoder.push_with_handoff(pts, &packet.data, &mut promote)?);
+                    count += 1;
+                }
+                assert!(!promote);
+                if path.ends_with("264.mp4") && at < count {
+                    assert!(matches!(decoder, Video::Avc(AvcDecoder::Parallel(..), ..)));
+                }
+                result.extend(decoder.finish()?);
+                result.sort_by_key(|p| p.pts);
+                Ok(result)
+            };
+            let reference = read(usize::MAX)?;
+            assert_eq!(reference.len(), 50);
+            for at in [1, 5, 17, 48] {
+                let frames = read(at)?;
+                assert_eq!(frames.len(), reference.len());
+                for (a, b) in frames.iter().zip(&reference) {
+                    assert_eq!((a.pts, a.width, a.height), (b.pts, b.width, b.height));
+                    assert!(
+                        a.y == b.y && a.u == b.u && a.v == b.v,
+                        "{path} at {at}, pts {}",
+                        a.pts
+                    );
+                }
+            }
+        }
+        Ok(())
+    }
+
     #[test]
     fn conversion_noir_blanc() {
         let f = convert(7, 2, 2, &[16, 235, 16, 235], &[128], &[128]).unwrap();
