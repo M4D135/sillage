@@ -156,6 +156,35 @@ fn uhd_lookahead_is_bounded_by_resolution() {
     assert_eq!(uhd_slots(UHD * 16, true), 0);
 }
 
+// La décision de paralléliser arrive après quatre intervalles. Attendre
+// la sixième image, dans la limite du délai, couvre le lancement des nouveaux
+// fils avant de démarrer l'horloge de présentation. Le surcoût ne concerne
+// que le premier lot AVC UHD, pas la file en régime établi.
+const AVC_PRIME: usize = 6;
+fn avc_start_limit(first: i64, current: i64, elapsed: std::time::Duration) -> usize {
+    if !slow_start(first, current, elapsed) {
+        return AVC_PRIME;
+    }
+    if elapsed.as_micros() > current.saturating_sub(first) as u128 {
+        16
+    } else {
+        10
+    }
+}
+
+#[test]
+fn avc_start_respects_period_and_limits_backlog() {
+    use std::time::Duration as D;
+    // Cinq intervalles à 25 i/s.
+    for (ms, count) in [(149, 6), (150, 10), (200, 10), (201, 16), (900, 16)] {
+        let limit = avc_start_limit(400_000, 600_000, D::from_millis(ms));
+        assert_eq!(limit, count);
+        assert!(limit * UHD as usize * 3 / 2 <= 3 * UHD_BYTES);
+    }
+    assert_eq!(avc_start_limit(0, 100_000, D::from_millis(100)), 10);
+    assert_eq!(avc_start_limit(20, 10, D::from_millis(900)), AVC_PRIME);
+}
+
 // La sélection ne concerne que les fichiers. Le direct et les fragments
 // ont local_pixels() == 0 et gardent leur chemin à faible latence.
 fn adaptive_file(pixels: u32) -> bool {
@@ -189,6 +218,7 @@ struct DecodePace {
     first: Option<i64>,
     uhd: bool,
     under_pressure: bool,
+    avc_reserve_us: Option<i128>,
     elapsed: std::time::Duration,
     count: usize,
 }
@@ -201,10 +231,25 @@ impl DecodePace {
                 return false;
             }
             let slow = slow_start(first, pts, self.elapsed);
-            // En UHD, un seul plan coûteux ne suffit pas à justifier le
+            let span = i128::from(pts) - i128::from(first);
+            // En HEVC UHD, un seul plan coûteux ne suffit pas à justifier le
             // surcoût des fils. Basculer dès que le décodage dépasse la
             // durée des images, ou après deux intervalles sous pression.
-            if slow
+            if let Some(reserve) = &mut self.avc_reserve_us {
+                // La marge du H.264 est exprimée en temps de vidéo. Garder
+                // 10 % pour le rendu. Au plus deux périodes de crédit,
+                // bascule après une période de déficit. Le canal bloquant
+                // et les attentes de présentation ne sont jamais chronométrés.
+                if span > 0 {
+                    *reserve =
+                        (*reserve + span * 9 / 10 - self.elapsed.as_micros() as i128).min(span / 2);
+                    if *reserve < -span / 4 {
+                        return true;
+                    }
+                } else {
+                    *reserve = 0;
+                }
+            } else if slow
                 && (!self.uhd
                     || self.under_pressure
                     || self.elapsed.as_micros() >= pts.saturating_sub(first) as u128)
@@ -218,6 +263,31 @@ impl DecodePace {
         self.elapsed = std::time::Duration::ZERO;
         false
     }
+}
+
+#[test]
+fn avc_uhd_absorbs_a_single_spike_but_promotes_on_sustained_deficit() {
+    fn switch(costs: &[u64]) -> Option<usize> {
+        let mut pace = DecodePace {
+            uhd: true,
+            avc_reserve_us: Some(0),
+            ..DecodePace::default()
+        };
+        assert!(!pace.observe(0));
+        for (i, &ms) in costs.iter().enumerate() {
+            pace.elapsed = std::time::Duration::from_millis(ms);
+            for j in 1..=4 {
+                if pace.observe((4 * i + j) as i64 * 40_000) {
+                    return Some(4 * i + j);
+                }
+            }
+        }
+        None
+    }
+    assert_eq!(switch(&[185]), Some(4));
+    assert_eq!(switch(&[20, 20, 200, 80]), None);
+    assert_eq!(switch(&[20, 20, 200, 210]), Some(16));
+    assert_eq!(switch(&[160, 160, 160]), Some(12));
 }
 
 #[test]
@@ -652,8 +722,9 @@ impl Input {
             .as_ref()
             .and_then(|p| p.video())
             .map(|p| p.codec);
+        let avc_uhd = mac_uhd && pixels == UHD && codec == Some(CODEC_ID_H264);
         let avc_full_hd = full_hd && codec == Some(CODEC_ID_H264);
-        // Le plafond d’amorçage reste identique pour les deux codecs.
+        // La taille du canal en régime établi est distincte du premier lot.
         let slots = if group.is_some() {
             2
         } else if full_hd {
@@ -674,7 +745,9 @@ impl Input {
                     apple_clock::video_worker();
                     // Budget de départ, ajustable une seule fois sur Mac.
                     let mib = 1024 * 1024;
-                    let mut budget = if full_hd {
+                    let mut budget = if avc_uhd {
+                        2 * UHD_BYTES / mib
+                    } else if full_hd {
                         72
                     } else if hd {
                         24
@@ -687,7 +760,9 @@ impl Input {
                     let mut batch = Vec::new();
                     let mut bytes = 0;
                     // En lecture sans réemploi, livrer immédiatement.
-                    let mut limit = if uhd {
+                    let mut limit = if avc_uhd {
+                        AVC_PRIME
+                    } else if uhd {
                         // Sur A8, attendre une autre image UHD coûte plusieurs périodes.
                         1
                     } else if avc_full_hd {
@@ -749,7 +824,19 @@ impl Input {
                         if priming {
                             let first = *first_ready.get_or_insert(now);
                             let count = if mac_uhd { 4 } else { 3 };
-                            if batch.len() == count
+                            if avc_uhd {
+                                if batch.len() == AVC_PRIME {
+                                    limit = avc_start_limit(
+                                        batch[0].pts,
+                                        batch[AVC_PRIME - 1].pts,
+                                        now - first,
+                                    );
+                                    if limit > AVC_PRIME {
+                                        budget = 3 * UHD_BYTES;
+                                        due = Some(first + std::time::Duration::from_millis(900));
+                                    }
+                                }
+                            } else if batch.len() == count
                                 && slow_start(batch[0].pts, batch[count - 1].pts, now - first)
                             {
                                 // Le premier lot peut doubler si les premières
@@ -762,7 +849,9 @@ impl Input {
                             }
                         }
                         let deadline = *due.get_or_insert_with(|| {
-                            now + std::time::Duration::from_millis(if avc_full_hd {
+                            now + std::time::Duration::from_millis(if avc_uhd {
+                                500
+                            } else if avc_full_hd {
                                 2000
                             } else if full_hd || uhd {
                                 1000
@@ -805,6 +894,7 @@ impl Input {
         let pixels = self.local_pixels();
         let mut pace = adaptive_file(pixels).then(|| DecodePace {
             uhd: pixels >= UHD,
+            avc_reserve_us: (pixels == UHD && matches!(&decoder, Video::Avc(..))).then_some(0),
             ..DecodePace::default()
         });
         let mut promote = None;
@@ -864,7 +954,9 @@ impl Input {
                 decoded = true;
                 let frame = pending.pop().context("File vidéo vide")?;
                 if pace.as_mut().is_some_and(|p| p.observe(frame.pts)) {
-                    promote = Some(if pixels >= UHD { 5 } else { 3 });
+                    // En AVC UHD, limiter la file de références actives à
+                    // quatre images en parallèle. Le HEVC en utilise deux.
+                    promote = Some(if pixels >= UHD { 4 } else { 3 });
                     pace = None;
                 }
                 if !deliver(frame)? {

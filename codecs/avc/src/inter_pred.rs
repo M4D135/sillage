@@ -147,6 +147,131 @@ fn block_in_bounds(
         && y + h + margin_bottom <= pic_h
 }
 
+/// Picture columns copied into each row of an [`EdgeWindow`]. A luma block
+/// and the samples its filters reach are at most 16 + 5 wide.
+const EDGE_SPAN: usize = 32;
+/// Row stride of an [`EdgeWindow`]: the copied columns, between as many
+/// repeats of the first one and of the last one.
+const EDGE_STRIDE: usize = 3 * EDGE_SPAN;
+/// Rows of an [`EdgeWindow`]: 16 block rows and the 5 more the filters reach.
+const EDGE_ROWS: usize = 16 + 5;
+
+/// The reference samples around a block that reaches outside the picture,
+/// with the picture's edges repeated: the in-bounds kernels can run on it.
+type EdgeWindow = [[u8; EDGE_STRIDE]; EDGE_ROWS];
+
+/// Fill the first `h` rows of `win` with picture rows `y..y + h` and return
+/// the window column where picture columns `x..x + w` start. Each of these
+/// samples is the one that clamped coordinates give (spec 8.4.2.2.1).
+///
+/// `None` if the picture is narrower than the copied columns, the block does
+/// not fit or `plane` lacks a row; callers then fetch sample by sample.
+fn edge_window(
+    win: &mut EdgeWindow,
+    plane: &[u8],
+    stride: usize,
+    (pic_w, pic_h): (i32, i32),
+    (x, y): (i32, i32),
+    (w, h): (usize, usize),
+) -> Option<usize> {
+    const SPAN: i32 = EDGE_SPAN as i32;
+    if pic_w < SPAN || pic_h < 1 || w > EDGE_SPAN || h > EDGE_ROWS {
+        return None;
+    }
+    // The copied columns include all those of the block that are in the
+    // picture. When it crosses a side they stop at that side, so the sample
+    // repeated there is the picture's edge.
+    let left = x.clamp(0, pic_w - SPAN);
+    for (r, out) in win.iter_mut().enumerate().take(h) {
+        let row = y.saturating_add(r as i32).clamp(0, pic_h - 1) as usize;
+        let start = row.checked_mul(stride)?.checked_add(left as usize)?;
+        let span: &[u8; EDGE_SPAN] = plane.get(start..)?.first_chunk()?;
+        out[..EDGE_SPAN].fill(span[0]);
+        out[EDGE_SPAN..2 * EDGE_SPAN].copy_from_slice(span);
+        out[2 * EDGE_SPAN..].fill(span[EDGE_SPAN - 1]);
+    }
+    // Farther out than the repeats go, every column is still the edge
+    Some((SPAN + (x - left).clamp(-SPAN, SPAN)) as usize)
+}
+
+/// Luma interpolation of a block whose filters reach outside the picture: the
+/// in-bounds kernel on an [`EdgeWindow`]. Returns false, with nothing
+/// written, when there is no window for the block.
+#[allow(clippy::too_many_arguments)]
+#[inline(never)]
+fn luma_mc_edge(
+    ref_y: &[u8],
+    stride: usize,
+    pic_size: (i32, i32),
+    (x, y): (i32, i32),
+    (frac_x, frac_y): (i32, i32),
+    (block_w, block_h): (usize, usize),
+    dst: &mut [u8],
+    dst_off: usize,
+    dst_stride: usize,
+) -> bool {
+    let mut win: EdgeWindow = [[0; EDGE_STRIDE]; EDGE_ROWS];
+    // The filters reach 2 samples before the block and 3 after it
+    let size = (block_w + 5, block_h + 5);
+    let Some(col) = edge_window(
+        &mut win,
+        ref_y,
+        stride,
+        pic_size,
+        (x.saturating_sub(2), y.saturating_sub(2)),
+        size,
+    ) else {
+        return false;
+    };
+    crate::simd::luma_mc_block(
+        win.as_flattened(),
+        EDGE_STRIDE,
+        col + 2,
+        2,
+        block_w,
+        block_h,
+        frac_x,
+        frac_y,
+        dst,
+        dst_off,
+        dst_stride,
+    );
+    true
+}
+
+/// Chroma counterpart of [`luma_mc_edge`], full samples included (their
+/// weights are 64, 0, 0 and 0).
+#[inline(never)]
+fn chroma_mc_edge(
+    ref_plane: &[u8],
+    stride: usize,
+    pic_size: (i32, i32),
+    origin: (i32, i32),
+    (frac_x, frac_y): (i32, i32),
+    (block_w, block_h): (usize, usize),
+    output: &mut [u8],
+) -> bool {
+    let mut win: EdgeWindow = [[0; EDGE_STRIDE]; EDGE_ROWS];
+    // Each sample also reads the next column and the row below
+    let size = (block_w + 1, block_h + 1);
+    let Some(col) = edge_window(&mut win, ref_plane, stride, pic_size, origin, size) else {
+        return false;
+    };
+    crate::simd::chroma_bilinear_block(
+        win.as_flattened(),
+        col,
+        EDGE_STRIDE,
+        block_w,
+        block_h,
+        output,
+        ((8 - frac_x) * (8 - frac_y)) as u8,
+        (frac_x * (8 - frac_y)) as u8,
+        ((8 - frac_x) * frac_y) as u8,
+        (frac_x * frac_y) as u8,
+    );
+    true
+}
+
 /// Luma motion compensation with explicit reference stride and buffer offset.
 /// For field-coded MBAFF MBs, pass `ref_stride = ref_pic.width * 2`,
 /// `ref_y_offset = ref_pic.width` (for bottom field) or `0` (for top field),
@@ -289,6 +414,20 @@ pub(crate) fn luma_mc_strided_dst(
             dst_off,
             dst_stride,
         );
+    } else if luma_mc_edge(
+        ref_y,
+        stride,
+        (pic_w, pic_h),
+        (x_int, y_int),
+        (frac_x, frac_y),
+        (block_w, block_h),
+        dst,
+        dst_off,
+        dst_stride,
+    ) {
+        // Edge path: the same kernel ran on a window of the rows waited for
+        // above. The per-sample fallbacks below are left with the pictures
+        // too narrow for a window.
     } else if ref_y_offset > 0 || stride != ref_pic.width as usize {
         // Field-coded boundary fallback: extract field lines into a temporary
         // DecodedPicture and use the standard interpolation on it.
@@ -465,7 +604,15 @@ fn chroma_mc_strided(
                 );
                 src_off += ref_width;
             }
-        } else {
+        } else if !chroma_mc_edge(
+            ref_plane,
+            ref_width,
+            (w, h),
+            (x_int, y_int),
+            (0, 0),
+            (block_w, block_h),
+            output,
+        ) {
             for row in 0..block_h {
                 for col in 0..block_w {
                     output[row * block_w + col] = ref_chroma(
@@ -509,6 +656,19 @@ fn chroma_mc_strided(
         crate::simd::chroma_bilinear_block(
             ref_plane, top_off, ref_width, block_w, block_h, output, c00, c01, c10, c11,
         );
+        return;
+    }
+
+    // Edge path: the same kernel on a window with the picture's edges repeated
+    if chroma_mc_edge(
+        ref_plane,
+        ref_width,
+        (w_i32, h_i32),
+        (x_int, y_int),
+        (frac_x, frac_y),
+        (block_w, block_h),
+        output,
+    ) {
         return;
     }
 
@@ -993,5 +1153,197 @@ mod tests {
         luma_mc_stride(&pic, 8, 8, -1, -1, 1, 1, &mut out, pic.width as usize, 0);
         // Uniform ref, so result should be 128 regardless
         assert_eq!(out[0], 128);
+    }
+
+    /// xorshift64 samples, biased to the extremes so clipping is exercised.
+    fn random_samples(seed: &mut u64, n: usize) -> Vec<u8> {
+        (0..n)
+            .map(|_| {
+                *seed ^= *seed << 13;
+                *seed ^= *seed >> 7;
+                *seed ^= *seed << 17;
+                match *seed % 8 {
+                    0 => 0,
+                    1 => 255,
+                    _ => (*seed >> 24) as u8,
+                }
+            })
+            .collect()
+    }
+
+    /// Samples checked around the picture: enough for blocks farther out
+    /// than the repeats of an `EdgeWindow` go.
+    const PAD: usize = 40;
+
+    /// `sample(x, y)` over a `w` x `h` picture and the `PAD` samples around
+    /// it, in rows of `w + 2 * PAD`.
+    fn padded_reference(w: usize, h: usize, sample: impl Fn(i32, i32) -> u8) -> Vec<u8> {
+        let pad = PAD as i32;
+        let mut out = Vec::new();
+        for y in -pad..h as i32 + pad {
+            for x in -pad..w as i32 + pad {
+                out.push(sample(x, y));
+            }
+        }
+        out
+    }
+
+    /// Compare `predict(x, y, out)` with the same `bw` x `bh` block of a
+    /// padded reference, for blocks starting at each of its columns and at
+    /// each of its rows (one in `every`). The block goes to `out` from `off`
+    /// on, in rows of `step`; the other bytes must keep their value.
+    fn check_edge_blocks(
+        reference: &[u8],
+        (w, h): (usize, usize),
+        (bw, bh): (usize, usize),
+        (off, step): (usize, usize),
+        every: usize,
+        frac: (i32, i32),
+        predict: impl Fn(i32, i32, &mut [u8]),
+    ) {
+        let row_len = w + 2 * PAD;
+        let (nx, ny) = (row_len - bw + 1, h + 2 * PAD - bh + 1);
+        let columns = (0..nx).map(|c| (c, c * 31 % ny));
+        let rows = (0..ny).map(|r| (r * 29 % nx, r));
+        for (c, r) in columns.chain(rows).step_by(every) {
+            let mut expected = vec![0xA5u8; off + bh * step + 3];
+            for i in 0..bh {
+                let src = &reference[(r + i) * row_len + c..][..bw];
+                expected[off + i * step..][..bw].copy_from_slice(src);
+            }
+            let mut got = vec![0xA5u8; expected.len()];
+            let (x, y) = (c as i32 - PAD as i32, r as i32 - PAD as i32);
+            predict(x, y, &mut got);
+            assert_eq!(
+                got, expected,
+                "{bw}x{bh} at ({x}, {y}) of {w}x{h}, frac {frac:?}"
+            );
+        }
+    }
+
+    /// Luma blocks in, across and outside every side of the picture give the
+    /// samples of the per-sample interpolation, for all partition sizes and
+    /// fractions, on frame and on field lines.
+    #[test]
+    fn sillage_v25_luma_edge_blocks_match_per_sample() {
+        let mut seed = 0x2545_F491_4F6C_DD1Du64;
+        // The first picture is too narrow for a window
+        for (w, h, every) in [(30usize, 20usize, 11), (32, 24, 1), (45, 28, 1)] {
+            let luma = random_samples(&mut seed, w * h);
+            let pic = make_ref_pic(w as u32, h as u32, luma.clone());
+            // Frame lines, then those of the top and of the bottom field
+            for (stride, offset) in [(w, 0), (2 * w, 0), (2 * w, w)] {
+                let lines: Vec<u8> = luma[offset..]
+                    .chunks(stride)
+                    .flat_map(|line| &line[..w])
+                    .copied()
+                    .collect();
+                let rows = lines.len() / w;
+                let view = LumaView {
+                    y: &lines,
+                    width: w as u32,
+                    height: rows as u32,
+                };
+                let mut out = [0; 256];
+                let served = luma_mc_edge(
+                    &luma[offset..],
+                    stride,
+                    (w as i32, rows as i32),
+                    (-3, 5),
+                    (1, 2),
+                    (16, 16),
+                    &mut out,
+                    0,
+                    16,
+                );
+                assert_eq!(served, w >= EDGE_SPAN);
+                for frac in 0..16 {
+                    let (fx, fy) = (frac % 4, frac / 4);
+                    let reference =
+                        padded_reference(w, rows, |x, y| luma_interp(&view, x, y, fx, fy));
+                    for (bw, bh) in [(16, 16), (16, 8), (8, 16), (8, 8), (8, 4), (4, 8), (4, 4)] {
+                        let step = bw + 5;
+                        check_edge_blocks(
+                            &reference,
+                            (w, rows),
+                            (bw, bh),
+                            (3, step),
+                            every,
+                            (fx, fy),
+                            |x, y, out| {
+                                // Vectors of both signs from a fixed position
+                                let (dx, dy) = (4 * (x - 16) + fx, 4 * (y - 8) + fy);
+                                luma_mc_strided_dst(
+                                    &pic, 16, 8, dx, dy, bw, bh, out, 3, step, stride, offset,
+                                );
+                            },
+                        );
+                    }
+                }
+            }
+        }
+    }
+
+    /// Chroma counterpart, for the 4:2:0 and 4:2:2 partition sizes.
+    #[test]
+    fn sillage_v25_chroma_edge_blocks_match_per_sample() {
+        let mut seed = 0x9E37_79B9_7F4A_7C15u64;
+        // The first plane is too narrow for a window
+        for (w, h, every) in [(30usize, 14usize, 11), (32, 18, 1), (45, 28, 1)] {
+            let chroma = random_samples(&mut seed, w * h);
+            // Frame lines, then those of the top and of the bottom field
+            for (stride, offset) in [(w, 0), (2 * w, 0), (2 * w, w)] {
+                let plane = &chroma[offset..];
+                let rows = plane.len().div_ceil(stride);
+                let size = (w as i32, rows as i32);
+                let mut out = [0; 64];
+                let served = chroma_mc_edge(plane, stride, size, (-3, 5), (1, 2), (8, 8), &mut out);
+                assert_eq!(served, w >= EDGE_SPAN);
+                // Full samples, half samples and others on each axis
+                for frac in 0..16 {
+                    let (fx, fy) = ([0, 3, 4, 6][frac % 4], [0, 1, 4, 7][frac / 4]);
+                    let reference = padded_reference(w, rows, |x, y| {
+                        let at = |x, y| ref_chroma(plane, stride, w, rows, x, y);
+                        let line = |y| (8 - fx) * at(x, y) + fx * at(x + 1, y);
+                        (((8 - fy) * line(y) + fy * line(y + 1) + 32) >> 6) as u8
+                    });
+                    for (bw, bh) in [(8, 16), (8, 8), (8, 4), (4, 8), (4, 4), (2, 4), (2, 2)] {
+                        check_edge_blocks(
+                            &reference,
+                            (w, rows),
+                            (bw, bh),
+                            (0, bw),
+                            every,
+                            (fx, fy),
+                            |x, y, out| {
+                                // `h` rows are announced, as for a field of a frame
+                                let (dx, dy) = (8 * (x - 8) + fx, 8 * (y - 4) + fy);
+                                chroma_mc_strided(plane, stride, w, h, 8, 4, dx, dy, bw, bh, out);
+                            },
+                        );
+                    }
+                }
+            }
+        }
+    }
+
+    /// The longest vectors only reach repeats of a corner sample.
+    #[test]
+    fn sillage_v25_longest_vectors_repeat_the_corners() {
+        let mut seed = 0x51A6_E025_C0DE_CAFEu64;
+        let (w, h) = (40, 36);
+        let plane = random_samples(&mut seed, w * h);
+        let pic = make_ref_pic(w as u32, h as u32, plane.clone());
+        for (dx, col) in [(i16::MIN, 0), (i16::MAX, w - 1)] {
+            for (dy, row) in [(i16::MIN, 0), (i16::MAX, h - 1)] {
+                let corner = plane[row * w + col];
+                let mut out = [!corner; 256];
+                luma_mc_stride(&pic, 16, 16, dx.into(), dy.into(), 16, 16, &mut out, w, 0);
+                assert_eq!(out, [corner; 256]);
+                let mut out = [!corner; 64];
+                chroma_mc_slice(&plane, w, h, 8, 8, dx.into(), dy.into(), 8, 8, &mut out);
+                assert_eq!(out, [corner; 64]);
+            }
+        }
     }
 }
