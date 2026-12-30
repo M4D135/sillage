@@ -218,6 +218,33 @@ fn avc_start_timeout(elapsed: std::time::Duration) -> std::time::Duration {
     )
 }
 
+// En cas de déficit persistant sur seize images, couvrir le travail
+// manquant sur les quatre prochaines secondes. Une seule décision, sans
+// étendre la file au cours de la lecture ni décaler les échéances.
+const AVC_MAX_FRAMES: usize = 4 * AVC_UHD_FRAMES;
+fn avc_preroll(first: i64, current: i64, elapsed: std::time::Duration) -> usize {
+    let span = current.saturating_sub(first);
+    let cost = elapsed.as_micros().min(u64::MAX as u128);
+    if span <= 0 || cost <= span as u128 {
+        return AVC_UHD_FRAMES;
+    }
+    let duration = span as u128;
+    let frames = 4_000_000 * (AVC_UHD_FRAMES - 1) as u128;
+    let extra = (frames * (cost - duration)).div_ceil(cost * duration);
+    AVC_UHD_FRAMES + extra.min((AVC_MAX_FRAMES - AVC_UHD_FRAMES) as u128) as usize
+}
+
+#[test]
+fn avc_preroll_follows_throughput_and_is_bounded() {
+    use std::time::Duration as D;
+    for (ms, count) in [(500, 16), (600, 16), (750, 36), (900, 50), (1200, 64)] {
+        assert_eq!(avc_preroll(100, 600_100, D::from_millis(ms)), count);
+    }
+    assert_eq!(avc_preroll(100, 100, D::MAX), 16);
+    assert_eq!(avc_preroll(0, 1, D::MAX), 64);
+    assert!(AVC_MAX_FRAMES * UHD as usize * 3 / 2 <= 4 * AVC_UHD_BYTES);
+}
+
 fn avc_start_limit(first: i64, current: i64, elapsed: std::time::Duration) -> usize {
     if !slow_start(first, current, elapsed) {
         return AVC_PRIME;
@@ -839,7 +866,9 @@ impl Input {
         let depth = AtomicUsize::new(0);
         let ready = avc_uhd.then_some(&depth);
         std::thread::scope(|scope| {
-            let (tx, rx) = std::sync::mpsc::sync_channel(slots);
+            // Le premier lot détermine la capacité. Publier le récepteur
+            // une seule fois, même si le film se termine avant la cible.
+            let (connect, open) = std::sync::mpsc::sync_channel(1);
             let worker = std::thread::Builder::new()
                 .name("sillage-video".into())
                 .spawn_scoped(scope, move || {
@@ -883,14 +912,25 @@ impl Input {
                     let mut due = None;
                     let mut first_ready = None;
                     let mut priming = mac_uhd || group.is_some();
-                    let send = |batch: &mut Vec<video::Prepared>, budget: &mut usize| {
+                    let mut queue = None;
+                    let mut send = |batch: &mut Vec<video::Prepared>, budget: &mut usize| {
                         let count = batch.len();
+                        if queue.is_none() {
+                            let capacity = if avc_uhd {
+                                slots.max(count.saturating_sub(1))
+                            } else {
+                                slots
+                            };
+                            let (tx, rx) = std::sync::mpsc::sync_channel(capacity);
+                            connect.send(rx).ok()?;
+                            queue = Some(tx);
+                        }
                         if let Some(ready) = ready {
                             // Incrément avant l’envoi, car le lecteur peut
                             // recevoir le lot avant le retour de send.
                             ready.fetch_add(count, AtomicOrder::Relaxed);
                         }
-                        send_video_batch(&tx, batch, avc_uhd)?;
+                        send_video_batch(queue.as_ref()?, batch, avc_uhd)?;
                         if hd {
                             *budget = if full_hd { 3 } else { 6 } * mib;
                         }
@@ -942,6 +982,16 @@ impl Input {
                                         budget = AVC_UHD_BYTES;
                                         due = Some(first + avc_start_timeout(now - first));
                                     }
+                                } else if batch.len() == AVC_UHD_FRAMES {
+                                    limit = avc_preroll(
+                                        batch[0].pts,
+                                        batch[AVC_UHD_FRAMES - 1].pts,
+                                        now - first,
+                                    );
+                                    if limit > AVC_UHD_FRAMES {
+                                        budget = 4 * AVC_UHD_BYTES;
+                                        due = Some(first + std::time::Duration::from_secs(5));
+                                    }
                                 }
                             } else if batch.len() == count
                                 && slow_start(batch[0].pts, batch[count - 1].pts, now - first)
@@ -983,13 +1033,15 @@ impl Input {
                     }
                     result
                 })?;
-            for batch in rx {
-                for picture in batch {
-                    if let Some(ready) = ready {
-                        ready.fetch_sub(1, AtomicOrder::Relaxed);
-                    }
-                    if !emit(picture)? {
-                        return Ok(());
+            if let Ok(rx) = open.recv() {
+                for batch in rx {
+                    for picture in batch {
+                        if let Some(ready) = ready {
+                            ready.fetch_sub(1, AtomicOrder::Relaxed);
+                        }
+                        if !emit(picture)? {
+                            return Ok(());
+                        }
                     }
                 }
             }
