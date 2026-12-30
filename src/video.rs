@@ -771,14 +771,14 @@ impl Video {
 
     #[cfg(test)]
     pub fn push(&mut self, pts: i64, data: &[u8]) -> Result<Vec<Picture>> {
-        self.push_with_handoff(pts, data, &mut false)
+        self.push_with_handoff(pts, data, &mut None)
     }
 
     pub fn push_with_handoff(
         &mut self,
         pts: i64,
         mut data: &[u8],
-        promote: &mut bool,
+        promote: &mut Option<usize>,
     ) -> Result<Vec<Picture>> {
         ensure!(!data.is_empty(), "Paquet vidéo vide");
         let mut out = Vec::new();
@@ -804,13 +804,13 @@ impl Video {
                     use rust_h264::nal::NalUnitType::{Slice, SliceIdr};
                     // first_mb_in_slice == 0 se code par un premier bit à 1.
                     // Conserver toutes les tranches d'une image sur le même décodeur.
-                    if *promote
+                    if let Some(limit) = *promote
                         && matches!(nal.nal_unit_type, Slice | SliceIdr)
                         && nal.rbsp.first().is_some_and(|b| b & 0x80 != 0)
                     {
-                        *promote = false;
-                        let n =
-                            std::thread::available_parallelism().map_or(2, |n| n.get().clamp(2, 3));
+                        *promote = None;
+                        let n = std::thread::available_parallelism()
+                            .map_or(2, |n| n.get().clamp(2, limit));
                         if let AvcDecoder::Serial(serial) = d
                             && let Some((frames, next)) = serial.handoff(n, picture_worker)
                         {
@@ -825,7 +825,7 @@ impl Video {
                 }
             }
             Self::Hevc(d, ls, q, first) => {
-                if std::mem::take(promote) {
+                if promote.take().is_some() {
                     // Conserver les références et la file de présentation.
                     let serial = std::mem::take(&mut **d);
                     **d = serial.with_threads(2);
@@ -899,17 +899,17 @@ mod tests {
                         .unwrap();
                 let mut decoder = input.decoder()?;
                 let mut result = Vec::new();
-                let mut promote = false;
+                let mut promote = None;
                 let mut count = 0;
                 while let Some((pts, packet, reset)) = input.packet()? {
                     assert!(!reset);
                     if count == at {
-                        promote = true;
+                        promote = Some(3);
                     }
                     result.extend(decoder.push_with_handoff(pts, &packet.data, &mut promote)?);
                     count += 1;
                 }
-                assert!(!promote);
+                assert!(promote.is_none());
                 if path.ends_with("264.mp4") && at < count {
                     assert!(matches!(decoder, Video::Avc(AvcDecoder::Parallel(..), ..)));
                 }

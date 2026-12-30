@@ -158,7 +158,14 @@ fn uhd_lookahead_is_bounded_by_resolution() {
 
 // La sélection ne concerne que les fichiers. Le direct et les fragments
 // ont local_pixels() == 0 et gardent leur chemin à faible latence.
+fn adaptive_file(pixels: u32) -> bool {
+    cfg!(target_os = "macos") && (FULL_HD..=UHD).contains(&pixels)
+}
+
 fn file_workers(pixels: u32, hevc: bool) -> usize {
+    if adaptive_file(pixels) {
+        return 1;
+    }
     if pixels >= UHD && cfg!(target_os = "macos") && !hevc {
         std::thread::available_parallelism().map_or(2, |n| n.get().clamp(2, 5))
     } else if pixels
@@ -174,12 +181,14 @@ fn file_workers(pixels: u32, hevc: bool) -> usize {
     }
 }
 
-// Sur les fichiers HD, commencer en série. Mesurer seulement le travail
+// Sur les fichiers HD à UHD, commencer en série. Mesurer seulement le travail
 // de décodage, sans inclure les attentes de présentation ou du canal.
 // Un passage à plusieurs fils est définitif pour cette lecture.
 #[derive(Default)]
 struct DecodePace {
     first: Option<i64>,
+    uhd: bool,
+    under_pressure: bool,
     elapsed: std::time::Duration,
     count: usize,
 }
@@ -191,9 +200,18 @@ impl DecodePace {
             if self.count < 4 {
                 return false;
             }
-            if slow_start(first, pts, self.elapsed) {
+            let slow = slow_start(first, pts, self.elapsed);
+            // En UHD, un seul plan coûteux ne suffit pas à justifier le
+            // surcoût des fils. Basculer dès que le décodage dépasse la
+            // durée des images, ou après deux intervalles sous pression.
+            if slow
+                && (!self.uhd
+                    || self.under_pressure
+                    || self.elapsed.as_micros() >= pts.saturating_sub(first) as u128)
+            {
                 return true;
             }
+            self.under_pressure = slow;
         }
         self.first = Some(pts);
         self.count = 0;
@@ -211,6 +229,21 @@ fn parallelism_ignores_startup_and_uses_the_last_four_intervals() {
     {
         pace.elapsed += std::time::Duration::from_millis(ms);
         assert_eq!(pace.observe(40_000 * i as i64), i == 8);
+    }
+}
+
+#[test]
+fn uhd_switches_on_a_deficit_or_two_consecutive_slow_groups() {
+    for (cost, expected) in [([35, 18, 30, 30], 16), ([40, 20, 20, 20], 4)] {
+        let mut pace = DecodePace {
+            uhd: true,
+            ..DecodePace::default()
+        };
+        assert!(!pace.observe(0));
+        for n in 1..=expected {
+            pace.elapsed += std::time::Duration::from_millis(cost[(n - 1) / 4]);
+            assert_eq!(pace.observe(n as i64 * 40_000), n == expected);
+        }
     }
 }
 
@@ -234,6 +267,10 @@ fn hd_queue_boundaries() {
     assert_eq!(hd_group(UHD - 1), Some(1));
     assert_eq!(hd_group(UHD), None);
     if cfg!(target_os = "macos") {
+        assert_eq!(file_workers(UHD, false), 1);
+        assert_eq!(file_workers(UHD, true), 1);
+        assert!(!adaptive_file(UHD + 1));
+        assert!(file_workers(UHD + 1, false) >= 2);
         assert_eq!(file_workers(FULL_HD, true), 1);
         assert_eq!(file_workers(FULL_HD, false), 1);
         assert_eq!(file_workers(FULL_HD - 1, false), 1);
@@ -765,9 +802,12 @@ impl Input {
 
     fn decode(mut self, mut deliver: impl FnMut(video::Picture) -> Result<bool>) -> Result<()> {
         let mut decoder = self.decoder()?;
-        let mut pace = (cfg!(target_os = "macos") && hd_group(self.local_pixels()).is_some())
-            .then(DecodePace::default);
-        let mut promote = false;
+        let pixels = self.local_pixels();
+        let mut pace = adaptive_file(pixels).then(|| DecodePace {
+            uhd: pixels >= UHD,
+            ..DecodePace::default()
+        });
+        let mut promote = None;
         let mut pending = Vec::new();
         let mut decoded = false;
         let mut active_floor = 0;
@@ -824,7 +864,7 @@ impl Input {
                 decoded = true;
                 let frame = pending.pop().context("File vidéo vide")?;
                 if pace.as_mut().is_some_and(|p| p.observe(frame.pts)) {
-                    promote = true;
+                    promote = Some(if pixels >= UHD { 5 } else { 3 });
                     pace = None;
                 }
                 if !deliver(frame)? {
