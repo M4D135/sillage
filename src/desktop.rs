@@ -73,6 +73,12 @@ struct Stamp {
 }
 
 impl Stamp {
+    // Le premier rappel peut encore contenir du silence de pause. Une date
+    // future du convertisseur ne doit pas non plus déclencher l’image zéro.
+    fn awaiting_audio(self, wall: i64) -> bool {
+        !self.eof && (self.rendered == 0 || self.media(wall) < 0)
+    }
+
     fn media(self, now: i64) -> i64 {
         let t = self.start + (now - self.wall);
         if self.eof { t } else { t.min(self.end) }
@@ -565,7 +571,13 @@ fn pass(
         last_wall = wall;
         let mut present: Option<VideoUpdate> = None;
         let mut hold_us = 0;
-        while !done {
+        // Une fois la surface prête, amorcer le son et synchroniser aussi la
+        // toute première image locale. La pause garde son aperçu immédiat.
+        let opening = first_draw
+            && !paused
+            && controls.live.is_none()
+            && sound.as_ref().is_some_and(|s| s.last.awaiting_audio(wall));
+        while !done && !opening {
             if next.is_none() {
                 match rx.try_recv() {
                     Ok(frame) => next = Some(frame?),
@@ -642,7 +654,7 @@ fn pass(
             current = Some(f);
         }
         if let Some(win) = window {
-            let redraw = if current.is_some() {
+            let redraw = if current.is_some() || opening {
                 changed
             } else {
                 first_draw
@@ -663,7 +675,9 @@ fn pass(
                 cancelled = true;
                 return Ok(Break(None));
             }
-            if first_draw {
+            if opening {
+                controls.paused.store(false, Relaxed);
+            } else if first_draw {
                 first_draw = false;
                 controls.paused.store(paused, Relaxed);
                 if measure {
@@ -746,6 +760,8 @@ fn pass(
             )
         } else if paused {
             Duration::from_millis(32)
+        } else if opening {
+            Duration::from_micros(500)
         } else if let Some(f) = &next {
             Duration::from_micros((f.pts - clock - 600).max(hold_us).clamp(500, 40_000) as u64)
         } else if done {
@@ -877,6 +893,33 @@ mod tests {
         );
         assert_eq!(destination(Key::Home, false, 35_000_000, None), Some(0));
         assert_eq!(destination(Key::Digit5, false, 0, None), None);
+    }
+    #[test]
+    fn video_origin_waits_for_playback_and_not_just_the_callback() {
+        let silence = Stamp::default();
+        assert!(silence.awaiting_audio(12_000));
+        let active = Stamp {
+            wall: 20_000,
+            end: 10_000,
+            rendered: 480,
+            ..silence
+        };
+        assert!(active.awaiting_audio(19_999));
+        assert!(!active.awaiting_audio(20_000));
+        let next = Stamp {
+            wall: 30_000,
+            start: 10_000,
+            end: 20_000,
+            ..active
+        };
+        assert!(!next.awaiting_audio(20_000));
+        assert!(
+            !Stamp {
+                eof: true,
+                ..silence
+            }
+            .awaiting_audio(0)
+        );
     }
     #[test]
     fn audio_clock_latency_starvation_and_tail() {

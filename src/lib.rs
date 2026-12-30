@@ -138,6 +138,23 @@ enum Reader {
 
 const FULL_HD: u32 = 1920 * 1080;
 const UHD: u32 = 3840 * 2160;
+const UHD_BYTES: usize = 64 * 1024 * 1024;
+
+// Après le premier lot, la file peut absorber une pointe de coût de décodage
+// à un changement de plan. Une place reste libre pour l’image en préparation.
+// Taille nominale en 4:2:0 à huit bits, hors références internes du codec.
+fn uhd_slots(pixels: u32, hevc: bool) -> usize {
+    let bytes = if hevc { 2 * UHD_BYTES } else { UHD_BYTES };
+    (bytes / 3 * 2 / pixels as usize).saturating_sub(1)
+}
+
+#[test]
+fn uhd_lookahead_is_bounded_by_resolution() {
+    assert_eq!(uhd_slots(UHD, false), 4);
+    assert_eq!(uhd_slots(UHD, true), 9);
+    assert_eq!(uhd_slots(UHD * 4, true), 1);
+    assert_eq!(uhd_slots(UHD * 16, true), 0);
+}
 
 // La sélection ne concerne que les fichiers. Le direct et les fragments
 // ont local_pixels() == 0 et gardent leur chemin à faible latence.
@@ -592,17 +609,14 @@ impl Input {
         let hd = full_hd || (tv_file && pixels == 1280 * 720);
         // Sur A8, le premier changement de plan AVC épuise une réserve
         // de six images. La file peut continuer à se remplir après l’amorçage.
-        let avc_full_hd = full_hd
-            && self
-                .track
-                .codec_params
-                .as_ref()
-                .and_then(|p| p.video())
-                .is_some_and(|p| p.codec == CODEC_ID_H264);
-        // Après amorçage, envoyer chaque image prête sans attendre la fin
-        // du lot. Compter 1,5 octet par pixel en YUV 4:2:0 et réserver une
-        // place pour la prochaine image. La file contient quatre images en 4K.
-        const UHD_BYTES: usize = 64 * 1024 * 1024;
+        let codec = self
+            .track
+            .codec_params
+            .as_ref()
+            .and_then(|p| p.video())
+            .map(|p| p.codec);
+        let avc_full_hd = full_hd && codec == Some(CODEC_ID_H264);
+        // Le plafond d’amorçage reste identique pour les deux codecs.
         let slots = if group.is_some() {
             2
         } else if full_hd {
@@ -610,7 +624,7 @@ impl Input {
         } else if hd {
             5
         } else if mac_uhd {
-            (UHD_BYTES / 3 * 2 / pixels as usize).saturating_sub(1)
+            uhd_slots(pixels, codec == Some(CODEC_ID_HEVC))
         } else {
             0
         };

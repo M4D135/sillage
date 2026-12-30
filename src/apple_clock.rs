@@ -16,6 +16,22 @@ pub(crate) fn video_worker() {
 /// Attente bloquante sans boucle active. Reprendre l’attente standard
 /// en cas d'interruption ou de base de temps indisponible.
 pub(crate) fn wait_until(due: std::time::Instant) {
+    // Sur Mac, la coalescence des temporisateurs peut retarder le réveil
+    // de plusieurs millisecondes après une attente de 40 ms. Réduire la
+    // dernière attente en trois étapes au plus, toutes bloquantes. La date
+    // finale reste absolue même si le fil a été préempté entre deux étapes.
+    #[cfg(target_os = "macos")]
+    for _ in 0..3 {
+        let left = due.saturating_duration_since(std::time::Instant::now());
+        if left <= std::time::Duration::from_micros(300) {
+            break;
+        }
+        sleep_until(due - left / 5);
+    }
+    sleep_until(due);
+}
+
+fn sleep_until(due: std::time::Instant) {
     use std::{sync::OnceLock, time::Instant};
     #[repr(C)]
     #[derive(Default)]
