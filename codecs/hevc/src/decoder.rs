@@ -900,6 +900,7 @@ pub struct Decoder {
     /// Frame threading: the threads pictures decode on (created with the
     /// first picture).
     workers: Option<crate::parallel::ThreadPool>,
+    worker_init: Option<fn()>,
     output_queue: crate::output::OutputQueue,
     /// Decoding-order mode: frames ready but not yet returned. A call can
     /// finish two pictures (an incomplete earlier one, then its own), and
@@ -1310,6 +1311,13 @@ impl Decoder {
     /// ```
     pub fn with_threads(mut self, threads: usize) -> Self {
         self.threads = threads.max(1);
+        self
+    }
+
+    /// Configure a non-panicking initializer for each persistent picture
+    /// worker. Set before the first picture. Existing workers are unchanged.
+    pub fn with_worker_init(mut self, init: fn()) -> Self {
+        self.worker_init = Some(init);
         self
     }
 
@@ -1904,7 +1912,11 @@ impl Decoder {
                 self.next_picture_id += 1;
                 // `threads` pictures in flight plus the one receiving slices.
                 let workers = self.workers.get_or_insert_with(|| {
-                    crate::parallel::ThreadPool::new(self.threads + 1, "rust_h265 picture")
+                    crate::parallel::ThreadPool::new(
+                        self.threads + 1,
+                        "rust_h265 picture",
+                        self.worker_init.unwrap_or(|| {}),
+                    )
                 });
                 PictureSide::Thread(Box::new(start_picture_thread(
                     workers,

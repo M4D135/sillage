@@ -7,6 +7,12 @@ Les deux bibliothèques sont des versions locales modifiées. Les versions des p
 | [rust_h264 0.6.1](https://github.com/roticv/rust_h264/tree/64363352b2796624da4d86b7b4ee3ff2ba9f69e7) · [MIT](avc/LICENSE-MIT) · [Apache-2.0](avc/LICENSE-APACHE) | `49a852e1544c48fba7d072620420c602f195092e3774655584ef5e4e6fd056a9` |
 | [rust_h265 0.5.0](https://github.com/roticv/rust_h265/tree/81ac0ad248ce9e7edd74a7410db0daa147d68d25) · [MIT](hevc/LICENSE-MIT) · [Apache-2.0](hevc/LICENSE-APACHE) | `136c8cbd70fc2e95b3d40a089a06f8af6a5d913aae29954ef26faf78369773f6` |
 
+## 30 décembre 2026 · Restitution UHD sur Mac
+
+- H.264, `avc/src/picture_sync.rs`. Un lecteur en attente enregistre la première ligne dont il a besoin. L’écrivain publie toujours sa progression. Il prend le verrou pour réveiller les lecteurs quand la première demande est satisfaite. Une vérification sous verrou après inscription évite de manquer un réveil. Un test couvre plusieurs demandes simultanées, dont deux pour la même ligne et une au-delà de la fin de l’image.
+- H.264, `avc/src/threading.rs`, et HEVC, `hevc/src/decoder.rs` et `parallel.rs`. Le lecteur peut initialiser chacun des fils permanents de décodage. Sur le bureau macOS, il demande la même classe de service que pour le fil qui prépare les images. Sans initialisation particulière, les appels existants conservent leur comportement.
+- HEVC, `hevc/src/inter_pred.rs`. Sur AArch64 avec NEON, la seconde passe verticale des filtres à quatre et huit coefficients traite quatre échantillons signés à la fois. Deux sommes sur 32 bits précèdent le décalage de six bits. Cette voie exige une largeur multiple de quatre et vérifie l’étendue de la source avant les lectures SIMD. Le test différentiel inclut des pas impairs, les deux extrêmes signés et des sentinelles autour de la sortie.
+
 ## 30 décembre 2026 · Interpolation HEVC
 
 La fonction `fractional_row` de `hevc/src/inter_pred.rs` utilise les opérations NEON de Rust sur AArch64. Pour les phases fractionnaires des tables 8-12 et 8-13, le signe de chaque coefficient est fixe. Le calcul élargit les octets lors des produits et additionne ou soustrait les termes sur seize bits. La somme des valeurs absolues est bornée par 112 × 255. Les accès vérifient la portée du dernier coefficient et la largeur complète avant de lire les vecteurs.

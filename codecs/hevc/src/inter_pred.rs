@@ -492,6 +492,28 @@ fn filter_v_i16<const N: usize>(
     shift: u32,
 ) {
     let w = out.len();
+    #[cfg(all(target_arch = "aarch64", target_feature = "neon"))]
+    if shift == 6 && w.is_multiple_of(4) && matches!(N, 4 | 8) {
+        let input = &src[base..];
+        let span = stride.checked_mul(N - 1).unwrap();
+        assert!(w <= input.len() && span <= input.len() - w);
+        // SAFETY: for each four-word output, even the final load at
+        // x + (N - 1) * stride ends within the checked input slice.
+        unsafe {
+            use core::arch::aarch64::*;
+            for (c, dst) in out.as_chunks_mut::<4>().0.iter_mut().enumerate() {
+                let at = |k: usize| vld1_s16(input.as_ptr().add(c * 4 + k * stride));
+                let mut a = vmull_n_s16(at(0), f[0]);
+                let mut b = vmull_n_s16(at(1), f[1]);
+                for k in (2..N).step_by(2) {
+                    a = vmlal_n_s16(a, at(k), f[k]);
+                    b = vmlal_n_s16(b, at(k + 1), f[k + 1]);
+                }
+                vst1_s16(dst.as_mut_ptr(), vshrn_n_s32::<6>(vaddq_s32(a, b)));
+            }
+        }
+        return;
+    }
     let rows: [&[i16]; N] = std::array::from_fn(|k| &src[base + k * stride..][..w]);
     // Tap-major over fixed 8-lane chunks: the i32 accumulators stay in
     // registers (no per-row array to initialise) and each tap is one
@@ -1921,6 +1943,33 @@ mod tests {
                                 .sum();
                             assert_eq!(i32::from(out[x]), expected);
                         }
+                    }
+                }
+            }
+        }
+        check(&QPEL_FILTER);
+        check(&EPEL_FILTER);
+    }
+
+    #[test]
+    fn vertical_intermediate_matches_signed_sum_with_odd_pitch() {
+        fn check<const N: usize>(filters: &[[i16; N]]) {
+            for w in [2, 4, 6, 8, 12, 16, 24, 32, 48, 64] {
+                let pitch = w + 3;
+                let input: Vec<_> = (0..1 + (N - 1) * pitch + w)
+                    .map(|x| [i16::MIN, i16::MAX, -123, 42, (x * 131) as i16][x % 5])
+                    .collect();
+                for f in &filters[1..] {
+                    let mut out = vec![12345; w + 2];
+                    filter_v_i16(&mut out[1..=w], &input, 1, pitch, f, 6);
+                    assert_eq!((out[0], out[w + 1]), (12345, 12345));
+                    for x in 1..=w {
+                        let sum: i32 = f
+                            .iter()
+                            .enumerate()
+                            .map(|(k, &c)| i32::from(c) * i32::from(input[x + k * pitch]))
+                            .sum();
+                        assert_eq!(out[x], (sum >> 6) as i16);
                     }
                 }
             }

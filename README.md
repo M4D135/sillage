@@ -1,52 +1,53 @@
 # [Sillage Rust](GUIDE.md) vs [VLC](TIERS.md)
 
-## Comparatif
+## [Comparatif](LECTURE-4K.md)
 
 **Sillage / VLC** dans chaque case. En gras, le coût ou le délai le plus bas, ou le plus grand nombre de victoires. Les scores comptent les duels gagnés sur la métrique indiquée, indépendamment des pertes. Un tiret indique une mesure absente. Films de 8 s à 25 images/s, décodage logiciel, 30 décembre 2026.
 
 | Victoires sur 12 · Rust / VLC | CPU stabilisé | CPU total | Pic mémoire | Démarrage | Temps écoulé |
 |---|---:|---:|---:|---:|---:|
-| Mac M5 · mémoire | 3 / **9** | **11** / 1 | **12** / 0 | **12** / 0 | **12** / 0 |
-| Mac M5 · fenêtre et son | 4 / **8** | **8** / 4 | **11** / 1 | **12** / 0 | **11** / 1 |
+| Mac M5 · mémoire 1 | 2 / **10** | **9** / 3 | **12** / 0 | **12** / 0 | **12** / 0 |
+| Mac M5 · mémoire 2 | 6 / 6 | **11** / 1 | **12** / 0 | **12** / 0 | **12** / 0 |
+| Mac M5 · fenêtre et son | 4 / **8** | **12** / 0 | **12** / 0 | **12** / 0 | **12** / 0 |
 
-Médianes de trois lectures, sauf en 4K sur Apple TV où il y a un passage par lecteur. Les échauffements Mac sont exclus. Un écart négatif favorise Rust. Les images et incidents cumulés couvrent tous les passages mesurés. Les compteurs de VLC ne garantissent pas des images distinctes. Le démarrage correspond au premier rappel vidéo en mémoire et au signal de lecture en fenêtre. Les pourcentages CPU sont rapportés à un cœur et peuvent dépasser 100 %.
+Les deux séries en mémoire utilisent les mêmes exécutables. La seconde a démarré à charge plus faible, avec le Mac verrouillé pendant une partie des mesures. Médianes de trois lectures, sauf en 4K sur Apple TV où il y a un passage par lecteur. Les échauffements Mac sont exclus. Un écart négatif favorise Rust. Les images et incidents cumulés couvrent tous les passages mesurés. Les compteurs de VLC ne garantissent pas des images distinctes. Le démarrage correspond au premier rappel vidéo en mémoire et au signal de lecture en fenêtre. Les pourcentages CPU sont rapportés à un cœur et peuvent dépasser 100 %.
 
-### Mac M5 · mémoire
+### Mac M5 · mémoire 1
 
-[Sillage et libVLC 3.0.24](mesures/perf-18.jsonl) en RGB, sans son. CPU et cadence entre les rappels 10 et 185. Sillage a livré 2 400 images, dont 2 en retard. VLC a émis 2 388 rappels.
+[Sillage et libVLC 3.0.24](mesures/perf-19.jsonl) en RGB, sans son. CPU et cadence entre les rappels 10 et 185. Sillage a livré 2 400 images, dont une avec 60 ms de retard. VLC a émis 2 389 rappels.
 
 | Rust / VLC | H.264 1080p | HEVC 1080p | H.264 4K | HEVC 4K |
 |---|---:|---:|---:|---:|
-| CPU stabilisé (s) | 1,66 / **1,41** | **1,04** / 1,58 | 4,76 / **3,89** | 6,94 / **4,58** |
-| Écart CPU Rust | +17,7 % | −34,2 % | +22,4 % | +51,5 % |
-| CPU total (s) | **2,03** / 3,71 | **1,32** / 3,17 | **5,54** / 6,20 | **8,11** / 8,27 |
-| Pic mémoire (Mio) | **142,8** / 222,6 | **138,0** / 255,0 | **370,2** / 635,5 | **405,2** / 772,3 |
-| Démarrage (ms) | **170,9** / 2 395,7 | **113,6** / 839,8 | **247,2** / 764,1 | **250,5** / 1 484,1 |
-| Temps écoulé (s) | **8,16** / 12,36 | **8,08** / 9,39 | **8,22** / 9,37 | **8,23** / 10,54 |
-| Cadence centrale (i/s) | 25,00 / 25,01 | 25,00 / 25,01 | 25,00 / 25,01 | 25,01 / 25,01 |
-| Images ou rappels cumulés | 600 / 597 | 600 / 597 | 600 / 597 | 600 / 597 |
-| Retard maximal (ms) | 32,86 / — | 94,55 / — | 5,76 / — | 12,15 / — |
-| Retards ≥ 40 ms | 0 / — | 2 / — | 0 / — | 0 / — |
-| Duels CPU stabilisé | 1 / **2** | **2** / 1 | 0 / **3** | 0 / **3** |
+| CPU stabilisé (s) | 1,85 / **1,38** | 1,40 / 1,40 | 8,86 / **4,65** | 5,27 / **3,54** |
+| Écart CPU Rust | +34,1 % | 0,0 % | +90,5 % | +48,9 % |
+| CPU total (s) | **2,31** / 4,32 | **1,82** / 4,20 | 10,44 / **8,55** | **6,16** / 7,53 |
+| Pic mémoire (Mio) | **139,9** / 222,5 | **137,5** / 255,1 | **490,6** / 634,8 | **389,2** / 771,1 |
+| Démarrage (ms) | **219,7** / 4 272,6 | **226,3** / 4 036,0 | **375,7** / 2 225,7 | **138,5** / 1 252,5 |
+| Temps écoulé (s) | **8,19** / 13,29 | **8,20** / 12,91 | **8,36** / 14,71 | **8,11** / 10,21 |
+| Cadence centrale (i/s) | 25,00 / 25,01 | 25,00 / 25,01 | 25,00 / 25,00 | 25,00 / 25,00 |
+| Images ou rappels cumulés | 600 / 598 | 600 / 597 | 600 / 597 | 600 / 597 |
+| Retard maximal (ms) | 8,58 / — | 5,65 / — | 60,00 / — | 5,23 / — |
+| Retards ≥ 40 ms | 0 / — | 0 / — | 1 / — | 0 / — |
+| Duels CPU stabilisé | 0 / **3** | **2** / 1 | 0 / **3** | 0 / **3** |
 
 <details>
 <summary>CPU détaillé, mémoire, cadence et compteurs de restitution</summary>
 
 | Rust / VLC | H.264 1080p | HEVC 1080p | H.264 4K | HEVC 4K |
 |---|---:|---:|---:|---:|
-| CPU stabilisé (% d’un cœur) | 23,7 / 20,1 | 14,9 / 22,6 | 68,0 / 55,6 | 99,2 / 65,4 |
-| CPU moyen (% d’un cœur) | 24,9 / 35,7 | 16,3 / 30,5 | 67,3 / 66,2 | 99,2 / 75,9 |
-| CPU utilisateur (s) | 1,981 / 3,428 | 1,304 / 2,999 | 5,388 / 5,951 | 7,845 / 7,794 |
-| CPU système (s) | 0,052 / 0,285 | 0,018 / 0,176 | 0,153 / 0,247 | 0,221 / 0,501 |
-| Écart CPU total Rust | −45,2 % | −58,4 % | −10,6 % | −1,9 % |
-| Écart mémoire Rust | −35,9 % | −45,9 % | −41,7 % | −47,5 % |
-| Écart démarrage Rust | −92,9 % | −86,5 % | −67,6 % | −83,1 % |
+| CPU stabilisé (% d’un cœur) | 26,4 / 19,7 | 20,0 / 20,0 | 126,6 / 66,4 | 75,3 / 50,6 |
+| CPU moyen (% d’un cœur) | 28,2 / 32,5 | 22,1 / 30,1 | 124,9 / 59,3 | 76,0 / 73,6 |
+| CPU utilisateur (s) | 2,266 / 3,983 | 1,789 / 3,884 | 10,014 / 8,056 | 6,079 / 7,152 |
+| CPU système (s) | 0,046 / 0,333 | 0,025 / 0,311 | 0,321 / 0,487 | 0,081 / 0,337 |
+| Écart CPU total Rust | −46,5 % | −56,6 % | +22,1 % | −18,2 % |
+| Écart mémoire Rust | −37,1 % | −46,1 % | −22,7 % | −49,5 % |
+| Écart démarrage Rust | −94,9 % | −94,4 % | −83,1 % | −88,9 % |
 | Images ou rappels par lecture | 200 / 199 | 200 / 199 | 200 / 199 | 200 / 199 |
 | Compteur interne vidéo | 200 / 401 | 200 / 401 | 200 / 401 | 200 / 401 |
 | Tampons libérés | 200 / 199 | 200 / 199 | 200 / 199 | 200 / 199 |
-| Cadence globale avec démarrage (i/s) | 24,52 / 16,10 | 24,74 / 21,20 | 24,32 / 21,24 | 24,30 / 18,89 |
-| Charge Mac au début | 8,47 / 9,12 | 9,69 / 9,24 | 5,12 / 4,87 | 7,57 / 9,47 |
-| Charge Mac à la fin | 7,77 / 10,87 | 9,24 / 8,43 | 4,87 / 4,74 | 9,47 / 9,63 |
+| Cadence globale avec démarrage (i/s) | 24,42 / 14,98 | 24,39 / 15,41 | 23,93 / 13,53 | 24,66 / 19,48 |
+| Charge Mac au début | 9,32 / 9,07 | 8,19 / 8,09 | 12,89 / 13,61 | 10,21 / 9,71 |
+| Charge Mac à la fin | 9,07 / 9,32 | 8,09 / 8,06 | 14,18 / 12,89 | 9,71 / 9,19 |
 
 </details>
 
@@ -56,66 +57,126 @@ Médianes de trois lectures, sauf en 4K sur Apple TV où il y a un passage par l
 
 | Film | N° | CPU stabilisé (s) | CPU total (s) | Pic (Mio) | Début (ms) | Images / rappels | Cadence (i/s) |
 |---|---:|---:|---:|---:|---:|---:|---:|
-| H.264 1080p | 1 | 1,66 / **1,43** | **2,03** / 3,44 | 139 / 221 | 171 / 906 | 200 / 199 | 25,00 / 25,01 |
-| H.264 1080p | 2 | **1,33** / 1,41 | **1,66** / 3,71 | 143 / 223 | 137 / 2 396 | 200 / 199 | 25,00 / 25,00 |
-| H.264 1080p | 3 | 2,01 / **1,40** | **2,35** / 4,74 | 160 / 223 | 275 / 2 750 | 200 / 199 | 25,01 / 25,01 |
-| HEVC 1080p | 1 | 0,96 / **0,87** | **1,22** / 2,57 | 117 / 255 | 114 / 840 | 200 / 199 | 25,00 / 25,02 |
-| HEVC 1080p | 2 | **1,04** / 1,74 | **1,32** / 3,54 | 146 / 255 | 115 / 3 053 | 200 / 199 | 25,00 / 25,01 |
-| HEVC 1080p | 3 | **1,25** / 1,58 | **1,52** / 3,17 | 138 / 255 | 107 / 723 | 200 / 199 | 25,01 / 25,01 |
-| H.264 4K | 1 | 4,83 / **3,89** | **5,55** / 6,20 | 306 / 637 | 225 / 759 | 200 / 199 | 25,00 / 25,01 |
-| H.264 4K | 2 | 4,67 / **3,36** | **5,45** / 5,96 | 383 / 635 | 247 / 850 | 200 / 199 | 24,99 / 25,00 |
-| H.264 4K | 3 | 4,76 / **4,03** | **5,54** / 6,32 | 370 / 634 | 270 / 764 | 200 / 199 | 25,00 / 25,01 |
-| HEVC 4K | 1 | 6,94 / **4,25** | 8,11 / **7,99** | 398 / 772 | 195 / 1 484 | 200 / 199 | 25,02 / 25,01 |
-| HEVC 4K | 2 | 7,22 / **4,91** | **8,42** / 9,14 | 405 / 774 | 276 / 5 698 | 200 / 199 | 25,01 / 25,01 |
-| HEVC 4K | 3 | 5,64 / **4,58** | **6,80** / 8,27 | 415 / 771 | 251 / 1 445 | 200 / 199 | 25,00 / 25,00 |
+| H.264 1080p | 1 | 1,80 / **1,34** | **2,30** / 4,19 | 136 / 223 | 221 / 1 332 | 200 / 199 | 24,99 / 25,01 |
+| H.264 1080p | 2 | 1,93 / **1,38** | **2,39** / 4,35 | 146 / 222 | 220 / 4 273 | 200 / 200 | 25,00 / 25,02 |
+| H.264 1080p | 3 | 1,85 / **1,42** | **2,31** / 4,32 | 140 / 222 | 212 / 4 274 | 200 / 199 | 25,01 / 25,00 |
+| HEVC 1080p | 1 | **1,30** / 1,40 | **1,73** / 4,20 | 138 / 255 | 226 / 1 211 | 200 / 199 | 25,01 / 25,01 |
+| HEVC 1080p | 2 | **1,40** / 1,56 | **1,82** / 4,57 | 141 / 230 | 262 / 11 478 | 200 / 199 | 25,00 / 25,01 |
+| HEVC 1080p | 3 | 1,52 / **1,31** | **1,94** / 3,88 | 130 / 257 | 194 / 4 036 | 200 / 199 | 24,99 / 25,01 |
+| H.264 4K | 1 | 9,18 / **4,70** | 10,96 / **8,73** | 488 / 636 | 636 / 2 226 | 200 / 199 | 25,01 / 25,01 |
+| H.264 4K | 2 | 8,86 / **4,65** | 10,44 / **8,55** | 491 / 635 | 376 / 15 018 | 200 / 199 | 25,00 / 25,00 |
+| H.264 4K | 3 | 6,79 / **4,15** | 8,17 / **7,60** | 535 / 634 | 324 / 1 266 | 200 / 199 | 25,00 / 25,00 |
+| HEVC 4K | 1 | 5,29 / **4,17** | **6,59** / 8,13 | 407 / 772 | 423 / 1 253 | 200 / 199 | 25,00 / 25,00 |
+| HEVC 4K | 2 | 5,27 / **3,54** | **6,16** / 7,53 | 385 / 771 | 138 / 1 455 | 200 / 199 | 25,00 / 25,00 |
+| HEVC 4K | 3 | 4,30 / **3,53** | **5,11** / 7,02 | 389 / 771 | 135 / 1 169 | 200 / 199 | 25,00 / 25,00 |
 
 </details>
 
-### Mac M5 · fenêtre et son
+### Mac M5 · mémoire 2
 
-[Sillage et libVLC 3.0.24](mesures/fenetre-18.jsonl) sur une surface de 1 920 × 1 080, son stéréo actif. CPU stabilisé entre 0,6 et 7,4 s. Les 153 sauts de Sillage concernent deux lectures H.264 4K. VLC déclare 167 images affichées par lecture et zéro perte.
+[Sillage et libVLC 3.0.24](mesures/perf-19b.jsonl) en RGB, sans son. CPU et cadence entre les rappels 10 et 185. Sillage a livré 2 400 images sans retard de 40 ms ou plus. VLC a émis 2 389 rappels.
 
 | Rust / VLC | H.264 1080p | HEVC 1080p | H.264 4K | HEVC 4K |
 |---|---:|---:|---:|---:|
-| CPU stabilisé (s) | 1,53 / **1,49** | **1,74** / 1,81 | 6,41 / **4,16** | 6,00 / **4,42** |
-| Écart CPU Rust | +2,7 % | −3,9 % | +54,1 % | +35,7 % |
-| CPU total (s) | **2,03** / 3,44 | **2,50** / 5,47 | 9,51 / **7,24** | 8,15 / **7,51** |
-| Pic mémoire (Mio) | **246,2** / 264,8 | **275,5** / 294,2 | **544,3** / 654,0 | **599,9** / 772,4 |
-| Démarrage (ms) | **291,5** / 910,2 | **605,4** / 1 826,1 | **708,5** / 858,9 | **571,8** / 805,1 |
-| Temps écoulé (s) | **8,36** / 9,67 | **8,70** / 11,75 | **9,27** / 9,89 | **8,64** / 9,68 |
-| Images ou rappels cumulés | 600 / 501 | 600 / 501 | 447 / 501 | 600 / 501 |
-| Retard maximal (ms) | 0,61 / — | 22,94 / — | 1 494,28 / — | 0,62 / — |
-| Sauts Rust / pertes VLC | 0 / 0 | 0 / 0 | 153 / 0 | 0 / 0 |
-| Sous-alimentations Rust / tampons perdus VLC | 0 / 0 | 0 / 0 | 0 / 0 | 0 / 0 |
-| Duels CPU stabilisé | **2** / 1 | **2** / 1 | 0 / **3** | 0 / **3** |
+| CPU stabilisé (s) | **1,63** / 1,86 | **1,28** / 1,48 | 5,01 / **3,65** | 4,18 / **3,87** |
+| Écart CPU Rust | −12,4 % | −13,5 % | +37,3 % | +8,0 % |
+| CPU total (s) | **1,94** / 3,51 | **1,56** / 3,13 | **5,86** / 6,12 | **5,02** / 6,47 |
+| Pic mémoire (Mio) | **140,0** / 223,3 | **134,2** / 255,6 | **465,5** / 635,4 | **380,8** / 769,6 |
+| Démarrage (ms) | **117,3** / 729,7 | **103,1** / 737,0 | **169,3** / 787,6 | **141,8** / 830,6 |
+| Temps écoulé (s) | **8,09** / 9,27 | **8,08** / 9,32 | **8,14** / 9,36 | **8,12** / 9,44 |
+| Cadence centrale (i/s) | 25,00 / 25,01 | 25,00 / 25,01 | 25,00 / 25,01 | 25,00 / 25,01 |
+| Images ou rappels cumulés | 600 / 597 | 600 / 597 | 600 / 597 | 600 / 598 |
+| Retard maximal (ms) | 5,08 / — | 5,10 / — | 16,18 / — | 5,09 / — |
+| Retards ≥ 40 ms | 0 / — | 0 / — | 0 / — | 0 / — |
+| Duels CPU stabilisé | **3** / 0 | **3** / 0 | 0 / **3** | 0 / **3** |
 
 <details>
 <summary>CPU détaillé, mémoire, cadence et compteurs de restitution</summary>
 
 | Rust / VLC | H.264 1080p | HEVC 1080p | H.264 4K | HEVC 4K |
 |---|---:|---:|---:|---:|
-| CPU stabilisé (% d’un cœur) | 22,5 / 21,9 | 25,6 / 26,6 | 94,2 / 61,2 | 88,3 / 65,0 |
-| CPU moyen (% d’un cœur) | 24,3 / 35,6 | 29,1 / 44,1 | 95,6 / 73,2 | 94,2 / 77,8 |
-| CPU utilisateur (s) | 1,938 / 3,172 | 2,368 / 4,934 | 9,162 / 6,891 | 7,806 / 7,180 |
-| CPU système (s) | 0,094 / 0,275 | 0,128 / 0,537 | 0,329 / 0,356 | 0,341 / 0,350 |
-| Écart CPU total Rust | −41,0 % | −54,4 % | +31,3 % | +8,6 % |
-| Écart mémoire Rust | −7,0 % | −6,4 % | −16,8 % | −22,3 % |
-| Écart démarrage Rust | −68,0 % | −66,8 % | −17,5 % | −29,0 % |
-| Images ou rappels par lecture | 200 / 167 | 200 / 167 | 137 / 167 | 200 / 167 |
+| CPU stabilisé (% d’un cœur) | 23,3 / 26,6 | 18,3 / 21,2 | 71,6 / 52,2 | 59,7 / 55,3 |
+| CPU moyen (% d’un cœur) | 23,9 / 37,9 | 19,3 / 33,7 | 72,0 / 64,4 | 61,8 / 68,6 |
+| CPU utilisateur (s) | 1,897 / 3,325 | 1,535 / 2,945 | 5,723 / 5,846 | 4,929 / 6,216 |
+| CPU système (s) | 0,040 / 0,188 | 0,021 / 0,190 | 0,143 / 0,241 | 0,115 / 0,258 |
+| Écart CPU total Rust | −44,8 % | −50,4 % | −4,1 % | −22,4 % |
+| Écart mémoire Rust | −37,3 % | −47,5 % | −26,7 % | −50,5 % |
+| Écart démarrage Rust | −83,9 % | −86,0 % | −78,5 % | −82,9 % |
+| Images ou rappels par lecture | 200 / 199 | 200 / 199 | 200 / 199 | 200 / 199 |
+| Compteur interne vidéo | 200 / 401 | 200 / 401 | 200 / 401 | 200 / 401 |
+| Tampons libérés | 200 / 199 | 200 / 199 | 200 / 199 | 200 / 199 |
+| Cadence globale avec démarrage (i/s) | 24,71 / 21,46 | 24,76 / 21,36 | 24,56 / 21,26 | 24,62 / 21,08 |
+| Charge Mac au début | 3,24 / 2,97 | 2,52 / 2,74 | 2,87 / 3,59 | 4,40 / 4,58 |
+| Charge Mac à la fin | 2,97 / 2,91 | 2,52 / 2,48 | 3,55 / 3,82 | 4,53 / 4,59 |
+
+</details>
+
+
+<details>
+<summary>12 passages comparés un à un</summary>
+
+| Film | N° | CPU stabilisé (s) | CPU total (s) | Pic (Mio) | Début (ms) | Images / rappels | Cadence (i/s) |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| H.264 1080p | 1 | **1,65** / 1,84 | **1,97** / 3,57 | 155 / 223 | 117 / 794 | 200 / 199 | 24,99 / 25,02 |
+| H.264 1080p | 2 | **1,55** / 1,86 | **1,90** / 3,46 | 137 / 223 | 142 / 730 | 200 / 199 | 25,01 / 25,01 |
+| H.264 1080p | 3 | **1,63** / 1,92 | **1,94** / 3,51 | 140 / 223 | 116 / 710 | 200 / 199 | 25,00 / 25,01 |
+| HEVC 1080p | 1 | **1,20** / 1,41 | **1,47** / 3,02 | 134 / 255 | 102 / 724 | 200 / 199 | 25,02 / 25,00 |
+| HEVC 1080p | 2 | **1,42** / 1,82 | **1,72** / 3,65 | 133 / 256 | 126 / 837 | 200 / 199 | 25,00 / 25,01 |
+| HEVC 1080p | 3 | **1,28** / 1,48 | **1,56** / 3,13 | 134 / 258 | 103 / 737 | 200 / 199 | 25,00 / 25,01 |
+| H.264 4K | 1 | 4,95 / **3,90** | **5,77** / 6,18 | 450 / 633 | 169 / 772 | 200 / 199 | 25,00 / 25,01 |
+| H.264 4K | 2 | 5,01 / **3,65** | **5,86** / 6,12 | 474 / 635 | 169 / 843 | 200 / 199 | 25,00 / 25,01 |
+| H.264 4K | 3 | 5,09 / **3,63** | 5,96 / **5,92** | 465 / 635 | 169 / 788 | 200 / 199 | 25,00 / 25,00 |
+| HEVC 4K | 1 | 4,04 / **3,87** | **4,75** / 6,45 | 381 / 768 | 126 / 814 | 200 / 199 | 25,00 / 25,01 |
+| HEVC 4K | 2 | 4,18 / **3,91** | **5,02** / 6,47 | 377 / 770 | 142 / 831 | 200 / 199 | 25,00 / 25,01 |
+| HEVC 4K | 3 | 4,37 / **3,76** | **5,62** / 6,96 | 403 / 770 | 459 / 853 | 200 / 200 | 24,98 / 25,01 |
+
+</details>
+
+### Mac M5 · fenêtre et son
+
+[Sillage et libVLC 3.0.24](mesures/fenetre-19.jsonl) sur une surface de 1 920 × 1 080, son stéréo actif. CPU stabilisé entre 0,6 et 7,4 s. Sillage a présenté 2 400 images sur 2 400, sans saut ni sous-alimentation audio. VLC déclare 0 pertes vidéo.
+
+| Rust / VLC | H.264 1080p | HEVC 1080p | H.264 4K | HEVC 4K |
+|---|---:|---:|---:|---:|
+| CPU stabilisé (s) | 1,17 / **1,16** | **1,31** / 2,14 | 4,93 / **4,22** | 4,27 / **4,20** |
+| Écart CPU Rust | +0,9 % | −38,8 % | +16,8 % | +1,7 % |
+| CPU total (s) | **1,75** / 3,15 | **1,78** / 4,00 | **6,33** / 6,86 | **5,47** / 6,96 |
+| Pic mémoire (Mio) | **232,2** / 261,7 | **243,8** / 291,4 | **616,1** / 643,7 | **560,2** / 770,7 |
+| Démarrage (ms) | **382,1** / 863,6 | **277,5** / 760,5 | **359,8** / 737,2 | **299,6** / 758,1 |
+| Temps écoulé (s) | **8,45** / 9,77 | **8,35** / 9,54 | **8,45** / 9,58 | **8,38** / 9,58 |
+| Images ou rappels cumulés | 600 / 501 | 600 / 501 | 600 / 502 | 600 / 501 |
+| Retard maximal (ms) | 0,61 / — | 0,63 / — | 0,62 / — | 0,93 / — |
+| Sauts Rust / pertes VLC | 0 / 0 | 0 / 0 | 0 / 0 | 0 / 0 |
+| Sous-alimentations Rust / tampons perdus VLC | 0 / 0 | 0 / 0 | 0 / 0 | 0 / 0 |
+| Duels CPU stabilisé | 1 / **2** | **3** / 0 | 0 / **3** | 0 / **3** |
+
+<details>
+<summary>CPU détaillé, mémoire, cadence et compteurs de restitution</summary>
+
+| Rust / VLC | H.264 1080p | HEVC 1080p | H.264 4K | HEVC 4K |
+|---|---:|---:|---:|---:|
+| CPU stabilisé (% d’un cœur) | 17,2 / 17,1 | 19,3 / 31,5 | 72,5 / 62,0 | 62,8 / 61,8 |
+| CPU moyen (% d’un cœur) | 20,7 / 32,8 | 21,3 / 42,0 | 74,9 / 71,6 | 64,8 / 72,7 |
+| CPU utilisateur (s) | 1,666 / 2,885 | 1,694 / 3,743 | 6,098 / 6,571 | 5,334 / 6,692 |
+| CPU système (s) | 0,085 / 0,269 | 0,076 / 0,257 | 0,261 / 0,293 | 0,134 / 0,283 |
+| Écart CPU total Rust | −44,5 % | −55,5 % | −7,8 % | −21,5 % |
+| Écart mémoire Rust | −11,3 % | −16,3 % | −4,3 % | −27,3 % |
+| Écart démarrage Rust | −55,8 % | −63,5 % | −51,2 % | −60,5 % |
+| Images ou rappels par lecture | 200 / 167 | 200 / 167 | 200 / 167 | 200 / 167 |
 | Compteur interne vidéo | — / 401 | — / 401 | — / 401 | — / 401 |
-| Images remises au rendu | 200 / — | 200 / — | 137 / — | 200 / — |
-| Images en surface partagée | 200 / — | 200 / — | 137 / — | 200 / — |
-| Durée média (ms) | 8 005,3 / 7 939,0 | 8 004,9 / 7 836,0 | 8 186,1 / 7 845,0 | 8 004,6 / 7 952,0 |
+| Images remises au rendu | 200 / — | 200 / — | 200 / — | 200 / — |
+| Images en surface partagée | 200 / — | 200 / — | 200 / — | 200 / — |
+| Durée média (ms) | 8 005,4 / 7 941,0 | 8 004,7 / 7 937,0 | 8 004,4 / 7 940,0 | 8 005,1 / 7 850,0 |
 | Fréquence audio (Hz) | 48 000 / — | 48 000 / — | 48 000 / — | 48 000 / — |
 | Trames audio envoyées | 384 000 / — | 384 000 / — | 384 000 / — | 384 000 / — |
 | Compteur interne audio | — / 751 | — / 751 | — / 751 | — / 751 |
 | Tampons audio joués | — / 375 | — / 375 | — / 375 | — / 375 |
 | Horodatages perdus | 0 / — | 0 / — | 0 / — | 0 / — |
 | Annulations | 0 / — | 0 / — | 0 / — | 0 / — |
-| Début mesure CPU (s) | 0,607 / 0,606 | 0,607 / 0,606 | 0,606 / 0,603 | 0,607 / 0,606 |
-| Fin mesure CPU (s) | 7,409 / 7,408 | 7,408 / 7,407 | 7,407 / 7,406 | 7,407 / 7,407 |
-| Charge Mac au début | 6,58 / 6,18 | 16,57 / 15,46 | 7,70 / 4,14 | 8,67 / 9,41 |
-| Charge Mac à la fin | 6,37 / 5,93 | 15,46 / 14,07 | 17,51 / 4,28 | 8,18 / 8,67 |
+| Début mesure CPU (s) | 0,606 / 0,602 | 0,607 / 0,608 | 0,607 / 0,602 | 0,606 / 0,606 |
+| Fin mesure CPU (s) | 7,404 / 7,406 | 7,408 / 7,409 | 7,406 / 7,407 | 7,407 / 7,408 |
+| Charge Mac au début | 6,29 / 5,71 | 3,63 / 3,72 | 5,48 / 5,48 | 4,39 / 4,47 |
+| Charge Mac à la fin | 5,71 / 5,14 | 3,63 / 3,72 | 5,48 / 5,48 | 4,32 / 4,47 |
 
 </details>
 
@@ -125,18 +186,18 @@ Médianes de trois lectures, sauf en 4K sur Apple TV où il y a un passage par l
 
 | Film | N° | CPU stabilisé (s) | CPU total (s) | Pic (Mio) | Début (ms) | Images / rappels | Sauts / pertes |
 |---|---:|---:|---:|---:|---:|---:|---:|
-| H.264 1080p | 1 | 1,53 / **1,49** | **2,03** / 3,44 | 262 / 262 | 286 / 917 | 200 / 167 | 0 / 0 |
-| H.264 1080p | 2 | **1,16** / 1,22 | **1,65** / 3,34 | 231 / 274 | 292 / 910 | 200 / 167 | 0 / 0 |
-| H.264 1080p | 3 | **1,66** / 2,06 | **2,21** / 3,91 | 246 / 265 | 294 / 778 | 200 / 167 | 0 / 0 |
-| HEVC 1080p | 1 | 1,74 / **1,63** | **2,50** / 4,67 | 255 / 294 | 508 / 1 235 | 200 / 167 | 0 / 0 |
-| HEVC 1080p | 2 | **1,75** / 1,81 | **2,59** / 5,47 | 291 / 294 | 605 / 5 469 | 200 / 167 | 0 / 0 |
-| HEVC 1080p | 3 | **1,41** / 2,17 | **2,38** / 6,21 | 276 / 294 | 671 / 1 826 | 200 / 167 | 0 / 0 |
-| H.264 4K | 1 | 4,99 / **3,82** | **6,19** / 6,73 | 587 / 652 | 418 / 821 | 200 / 167 | 0 / 0 |
-| H.264 4K | 2 | 6,41 / **4,16** | 9,51 / **7,24** | 544 / 654 | 767 / 859 | 137 / 167 | 63 / 0 |
-| H.264 4K | 3 | 7,66 / **4,91** | 9,90 / **8,89** | 468 / 662 | 708 / 1 292 | 110 / 167 | 90 / 0 |
-| HEVC 4K | 1 | 6,00 / **3,64** | 8,15 / **6,91** | 600 / 772 | 578 / 2 892 | 200 / 167 | 0 / 0 |
-| HEVC 4K | 2 | 4,81 / **4,42** | **6,01** / 7,53 | 578 / 775 | 322 / 805 | 200 / 167 | 0 / 0 |
-| HEVC 4K | 3 | 6,73 / **4,43** | 8,87 / **7,51** | 618 / 772 | 572 / 797 | 200 / 167 | 0 / 0 |
+| H.264 1080p | 1 | 1,15 / **1,09** | **1,75** / 3,15 | 226 / 262 | 382 / 988 | 200 / 167 | 0 / 0 |
+| H.264 1080p | 2 | **1,17** / 1,23 | **1,67** / 3,14 | 238 / 262 | 304 / 864 | 200 / 167 | 0 / 0 |
+| H.264 1080p | 3 | 1,25 / **1,16** | **2,00** / 3,50 | 232 / 260 | 528 / 787 | 200 / 167 | 0 / 0 |
+| HEVC 1080p | 1 | **1,60** / 2,14 | **2,03** / 4,00 | 244 / 291 | 284 / 756 | 200 / 167 | 0 / 0 |
+| HEVC 1080p | 2 | **0,98** / 2,15 | **1,45** / 4,01 | 236 / 291 | 254 / 761 | 200 / 167 | 0 / 0 |
+| HEVC 1080p | 3 | **1,31** / 1,99 | **1,78** / 3,81 | 250 / 291 | 277 / 771 | 200 / 167 | 0 / 0 |
+| H.264 4K | 1 | 4,88 / **4,21** | **6,33** / 6,75 | 632 / 644 | 357 / 725 | 200 / 168 | 0 / 0 |
+| H.264 4K | 2 | 5,05 / **4,28** | **6,52** / 6,95 | 616 / 643 | 360 / 750 | 200 / 167 | 0 / 0 |
+| H.264 4K | 3 | 4,93 / **4,22** | **6,19** / 6,86 | 608 / 645 | 362 / 737 | 200 / 167 | 0 / 0 |
+| HEVC 4K | 1 | 4,23 / **4,12** | **5,59** / 6,91 | 596 / 769 | 591 / 730 | 200 / 167 | 0 / 0 |
+| HEVC 4K | 2 | 4,34 / **4,22** | **5,47** / 7,11 | 560 / 772 | 300 / 780 | 200 / 167 | 0 / 0 |
+| HEVC 4K | 3 | 4,27 / **4,20** | **5,42** / 6,96 | 548 / 771 | 276 / 758 | 200 / 167 | 0 / 0 |
 
 </details>
 
@@ -196,11 +257,11 @@ Médianes de trois lectures, sauf en 4K sur Apple TV où il y a un passage par l
 
 </details>
 
-### Mac M5 · contrôles à charge plus faible
+### Mac M5 · mémoire 4K sous charge
 
-Même comparaison sur les deux films touchés par des retards ou des sauts. Les six duels supplémentaires sont exclus des scores précédents. Rust livre les 1 200 images sans saut ni retard de 40 ms.
+Six duels supplémentaires [sur les deux films 4K](mesures/charge-19.jsonl), exclus des scores principaux. Les médianes excluent les échauffements.
 
 | Film · Rust / VLC | CPU stabilisé (s) | CPU total (s) | Pic (Mio) | Démarrage (ms) | Images / rappels | Duels CPU stabilisé |
 |---|---:|---:|---:|---:|---:|---:|
-| [Mémoire · HEVC 1080p](mesures/reprise-perf-18.jsonl) | **1,02** / 1,28 | **1,31** / 3,02 | **123,27** / 255,41 | **124,09** / 834,01 | 600 / 597 | **2** / 1 |
-| [Fenêtre et son · H.264 4K](mesures/reprise-fenetre-18.jsonl) | 4,90 / **4,23** | **6,05** / 6,94 | **525,92** / 646,98 | **405,65** / 789,01 | 600 / 501 | 0 / **3** |
+| H.264 | 7,89 / **4,67** | 9,53 / **8,63** | **490,98** / 637,36 | **418,37** / 1 463,41 | 600 / 597 | 0 / **3** |
+| HEVC | 5,89 / **4,88** | **7,02** / 9,05 | **411,12** / 771,52 | **415,81** / 1 337,64 | 600 / 597 | 0 / **3** |

@@ -88,6 +88,10 @@ impl SharedPlane {
 pub(crate) struct RowProgress {
     rows: AtomicU32,
     total: u32,
+    // Lowest row index requested by a sleeping reader. Only changed
+    // under the lock, also polled by the writer on the fast path.
+    #[cfg(feature = "std")]
+    wake_at: AtomicU32,
     #[cfg(feature = "std")]
     lock: std::sync::Mutex<()>,
     #[cfg(feature = "std")]
@@ -99,6 +103,8 @@ impl RowProgress {
         Self {
             rows: AtomicU32::new(rows),
             total,
+            #[cfg(feature = "std")]
+            wake_at: AtomicU32::new(u32::MAX),
             #[cfg(feature = "std")]
             lock: std::sync::Mutex::new(()),
             #[cfg(feature = "std")]
@@ -145,7 +151,11 @@ impl RowProgress {
         {
             let mut guard = self.lock.lock().unwrap_or_else(|e| e.into_inner());
             loop {
-                let rows = self.rows();
+                // wait_slow is only called for a nonzero need. Publish the
+                // request before checking progress again. The paired SeqCst
+                // operations prevent both sides missing the other's store.
+                self.wake_at.fetch_min(need - 1, Ordering::SeqCst);
+                let rows = self.rows.load(Ordering::SeqCst);
                 if rows >= need {
                     return rows;
                 }
@@ -168,13 +178,39 @@ impl RowProgress {
     /// have finished writing everything those rows cover.
     #[cfg_attr(not(feature = "std"), allow(dead_code))]
     pub(crate) fn publish(&self, rows: u32) {
-        self.rows.store(rows.min(self.total), Ordering::Release);
+        let rows = rows.min(self.total);
+        self.rows.store(rows, Ordering::SeqCst);
         #[cfg(feature = "std")]
-        {
-            // Taking the lock orders this notify after any waiter's check,
-            // so a waiter cannot miss the wakeup.
+        if self.wake_at.load(Ordering::SeqCst) < rows {
+            // Reset under the lock. Readers waiting for later rows
+            // register again after this notification.
             let _guard = self.lock.lock().unwrap_or_else(|e| e.into_inner());
+            self.wake_at.store(u32::MAX, Ordering::SeqCst);
             self.cv.notify_all();
         }
     }
+}
+
+#[cfg(all(test, feature = "std"))]
+#[test]
+fn readers_wake_at_different_rows_and_at_end_of_picture() {
+    let progress = RowProgress::start(8);
+    std::thread::scope(|scope| {
+        let (send, receive) = std::sync::mpsc::channel();
+        for need in [10, 4, 2, 4] {
+            let tx = send.clone();
+            let picture = &progress;
+            scope.spawn(move || tx.send(picture.wait(need)).unwrap());
+        }
+        for (row, count) in [(2, 1), (4, 2), (8, 1)] {
+            progress.publish(row - 1);
+            progress.publish(row);
+            for _ in 0..count {
+                assert_eq!(
+                    receive.recv_timeout(std::time::Duration::from_secs(5)),
+                    Ok(row)
+                );
+            }
+        }
+    });
 }

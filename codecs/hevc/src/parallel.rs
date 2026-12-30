@@ -92,7 +92,7 @@ pub(crate) struct ThreadPool {
 }
 
 impl ThreadPool {
-    pub(crate) fn new(threads: usize, name: &str) -> Self {
+    pub(crate) fn new(threads: usize, name: &str, init: fn()) -> Self {
         let (jobs, receiver) = std::sync::mpsc::channel::<Job>();
         let receiver = std::sync::Arc::new(std::sync::Mutex::new(receiver));
         let workers = (0..threads.max(1))
@@ -101,6 +101,7 @@ impl ThreadPool {
                 std::thread::Builder::new()
                     .name(name.to_string())
                     .spawn(move || {
+                        init();
                         loop {
                             // The lock is held only to take the next task.
                             let job = receiver.lock().unwrap().recv();
@@ -185,8 +186,20 @@ mod tests {
     use super::*;
 
     #[test]
+    fn initializer_runs_once_per_worker() {
+        use core::sync::atomic::{AtomicUsize, Ordering};
+        static STARTS: AtomicUsize = AtomicUsize::new(0);
+        fn init() {
+            STARTS.fetch_add(1, Ordering::Relaxed);
+        }
+        // Dropping the pool joins its workers, including idle ones.
+        drop(ThreadPool::new(3, "test", init));
+        assert_eq!(STARTS.load(Ordering::Relaxed), 3);
+    }
+
+    #[test]
     fn pool_runs_tasks_and_returns_panics() {
-        let pool = ThreadPool::new(2, "test");
+        let pool = ThreadPool::new(2, "test", || {});
         let handles: Vec<_> = (0..8u32).map(|i| pool.spawn(move || i * i)).collect();
         let values: Vec<u32> = handles.into_iter().map(|h| h.join().unwrap()).collect();
         assert_eq!(values, (0..8).map(|i| i * i).collect::<Vec<_>>());

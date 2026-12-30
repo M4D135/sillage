@@ -130,6 +130,10 @@ impl ThreadedDecoder {
     /// Like [`new`](Self::new) with an explicit reorder-buffer depth
     /// (see [`OrderedDecoder::with_max_depth`](crate::decoder::OrderedDecoder::with_max_depth)).
     pub fn with_max_depth(threads: usize, max_depth: usize) -> Self {
+        Self::start(threads, max_depth.max(1), || {})
+    }
+
+    fn start(threads: usize, max_depth: usize, init: fn()) -> Self {
         let threads = threads.max(1);
         let (done_tx, done_rx) = channel();
         let (job_tx, job_rx) = channel::<DecodeJob>();
@@ -137,17 +141,20 @@ impl ThreadedDecoder {
         let workers = (0..threads)
             .map(|_| {
                 let rx = Arc::clone(&job_rx);
-                std::thread::spawn(move || loop {
-                    let job = {
-                        let Ok(guard) = rx.lock() else { break };
-                        guard.recv()
-                    };
-                    let Ok(job) = job else { break };
-                    let result = catch_unwind(AssertUnwindSafe(move || {
-                        run_picture(job.slices, job.writer)
-                    }))
-                    .unwrap_or(Err(DecodeError::InvalidSyntax("decode worker panicked")));
-                    let _ = job.done_tx.send((job.seq, result));
+                std::thread::spawn(move || {
+                    init();
+                    loop {
+                        let job = {
+                            let Ok(guard) = rx.lock() else { break };
+                            guard.recv()
+                        };
+                        let Ok(job) = job else { break };
+                        let result = catch_unwind(AssertUnwindSafe(move || {
+                            run_picture(job.slices, job.writer)
+                        }))
+                        .unwrap_or(Err(DecodeError::InvalidSyntax("decode worker panicked")));
+                        let _ = job.done_tx.send((job.seq, result));
+                    }
                 })
             })
             .collect();
@@ -171,16 +178,20 @@ impl ThreadedDecoder {
             first_error: None,
             buffer: Vec::new(),
             gop_id: 0,
-            max_depth: max_depth.max(1),
+            max_depth,
         }
     }
 
     /// Deliver progressive pictures in coded order for a caller that owns
     /// timestamps and already performs reordering. Never pair separate fields.
     pub fn in_coded_order(threads: usize) -> Self {
-        let mut d = Self::new(threads);
-        d.max_depth = 0;
-        d
+        Self::in_coded_order_with_init(threads, || {})
+    }
+
+    /// As in [Self::in_coded_order], calling a non-panicking initializer
+    /// once on each worker thread before it accepts the first picture.
+    pub fn in_coded_order_with_init(threads: usize, init: fn()) -> Self {
+        Self::start(threads, 0, init)
     }
 
     /// Choose whether spatial direct prediction may start before its
@@ -567,6 +578,18 @@ mod tests {
     use super::*;
     use crate::decoder::OrderedDecoder;
     use crate::nal::parse_annex_b;
+
+    #[test]
+    fn initializer_runs_once_per_worker() {
+        use core::sync::atomic::{AtomicUsize, Ordering};
+        static STARTS: AtomicUsize = AtomicUsize::new(0);
+        fn init() {
+            STARTS.fetch_add(1, Ordering::Relaxed);
+        }
+        // Dropping the pool joins its workers, including idle ones.
+        drop(ThreadedDecoder::in_coded_order_with_init(3, init));
+        assert_eq!(STARTS.load(Ordering::Relaxed), 3);
+    }
 
     fn decode_serial(nals: &[NalUnit]) -> Vec<Frame> {
         let mut dec = OrderedDecoder::new();

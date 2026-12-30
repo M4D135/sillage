@@ -96,6 +96,23 @@ enum Reader {
     Fragment(Box<fragment::Feed>),
 }
 
+// Une réserve plus longue aide les fichiers UHD si la production des
+// premières images consomme déjà les trois quarts du temps de lecture.
+fn slow_start(first: i64, current: i64, elapsed: std::time::Duration) -> bool {
+    let span = current.saturating_sub(first);
+    span > 0 && elapsed.as_micros() * 4 >= span as u128 * 3
+}
+
+#[test]
+fn reserve_uses_media_time_and_ignores_duplicate_dates() {
+    let elapsed = std::time::Duration::from_millis(90);
+    assert!(!slow_start(500_000, 620_001, elapsed));
+    assert!(slow_start(500_000, 620_000, elapsed));
+    assert!(slow_start(500_000, 560_000, elapsed));
+    assert!(!slow_start(0, 0, elapsed));
+    assert!(!slow_start(i64::MAX, i64::MIN, elapsed));
+}
+
 pub struct Input {
     reader: Reader,
     start: i64,
@@ -448,6 +465,7 @@ impl Input {
         let pixels = self.local_pixels();
         let tv_file = cfg!(target_os = "tvos") && reuse;
         let uhd = tv_file && pixels >= 3840 * 2160;
+        let mac_uhd = cfg!(target_os = "macos") && reuse && pixels >= 3840 * 2160;
         let full_hd = tv_file && pixels == 1920 * 1080;
         let hd = full_hd || (tv_file && pixels == 1280 * 720);
         // Sur A8, le premier changement de plan AVC épuise une réserve
@@ -459,12 +477,16 @@ impl Input {
                 .as_ref()
                 .and_then(|p| p.video())
                 .is_some_and(|p| p.codec == CODEC_ID_H264);
-        // Après amorçage, livrer les images 1080p une par une.
-        // La première image prête ne doit pas attendre la fin d’un lot.
+        // Après amorçage, envoyer chaque image prête sans attendre la fin
+        // du lot. Compter 1,5 octet par pixel en YUV 4:2:0 et réserver une
+        // place pour la prochaine image. La file contient quatre images en 4K.
+        const UHD_BYTES: usize = 64 * 1024 * 1024;
         let slots = if full_hd {
             24
         } else if hd {
             5
+        } else if mac_uhd {
+            (UHD_BYTES / 3 * 2 / pixels as usize).saturating_sub(1)
         } else {
             0
         };
@@ -475,16 +497,14 @@ impl Input {
                 .spawn_scoped(scope, move || {
                     #[cfg(any(target_os = "tvos", all(feature = "desktop", target_os = "macos")))]
                     apple_clock::video_worker();
-                    // Amorcer la réserve HD, puis transmettre
-                    // par lots de une ou quatre. Le rendez-vous sans file est
-                    // conservé partout ailleurs, notamment en UHD.
+                    // Budget de départ, ajustable une seule fois en UHD sur Mac.
                     let mib = 1024 * 1024;
                     let mut budget = if full_hd {
                         72
                     } else if hd {
                         24
                     } else if pixels >= 3840 * 2160 {
-                        64
+                        UHD_BYTES / mib
                     } else {
                         32
                     } * mib;
@@ -509,6 +529,7 @@ impl Input {
                     // Le délai de préparation commence à la première image
                     // décodée, après ouverture et réordonnancement.
                     let mut due = None;
+                    let mut first_ready = None;
                     let send = |batch: &mut Vec<video::Prepared>, budget: &mut usize| {
                         let count = batch.len();
                         tx.send(std::mem::take(batch)).ok()?;
@@ -516,7 +537,7 @@ impl Input {
                             *budget = if full_hd { 3 } else { 6 } * mib;
                         }
                         Some((
-                            if full_hd || uhd {
+                            if full_hd || uhd || mac_uhd {
                                 1
                             } else if hd {
                                 4
@@ -546,6 +567,18 @@ impl Input {
                         bytes += n;
                         batch.push(picture);
                         let now = std::time::Instant::now();
+                        if mac_uhd && limit > 1 {
+                            let first = *first_ready.get_or_insert(now);
+                            if batch.len() == 4
+                                && slow_start(batch[0].pts, batch[3].pts, now - first)
+                            {
+                                // Au plus 128 Mio ou 400 ms depuis la première
+                                // image prête. L'horloge de lecture reste intacte.
+                                budget = 2 * UHD_BYTES;
+                                limit = 10;
+                                due = Some(first + std::time::Duration::from_millis(400));
+                            }
+                        }
                         let deadline = *due.get_or_insert_with(|| {
                             now + std::time::Duration::from_millis(if avc_full_hd {
                                 2000

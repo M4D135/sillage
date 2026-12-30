@@ -31,7 +31,12 @@ fn main() {
         use rust_h264::{decoder::OrderedDecoder, nal::parse_annex_b};
         let mut emit = |f: rust_h264::decoder::Frame| compare(&f.y, &f.u, &f.v);
         if parallel {
-            let mut d = rust_h264::threading::ThreadedDecoder::with_max_depth(2, 4);
+            let threads = if cfg!(target_os = "macos") {
+                std::thread::available_parallelism().map_or(2, |n| n.get().clamp(2, 5))
+            } else {
+                2
+            };
+            let mut d = rust_h264::threading::ThreadedDecoder::with_max_depth(threads, 4);
             for n in parse_annex_b(&data) {
                 d.decode_nal(&n).unwrap().into_iter().for_each(&mut emit);
             }

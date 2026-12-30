@@ -552,6 +552,13 @@ fn take_nal<'a>(data: &mut &'a [u8], width: usize) -> Result<&'a [u8]> {
     Ok(nal)
 }
 
+// Sur macOS les fils créés par le décodeur ne conservent pas la classe
+// de service du fil qui les lance. La rétablir une fois par fil vidéo.
+fn picture_worker() {
+    #[cfg(all(feature = "desktop", target_os = "macos"))]
+    crate::apple_clock::video_worker();
+}
+
 pub(crate) enum AvcDecoder {
     Serial(Box<OrderedDecoder<i64>>),
     Parallel(Box<ThreadedDecoder>, VecDeque<i64>),
@@ -561,12 +568,16 @@ impl AvcDecoder {
     fn new(parallel: bool) -> Self {
         if parallel {
             Self::Parallel(
-                // En 4K à cadence normale le M5 dépense moins de CPU en
-                // attendant la table complète. L’A8 a besoin du débit par ligne.
-                Box::new(
-                    ThreadedDecoder::in_coded_order(2)
-                        .with_spatial_rows(!cfg!(target_os = "macos")),
-                ),
+                // Sur Mac, décoder jusqu’à cinq images UHD en parallèle. Les
+                // lignes de référence sont publiées dès qu’elles sont définitives.
+                Box::new(ThreadedDecoder::in_coded_order_with_init(
+                    if cfg!(target_os = "macos") {
+                        std::thread::available_parallelism().map_or(2, |n| n.get().clamp(2, 5))
+                    } else {
+                        2
+                    },
+                    picture_worker,
+                )),
                 VecDeque::new(),
             )
         } else {
@@ -661,7 +672,8 @@ impl Video {
             let mut d = Box::new(
                 H265Decoder::new()
                     .with_display_order()
-                    .with_threads(if parallel { 2 } else { 1 }),
+                    .with_threads(if parallel { 2 } else { 1 })
+                    .with_worker_init(picture_worker),
             );
             let mut data = &config[23..];
             for _ in 0..config[22] {
