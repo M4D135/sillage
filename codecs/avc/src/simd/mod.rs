@@ -58,6 +58,27 @@ mod tests {
             .collect()
     }
 
+    #[test]
+    fn diagonal_filter_extreme_intermediates_match_scalar() {
+        // Horizontal six-tap sums of -2550 and 10710. Opposite extrema
+        // in the two negative rows exercise both signed saturation limits.
+        let min = [0, 255, 0, 0, 255, 0, 0, 255, 0, 0, 255, 0, 0];
+        let max = min.map(|v| 255 - v);
+        for mask in 0..64 {
+            let rows = core::array::from_fn(|i| {
+                if mask & (1 << i) == 0 {
+                    min.as_slice()
+                } else {
+                    max.as_slice()
+                }
+            });
+            let (mut reference, mut got) = ([0; 8], [0; 8]);
+            super::scalar::row_half_pel_hv(rows, &mut reference, 8);
+            super::row_half_pel_hv(rows, &mut got, 8);
+            assert_eq!(got, reference, "mask={mask}");
+        }
+    }
+
     /// Every kernel of the active backend matches the scalar reference for
     /// all widths up to 16 (SIMD bodies and scalar tails) on random rows.
     #[test]

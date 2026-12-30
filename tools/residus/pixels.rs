@@ -5,8 +5,9 @@ use std::io::{self, Read};
 
 fn main() {
     let path = std::env::args_os().nth(1).unwrap();
-    let parallel =
-        std::env::args_os().nth(2).as_deref() == Some(std::ffi::OsStr::new("--parallel"));
+    let mode = std::env::args().nth(2);
+    let hd = mode.as_deref() == Some("--hd");
+    let parallel = hd || mode.as_deref() == Some("--parallel");
     let data = std::fs::read(&path).unwrap();
     let mut reference = io::stdin().lock();
     let mut scratch = Vec::new();
@@ -32,7 +33,8 @@ fn main() {
         let mut emit = |f: rust_h264::decoder::Frame| compare(&f.y, &f.u, &f.v);
         if parallel {
             let threads = if cfg!(target_os = "macos") {
-                std::thread::available_parallelism().map_or(2, |n| n.get().clamp(2, 5))
+                std::thread::available_parallelism()
+                    .map_or(2, |n| n.get().clamp(2, if hd { 3 } else { 5 }))
             } else {
                 2
             };

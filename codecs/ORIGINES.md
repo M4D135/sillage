@@ -7,6 +7,10 @@ Les deux bibliothèques sont des versions locales modifiées. Les versions des p
 | [rust_h264 0.6.1](https://github.com/roticv/rust_h264/tree/64363352b2796624da4d86b7b4ee3ff2ba9f69e7) · [MIT](avc/LICENSE-MIT) · [Apache-2.0](avc/LICENSE-APACHE) | `49a852e1544c48fba7d072620420c602f195092e3774655584ef5e4e6fd056a9` |
 | [rust_h265 0.5.0](https://github.com/roticv/rust_h265/tree/81ac0ad248ce9e7edd74a7410db0daa147d68d25) · [MIT](hevc/LICENSE-MIT) · [Apache-2.0](hevc/LICENSE-APACHE) | `136c8cbd70fc2e95b3d40a089a06f8af6a5d913aae29954ef26faf78369773f6` |
 
+## 30 décembre 2026 · Interpolation diagonale H.264
+
+Dans [le chemin NEON](avc/src/simd/neon.rs), le filtre vertical à six coefficients utilise des entiers signés de 16 bits. Pour chaque bloc de seize pixels, les six dernières lignes suffisent au calcul de la diagonale et du quart de pixel associé. Le décalage et la saturation sont vérifiés face à la version scalaire, notamment sur les [64 combinaisons de lignes extrêmes](avc/src/simd/mod.rs). Les licences et les attributions d’origine restent applicables.
+
 ## 30 décembre 2026 · Décodage des coefficients 4K
 
 - H.264, `avc/src/cabac.rs`. Pour les coefficients résiduels, un registre de 64 bits permet de lire 48 bits à chaque recharge. Une table de 256 lignes de huit octets donne les quatre intervalles possibles et les deux états suivants. À la fin du bloc, le lecteur restitue les mots lus en avance. La voie à 16 bits traite les états initiaux hors plage et sert de référence aux tests.

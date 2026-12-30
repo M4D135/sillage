@@ -463,24 +463,22 @@ unsafe fn hfir6_raw_8(src: &[u8], i: usize) -> int16x8_t {
 }
 
 /// Vertical 6-tap on six i16x8 horizontal intermediates, rounded and clipped to
-/// u8x8: `clip((v + 512) >> 10)`.
+/// u8x8: `clip((v + 512) >> 10)`, without leaving i16 lanes.
+///
+/// With `a = h0 + h5`, `b = h1 + h4` and `c = h2 + h3`, each in
+/// -5100..=21420, the sum is `v = a - 5b + 20c`. Floor divisions nest, so
+/// `v >> 4 == ((((a - b) >> 2) - b + c) >> 2) + c` exactly, and
+/// `((v >> 4) + 32) >> 6 == (v + 512) >> 10`. Every step fits in i16 but the
+/// first `+ c`, whose magnitude reaches 33150. Where that one saturates, `c`
+/// is above 21037 or below -4718 and the sample is 255 or 0 either way.
 #[inline(always)]
 unsafe fn vfir6_i16_to_u8(h: [int16x8_t; 6]) -> uint8x8_t {
-    let half = |lo: bool| {
-        let w = |v: int16x8_t| {
-            if lo {
-                vmovl_s16(vget_low_s16(v))
-            } else {
-                vmovl_s16(vget_high_s16(v))
-            }
-        };
-        let mut acc = vaddq_s32(w(h[0]), w(h[5]));
-        acc = vmlaq_n_s32(acc, vaddq_s32(w(h[2]), w(h[3])), 20);
-        acc = vmlsq_n_s32(acc, vaddq_s32(w(h[1]), w(h[4])), 5);
-        // (v + 512) >> 10, saturated to 0..=65535
-        vqmovun_s32(vrshrq_n_s32(acc, 10))
-    };
-    vqmovn_u16(vcombine_u16(half(true), half(false)))
+    let a = vaddq_s16(h[0], h[5]);
+    let b = vaddq_s16(h[1], h[4]);
+    let c = vaddq_s16(h[2], h[3]);
+    let t = vsubq_s16(vshrq_n_s16::<2>(vsubq_s16(a, b)), b);
+    let t = vqaddq_s16(t, c);
+    vqrshrun_n_s16::<6>(vsraq_n_s16::<2>(c, t))
 }
 
 /// Diagonal half-pel for 8 pixels at column `i`: horizontal 6-tap of each
@@ -960,94 +958,55 @@ unsafe fn luma_mc_block_16(
         }
         (2, 2) | (2, 1) | (2, 3) => {
             let src_base = ref_y.as_ptr().add((y - 2) * src_stride + x - 2);
-            let mut tmp_lo = [vdupq_n_s16(0); 21];
-            let mut tmp_hi = [vdupq_n_s16(0); 21];
-            for r in 0..h + 5 {
+            // Unrounded horizontal sums of source row `r`; the vertical pass
+            // needs only the six most recent rows
+            let sums = |r: usize| {
                 let t = load_h16_taps(src_base.add(r * src_stride));
-                let (lo, hi) = fir6_raw_u8x16(t[0], t[1], t[2], t[3], t[4], t[5]);
-                tmp_lo[r] = lo;
-                tmp_hi[r] = hi;
-            }
+                fir6_raw_u8x16(t[0], t[1], t[2], t[3], t[4], t[5])
+            };
+            // Horizontal half-pel samples of a row of sums
+            let hpel = |s: (int16x8_t, int16x8_t)| {
+                vcombine_u8(vqrshrun_n_s16(s.0, 5), vqrshrun_n_s16(s.1, 5))
+            };
+            let (mut s0, mut s1, mut s2, mut s3, mut s4) =
+                (sums(0), sums(1), sums(2), sums(3), sums(4));
             for r in 0..h {
+                let s5 = sums(r + 5);
                 let hv = vcombine_u8(
-                    vfir6_i16_to_u8([
-                        tmp_lo[r],
-                        tmp_lo[r + 1],
-                        tmp_lo[r + 2],
-                        tmp_lo[r + 3],
-                        tmp_lo[r + 4],
-                        tmp_lo[r + 5],
-                    ]),
-                    vfir6_i16_to_u8([
-                        tmp_hi[r],
-                        tmp_hi[r + 1],
-                        tmp_hi[r + 2],
-                        tmp_hi[r + 3],
-                        tmp_hi[r + 4],
-                        tmp_hi[r + 5],
-                    ]),
+                    vfir6_i16_to_u8([s0.0, s1.0, s2.0, s3.0, s4.0, s5.0]),
+                    vfir6_i16_to_u8([s0.1, s1.1, s2.1, s3.1, s4.1, s5.1]),
                 );
                 let out = match frac_y {
                     2 => hv,
-                    1 => {
-                        let hh = vcombine_u8(
-                            vqrshrun_n_s16(tmp_lo[r + 2], 5),
-                            vqrshrun_n_s16(tmp_hi[r + 2], 5),
-                        );
-                        vrhaddq_u8(hh, hv)
-                    }
-                    _ => {
-                        let hh = vcombine_u8(
-                            vqrshrun_n_s16(tmp_lo[r + 3], 5),
-                            vqrshrun_n_s16(tmp_hi[r + 3], 5),
-                        );
-                        vrhaddq_u8(hv, hh)
-                    }
+                    1 => vrhaddq_u8(hpel(s2), hv),
+                    _ => vrhaddq_u8(hv, hpel(s3)),
                 };
                 vst1q_u8(dst_ptr.add(r * dst_stride), out);
+                (s0, s1, s2, s3, s4) = (s1, s2, s3, s4, s5);
             }
         }
         (1, 2) | (3, 2) => {
             let src_base = ref_y.as_ptr().add((y - 2) * src_stride + x - 2);
-            let mut tmp_lo = [vdupq_n_s16(0); 21];
-            let mut tmp_hi = [vdupq_n_s16(0); 21];
-            let mut v_src = [vdupq_n_u8(0); 21];
-            let tap_idx = if frac_x == 1 { 2 } else { 3 };
-            for r in 0..h + 5 {
+            // Integer column the vertical half-pel starts from
+            let v_base = src_base.add(if frac_x == 1 { 2 } else { 3 });
+            // Unrounded horizontal sums of source row `r`, and its samples
+            // for the vertical half-pel
+            let sums = |r: usize| {
                 let t = load_h16_taps(src_base.add(r * src_stride));
                 let (lo, hi) = fir6_raw_u8x16(t[0], t[1], t[2], t[3], t[4], t[5]);
-                tmp_lo[r] = lo;
-                tmp_hi[r] = hi;
-                v_src[r] = t[tap_idx];
-            }
+                (lo, hi, vld1q_u8(v_base.add(r * src_stride)))
+            };
+            let (mut s0, mut s1, mut s2, mut s3, mut s4) =
+                (sums(0), sums(1), sums(2), sums(3), sums(4));
             for r in 0..h {
+                let s5 = sums(r + 5);
                 let hv = vcombine_u8(
-                    vfir6_i16_to_u8([
-                        tmp_lo[r],
-                        tmp_lo[r + 1],
-                        tmp_lo[r + 2],
-                        tmp_lo[r + 3],
-                        tmp_lo[r + 4],
-                        tmp_lo[r + 5],
-                    ]),
-                    vfir6_i16_to_u8([
-                        tmp_hi[r],
-                        tmp_hi[r + 1],
-                        tmp_hi[r + 2],
-                        tmp_hi[r + 3],
-                        tmp_hi[r + 4],
-                        tmp_hi[r + 5],
-                    ]),
+                    vfir6_i16_to_u8([s0.0, s1.0, s2.0, s3.0, s4.0, s5.0]),
+                    vfir6_i16_to_u8([s0.1, s1.1, s2.1, s3.1, s4.1, s5.1]),
                 );
-                let vv = fir6_round_clip_16(
-                    v_src[r],
-                    v_src[r + 1],
-                    v_src[r + 2],
-                    v_src[r + 3],
-                    v_src[r + 4],
-                    v_src[r + 5],
-                );
+                let vv = fir6_round_clip_16(s0.2, s1.2, s2.2, s3.2, s4.2, s5.2);
                 vst1q_u8(dst_ptr.add(r * dst_stride), vrhaddq_u8(vv, hv));
+                (s0, s1, s2, s3, s4) = (s1, s2, s3, s4, s5);
             }
         }
         (1, 1) | (3, 1) | (1, 3) | (3, 3) => {

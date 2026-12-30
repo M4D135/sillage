@@ -56,7 +56,13 @@ fn write(dst: &mut [MaybeUninit<u32>], input: &[u32]) {
     }
 }
 
-fn upload(buffer: &IOSurface, pixels: &[u32], w: usize, h: usize, dirty: &[u64]) -> bool {
+#[derive(Clone, Copy)]
+enum Source<'a> {
+    Rgb(&'a [u32]),
+    Yuv(&'a crate::video::Picture),
+}
+
+fn upload(buffer: &IOSurface, source: Source<'_>, w: usize, h: usize, dirty: &[u64]) -> bool {
     let pitch = buffer.bytesPerRow();
     let len = buffer.allocationSize();
     if pitch < (4 * w) as isize
@@ -77,30 +83,36 @@ fn upload(buffer: &IOSurface, pixels: &[u32], w: usize, h: usize, dirty: &[u64])
     // SAFETY: la surface privée, verrouillée sur le fil AppKit, n’est pas
     // en présentation. Taille et pas vérifiés. Aucune lecture du tampon.
     let out = unsafe { std::slice::from_raw_parts_mut(dst.as_ptr(), stride * h) };
-    if dirty.is_empty() {
-        for (line, input) in out.chunks_exact_mut(stride).zip(pixels.chunks_exact(w)) {
-            write(line, input);
-        }
-    } else {
-        for (word, &mask) in dirty.iter().enumerate() {
-            let mut bits = mask;
-            while bits != 0 {
-                let at = (word * 64 + bits.trailing_zeros() as usize) * 64;
-                bits &= bits - 1;
-                let dst = if stride == w {
-                    at
-                } else {
-                    at / w * stride + at % w
-                };
-                write(&mut out[dst..dst + 64], &pixels[at..at + 64]);
-                write(
-                    &mut out[dst + stride..dst + stride + 64],
-                    &pixels[at + w..at + w + 64],
-                );
+    let complete = match source {
+        Source::Yuv(p) => p.surface_size() == Some((w, h)) && p.write_opaque(out, stride),
+        Source::Rgb(pixels) => {
+            if dirty.is_empty() {
+                for (line, input) in out.chunks_exact_mut(stride).zip(pixels.chunks_exact(w)) {
+                    write(line, input);
+                }
+            } else {
+                for (word, &mask) in dirty.iter().enumerate() {
+                    let mut bits = mask;
+                    while bits != 0 {
+                        let at = (word * 64 + bits.trailing_zeros() as usize) * 64;
+                        bits &= bits - 1;
+                        let dst = if stride == w {
+                            at
+                        } else {
+                            at / w * stride + at % w
+                        };
+                        write(&mut out[dst..dst + 64], &pixels[at..at + 64]);
+                        write(
+                            &mut out[dst + stride..dst + stride + 64],
+                            &pixels[at + w..at + w + 64],
+                        );
+                    }
+                }
             }
+            true
         }
-    }
-    buffer.unlockWithOptions_seed(flags, std::ptr::null_mut()) == 0
+    };
+    buffer.unlockWithOptions_seed(flags, std::ptr::null_mut()) == 0 && complete
 }
 
 fn accumulate(buffers: &mut [Buffer], changes: &mut Vec<u64>, update: &crate::VideoUpdate) {
@@ -121,8 +133,8 @@ fn accumulate(buffers: &mut [Buffer], changes: &mut Vec<u64>, update: &crate::Vi
 }
 
 impl Buffer {
-    fn update(&mut self, pixels: &[u32], w: usize, h: usize) -> bool {
-        if !upload(&self.surface, pixels, w, h, &self.dirty) {
+    fn update(&mut self, source: Source<'_>, w: usize, h: usize) -> bool {
+        if !upload(&self.surface, source, w, h, &self.dirty) {
             return false;
         }
         self.dirty.clear();
@@ -171,10 +183,34 @@ impl Display {
         self.layer.setHidden(true);
     }
 
+    /// Si le format ou la géométrie diffère, la fenêtre reprend le rendu RGB.
+    pub fn present_update(&mut self, update: &crate::VideoUpdate, width: u32, height: u32) -> bool {
+        let aspect =
+            |w: usize, h: usize| w as u64 * u64::from(height) == h as u64 * u64::from(width);
+        match &update.data {
+            crate::UpdateData::Ready(f) => {
+                aspect(f.width, f.height) && self.present(&f.pixels, f.width, f.height)
+            }
+            crate::UpdateData::Yuv(p) => {
+                let Some(pic) = p.full() else {
+                    return false;
+                };
+                let Some((w, h)) = pic.surface_size() else {
+                    return false;
+                };
+                aspect(w, h) && self.show(Source::Yuv(pic), w, h)
+            }
+        }
+    }
+
     pub fn present(&mut self, pixels: &[u32], w: usize, h: usize) -> bool {
         if !(1..=8192).contains(&w) || !(1..=8192).contains(&h) || w * h != pixels.len() {
             return false;
         }
+        self.show(Source::Rgb(pixels), w, h)
+    }
+
+    fn show(&mut self, source: Source<'_>, w: usize, h: usize) -> bool {
         let surfaces = &mut self.surfaces;
         if surfaces
             .first()
@@ -205,7 +241,7 @@ impl Display {
         } else {
             return false;
         };
-        if !buffer.update(pixels, w, h) {
+        if !buffer.update(source, w, h) {
             return false;
         }
         CATransaction::begin();
@@ -239,7 +275,7 @@ fn shared_pixels_are_opaque_and_preserve_padding() {
         let pixels: Vec<u32> = (0..w * h)
             .map(|p| (p as u32 * 0x1035) & 0x00ff_ffff)
             .collect();
-        assert!(upload(&surface, &pixels, w, h, &[]));
+        assert!(upload(&surface, Source::Rgb(&pixels), w, h, &[]));
         let flags = IOSurfaceLockOptions::empty();
         assert_eq!(surface.lockWithOptions_seed(flags, std::ptr::null_mut()), 0);
         let stride = surface.bytesPerRow() as usize / 4;
@@ -266,7 +302,7 @@ fn dirty_regions_follow_each_surface_across_skips() {
     let (w, h) = (192, 46);
     let surface = allocate(w, h).unwrap();
     let mut image = vec![0x102030; w * h];
-    assert!(upload(&surface, &image, w, h, &[]));
+    assert!(upload(&surface, Source::Rgb(&image), w, h, &[]));
     let mut dirty = vec![0; (w * h).div_ceil(4096)];
     for (row, x) in [(0, 0), (22, 64), (44, 128), (22, 64)] {
         let start = row * w + x;
@@ -279,7 +315,7 @@ fn dirty_regions_follow_each_surface_across_skips() {
             }
         }
     }
-    assert!(upload(&surface, &image, w, h, &dirty));
+    assert!(upload(&surface, Source::Rgb(&image), w, h, &dirty));
     verify_pixels(&surface, &image, w);
     merge(&mut dirty, &[]);
     assert!(dirty.is_empty());
@@ -329,14 +365,24 @@ fn decoded_frames_roundtrip_through_three_surfaces() -> anyhow::Result<()> {
     for (path, expected) in files {
         let mut ring = Vec::new();
         let mut mask = Vec::new();
-        let mut pixels = Vec::new();
+        let mut previous = None;
         let (mut count, mut partial) = (0, 0);
         crate::Input::select(&path, Video, None)?
             .unwrap()
             .video_updates(|update| {
                 accumulate(&mut ring, &mut mask, &update);
-                let f = update.apply(std::mem::take(&mut pixels))?;
-                let (w, h) = (f.width, f.height);
+                let mut output = update.compose(previous.as_mut(), true)?;
+                let direct = match &output.data {
+                    crate::UpdateData::Yuv(p) => p.full().filter(|f| f.surface_size().is_some()),
+                    _ => None,
+                };
+                let (source, w, h) = if let Some(pic) = direct {
+                    let (w, h) = pic.surface_size().unwrap();
+                    (Source::Yuv(pic), w, h)
+                } else {
+                    let f = output.frame()?;
+                    (Source::Rgb(&f.pixels), f.width, f.height)
+                };
                 if ring.len() < 3 {
                     ring.push(Buffer {
                         surface: allocate(w, h).unwrap(),
@@ -345,9 +391,9 @@ fn decoded_frames_roundtrip_through_three_surfaces() -> anyhow::Result<()> {
                 }
                 let buf = &mut ring[count % 3];
                 partial += usize::from(!buf.dirty.is_empty());
-                assert!(buf.update(&f.pixels, w, h));
-                verify_pixels(&buf.surface, &f.pixels, w);
-                pixels = f.pixels;
+                assert!(buf.update(source, w, h));
+                verify_pixels(&buf.surface, &output.frame()?.pixels, w);
+                previous = Some(output);
                 count += 1;
                 Ok(true)
             })?;

@@ -89,7 +89,7 @@ fn convert(pts: i64, w: usize, h: usize, y: &[u8], u: &[u8], v: &[u8]) -> Result
 }
 
 // Regrouper les pixels pairs et impairs pour calculer chaque chroma une seule fois.
-// L'arrondi saturant ajoute le même demi-pas que la référence scalaire.
+// Le demi-pas de la référence scalaire est inclus avant saturation.
 #[cfg(all(target_arch = "aarch64", target_feature = "neon"))]
 #[inline]
 fn neon_rgb<const N: usize>(lines: [[u8; 16]; N], u: [u8; 8], v: [u8; 8]) -> [[u32; 16]; N] {
@@ -108,24 +108,26 @@ fn rgb16<const N: usize>(lines: [[u8; 16]; N], u: [u8; 8], v: [u8; 8]) -> [[u32;
     use bytemuck::cast;
     use core::arch::aarch64::*;
 
-    let center = |p: uint8x8_t, k| vsubq_s16(vreinterpretq_s16_u16(vmovl_u8(p)), vdupq_n_s16(k));
-    let u = center(cast(u), 128);
-    let v = center(cast(v), 128);
-    // Décomposer les coefficients en multiples de 256 et résidus exacts.
-    // 298 = 256 + 42, 409 = 512 - 103, -208 = -256 + 48, 516 = 512 + 4.
-    // Les résidus cumulés sont compris entre -19 516 et 28 934.
-    let r = vmulq_n_s16(v, -103);
-    let g = vmlaq_n_s16(vmulq_n_s16(u, -100), v, 48);
-    let blue = vshlq_n_s16::<2>(u);
+    // Centrer les trois résultats sur 128 avant la saturation signée.
+    // 298*(Y-16)+128 est pair, donc on peut diviser les coefficients
+    // par deux en arrondissant 409*V vers le bas, même pour V négatif.
+    let center = |p: uint8x8_t| vreinterpretq_s16_u16(vsubl_u8(p, vdup_n_u8(128)));
+    let u = center(cast(u));
+    let v = center(cast(v));
+    let r = vmlaq_n_s16(vshrq_n_s16::<1>(v), v, 204);
+    let g = vmlaq_n_s16(vmulq_n_s16(u, -50), v, -104);
+    // 258*U peut sortir de i16. Ajouter 2*U à la luminance et
+    // 256*U en dernier. Seule la somme finale peut saturer.
+    let hi = vshlq_n_s16::<8>(u);
+    let lo = vshlq_n_s16::<1>(u);
     let channels = |luma: uint8x8_t| {
-        let l = center(luma, 16);
-        let c = vmulq_n_s16(l, 42);
-        let channel = |base, res| vqmovun_s16(vrsraq_n_s16::<8>(base, vaddq_s16(c, res)));
-        [
-            channel(vaddq_s16(l, vshlq_n_s16::<1>(u)), blue),
-            channel(vsubq_s16(l, v), g),
-            channel(vaddq_s16(l, vshlq_n_s16::<1>(v)), r),
-        ]
+        let y = vreinterpretq_s16_u16(vmovl_u8(luma));
+        let c = vmlaq_n_s16(vdupq_n_s16(64 - 149 * 16 - 128 * 128), y, 149);
+        let channel = |l, chroma| {
+            let value = vqshrn_n_s16::<7>(vqaddq_s16(l, chroma));
+            veor_u8(vreinterpret_u8_s8(value), vdup_n_u8(128))
+        };
+        [channel(vaddq_s16(c, lo), hi), channel(c, g), channel(c, r)]
     };
     lines.map(|y| {
         let y: uint8x16_t = cast(y);
@@ -205,6 +207,11 @@ pub(crate) struct Prepared {
 }
 
 impl Prepared {
+    #[cfg(feature = "desktop")]
+    pub(crate) fn full(&self) -> Option<&Picture> {
+        self.full.as_deref()
+    }
+
     #[cfg(all(feature = "desktop", target_os = "macos"))]
     pub(crate) fn mark_changes(&self, mask: &mut Vec<u64>) -> Option<(usize, usize)> {
         if self.full.is_some() {
@@ -359,6 +366,63 @@ fn changes64_neon(a: &Picture, b: &Picture, top: usize, bottom: usize, uv: usize
 }
 
 impl Picture {
+    #[cfg(all(feature = "desktop", target_os = "macos"))]
+    pub(crate) fn surface_size(&self) -> Option<(usize, usize)> {
+        let (w, h) = (self.width, self.height);
+        ((1..=8192).contains(&w)
+            && (1..=8192).contains(&h)
+            && w.is_multiple_of(16)
+            && h.is_multiple_of(2)
+            && self.y.len() == w * h
+            && self.u.len() == w * h / 4
+            && self.v.len() == w * h / 4)
+            .then_some((w, h))
+    }
+
+    /// Écrire chaque groupe 16 × 2 sans lire la surface ni toucher au remplissage.
+    #[cfg(all(feature = "desktop", target_os = "macos"))]
+    pub(crate) fn write_opaque(
+        &self,
+        out: &mut [std::mem::MaybeUninit<u32>],
+        stride: usize,
+    ) -> bool {
+        let Some((w, h)) = self.surface_size() else {
+            return false;
+        };
+        if stride < w || out.len() / stride < h {
+            return false;
+        }
+        for (pair, dst) in out[..stride * h].chunks_exact_mut(2 * stride).enumerate() {
+            let (top, bot) = dst.split_at_mut(stride);
+            let start = pair * 2 * w;
+            let (y0, y1) = self.y[start..start + 2 * w].split_at(w);
+            let c = pair * w / 2;
+            let (u, v) = (&self.u[c..c + w / 2], &self.v[c..c + w / 2]);
+            let (a, b) = (
+                top[..w].as_chunks_mut::<16>().0,
+                bot[..w].as_chunks_mut::<16>().0,
+            );
+            let (l, r) = (y0.as_chunks::<16>().0, y1.as_chunks::<16>().0);
+            let (u, v) = (u.as_chunks::<8>().0, v.as_chunks::<8>().0);
+            for i in 0..w / 16 {
+                #[cfg(all(target_arch = "aarch64", target_feature = "neon"))]
+                let [x, y] = neon_rgb([l[i], r[i]], u[i], v[i]);
+                #[cfg(not(all(target_arch = "aarch64", target_feature = "neon")))]
+                let [x, y] = [l[i], r[i]].map(|line| {
+                    let mut rgb = [0; 16];
+                    row(&line, &u[i], &v[i], &mut rgb);
+                    rgb
+                });
+                for (dst, src) in [(&mut a[i], x), (&mut b[i], y)] {
+                    for (to, value) in dst.iter_mut().zip(src) {
+                        to.write(value | 0xff00_0000);
+                    }
+                }
+            }
+        }
+        true
+    }
+
     fn changes(&self, old: &Self, pool: &mpsc::Receiver<Vec<Tile>>) -> Option<Vec<Tile>> {
         let (w, h) = (self.width, self.height);
         let compatible = |p: &Self| {
@@ -565,17 +629,11 @@ pub(crate) enum AvcDecoder {
 }
 
 impl AvcDecoder {
-    fn new(parallel: bool) -> Self {
-        if parallel {
+    fn new(workers: usize) -> Self {
+        if workers > 1 {
             Self::Parallel(
-                // Sur Mac, décoder jusqu’à cinq images UHD en parallèle. Les
-                // lignes de référence sont publiées dès qu’elles sont définitives.
                 Box::new(ThreadedDecoder::in_coded_order_with_init(
-                    if cfg!(target_os = "macos") {
-                        std::thread::available_parallelism().map_or(2, |n| n.get().clamp(2, 5))
-                    } else {
-                        2
-                    },
+                    workers,
                     picture_worker,
                 )),
                 VecDeque::new(),
@@ -662,17 +720,17 @@ impl Video {
                 None,
             )
         } else {
-            Self::Avc(AvcDecoder::new(false), 0, None)
+            Self::Avc(AvcDecoder::new(1), 0, None)
         }
     }
 
-    pub fn new(is_hevc: bool, config: &[u8], parallel: bool) -> Result<Self> {
+    pub fn new(is_hevc: bool, config: &[u8], workers: usize) -> Result<Self> {
         if is_hevc {
             ensure!(config.len() >= 23 && config[0] == 1, "hvcC invalide");
             let mut d = Box::new(
                 H265Decoder::new()
                     .with_display_order()
-                    .with_threads(if parallel { 2 } else { 1 })
+                    .with_threads(workers)
                     .with_worker_init(picture_worker),
             );
             let mut data = &config[23..];
@@ -696,12 +754,12 @@ impl Video {
         } else {
             let cfg = rust_h264::nal::parse_avcc_config(config)
                 .map_err(|e| anyhow!("avcC invalide {e}"))?;
-            let progressive = parallel
+            let progressive = workers > 1
                 && !cfg.sps_nals.is_empty()
                 && cfg.sps_nals.iter().all(|n| {
                     rust_h264::sps::parse_sps(&n.rbsp).is_ok_and(|s| s.frame_mbs_only_flag)
                 });
-            let mut d = AvcDecoder::new(progressive);
+            let mut d = AvcDecoder::new(if progressive { workers } else { 1 });
             let mut depth = None;
             for nal in cfg.sps_nals.iter().chain(&cfg.pps_nals) {
                 avc_depth(nal, &mut depth);
@@ -877,6 +935,44 @@ mod tests {
         }
     }
 
+    #[cfg(feature = "desktop")]
+    #[test]
+    fn deferred_full_frame_is_the_base_for_the_next_delta() {
+        let mut history = History::default();
+        for fallback in [false, true] {
+            let mut last = None;
+            for (i, fill) in [36, 211, 211, 211].into_iter().enumerate() {
+                let mut p = Picture {
+                    pts: i as i64,
+                    width: 256,
+                    height: 256,
+                    y: vec![fill; 65536],
+                    u: vec![142; 16384],
+                    v: vec![112; 16384],
+                };
+                if i == 2 {
+                    p.v[16383] = 88;
+                    p.y[0] = 70;
+                }
+                let mut reference = p.render(vec![], None).unwrap();
+                reference.pts += 42;
+                let update = crate::VideoUpdate {
+                    pts: reference.pts,
+                    data: crate::UpdateData::Yuv(Prepared::from_picture(p, &mut history, true)),
+                };
+                let mut output = update.compose(last.as_mut(), true).unwrap();
+                assert_eq!(output.pts, reference.pts);
+                if i < 2 {
+                    assert!(matches!(output.data, crate::UpdateData::Yuv(_)));
+                }
+                if fallback || i >= 2 {
+                    assert_eq!(*output.frame().unwrap(), reference);
+                }
+                last = Some(output);
+            }
+        }
+    }
+
     #[test]
     fn dense_motion_and_unsampled_changes_both_render_exactly() {
         let mut history = History::default();
@@ -1035,8 +1131,8 @@ mod tests {
     #[test]
     fn erreurs() {
         assert!(convert(0, 2, 2, &[16], &[128], &[128]).is_err());
-        assert!(Video::new(false, &[0, 1], false).is_err());
-        assert!(Video::new(true, &[0; 10], false).is_err());
+        assert!(Video::new(false, &[0, 1], 1).is_err());
+        assert!(Video::new(true, &[0; 10], 1).is_err());
         assert!(take_nal(&mut &[0, 4, 0][..], 2).is_err());
     }
 }

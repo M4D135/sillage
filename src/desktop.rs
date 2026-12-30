@@ -4,7 +4,7 @@ use anyhow::{Context, Result, bail, ensure};
 use cpal::traits::{DeviceTrait, HostTrait, StreamTrait};
 use rtrb::{Consumer, RingBuffer};
 use serde_json::{Value, json};
-use sillage::{Frame, Input, Stereo, VideoUpdate, micros};
+use sillage::{Input, Stereo, VideoUpdate, micros};
 use std::sync::atomic::{AtomicBool, AtomicI32, AtomicU64, Ordering::Relaxed};
 use std::sync::{Arc, mpsc};
 use std::thread;
@@ -506,7 +506,7 @@ fn pass(
     let mut clock = 0;
     let mut last_wall = origin.elapsed().as_micros() as i64;
     let mut done = !has_video;
-    let mut current: Option<Frame> = None;
+    let mut current: Option<VideoUpdate> = None;
     let mut shown = 0;
     let mut skipped = 0;
     let mut late = 0;
@@ -562,7 +562,7 @@ fn pass(
             clock = clock.max(now);
         }
         last_wall = wall;
-        let mut present: Option<Frame> = None;
+        let mut present: Option<VideoUpdate> = None;
         let mut hold_us = 0;
         while !done {
             if next.is_none() {
@@ -598,15 +598,12 @@ fn pass(
                 first_skip_gap.get_or_insert(gap);
                 skipped += 1;
             }
-            let pixels = present
-                .as_mut()
-                .or(current.as_mut())
-                .map_or_else(Vec::new, |frame| std::mem::take(&mut frame.pixels));
             let update = next.take().unwrap();
             if let Some(win) = window.as_deref_mut() {
                 win.record(&update);
             }
-            present = Some(update.apply(pixels)?);
+            let direct = cfg!(target_os = "macos") && window.is_some() && controls.live.is_none();
+            present = Some(update.compose(present.as_mut().or(current.as_mut()), direct)?);
         }
         if controls.live.is_some() {
             // Le délai de la précédente image est une estimation pour les
@@ -616,7 +613,7 @@ fn pass(
             waiting_for_video = empty;
         }
         let changed = present.is_some();
-        if let Some(f) = present {
+        if let Some(mut f) = present {
             last_frame_wall = Some(wall);
             if controls.live.is_some() {
                 if let Some(prev) = &current
@@ -627,7 +624,7 @@ fn pass(
                 histogram[((clock - f.pts).max(0) / 1000).min(1000) as usize] += 1;
                 if bench
                     && flashes.len() < 4096
-                    && f.pixels.iter().all(|p| p & 0xe0e0e0 == 0xe0e0e0)
+                    && f.frame()?.pixels.iter().all(|p| p & 0xe0e0e0 == 0xe0e0e0)
                 {
                     flashes.push((f.pts, wall));
                 }
@@ -644,12 +641,12 @@ fn pass(
             current = Some(f);
         }
         if let Some(win) = window {
-            let open = if let Some(f) = current.as_ref() {
-                win.update(&f.pixels, f.width, f.height, changed)?
+            let redraw = if current.is_some() {
+                changed
             } else {
-                // Une seule valeur noire suffit tant que la première image n'est pas due.
-                win.update(&[0], 1, 1, first_draw)?
+                first_draw
             };
+            let open = win.update(current.as_mut(), redraw)?;
             if !open {
                 cancelled = true;
                 return Ok(Break(None));

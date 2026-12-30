@@ -243,9 +243,7 @@ impl App {
 
     pub fn update(
         &mut self,
-        pixels: &[u32],
-        width: usize,
-        height: usize,
+        frame: Option<&mut sillage::VideoUpdate>,
         changed: bool,
     ) -> Result<bool> {
         if self.closed {
@@ -263,10 +261,8 @@ impl App {
             {
                 #[cfg(target_os = "macos")]
                 if let Some(display) = self.shared.as_mut() {
-                    // Conserver la surface à la définition décodée. Core Animation
-                    // peut la présenter directement si le rapport d’aspect est identique.
-                    if width as u64 * u64::from(h.get()) == height as u64 * u64::from(w.get())
-                        && display.present(pixels, width, height)
+                    if let Some(f) = frame.as_deref()
+                        && display.present_update(f, w.get(), h.get())
                     {
                         self.dirty = false;
                         self.draws += u64::from(changed);
@@ -275,6 +271,12 @@ impl App {
                     }
                     display.hide();
                 }
+                let (pixels, width, height) = if let Some(f) = frame {
+                    let rgb = f.frame()?;
+                    (rgb.pixels.as_slice(), rgb.width, rgb.height)
+                } else {
+                    (&[0][..], 1, 1)
+                };
                 screen.resize(w, h).map_err(graphics)?;
                 let mut out = screen.buffer_mut().map_err(graphics)?;
                 scale(

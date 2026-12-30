@@ -23,7 +23,11 @@ with tempfile.TemporaryDirectory(dir=lab) as name:
         size = n * width * height * 3 // 2 * (2 if depth == 10 else 1)
         with subprocess.Popen(ff + ['-i', path, '-pix_fmt', fmt, '-threads', '1',
                                     '-f', 'rawvideo', '-'], stdout=subprocess.PIPE) as ref:
-            args = [exe, path] + (["--parallel"] if avc_parallel or height == 2160 else [])
+            args = [exe, path]
+            if sys.platform == "darwin" and height == 1080:
+                args.append("--hd")
+            elif avc_parallel or height == 2160:
+                args.append("--parallel")
             result = subprocess.run(args, stdin=ref.stdout, stdout=subprocess.PIPE, text=True)
             ref.stdout.close()
             result.check_returncode()

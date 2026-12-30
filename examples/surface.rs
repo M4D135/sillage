@@ -21,16 +21,16 @@ fn main() -> anyhow::Result<()> {
                     3 => (80, 68),
                     _ => (w as usize, h as usize),
                 };
-                let frame = vec![0x1b2c3d; width * height];
-                app.record(&sillage::VideoUpdate::from(sillage::Frame {
+                let mut frame = sillage::VideoUpdate::from(sillage::Frame {
                     pts: i * 40_000,
                     width,
                     height,
-                    pixels: frame.clone(),
-                }));
-                anyhow::ensure!(app.update(&frame, width, height, true)?);
+                    pixels: vec![0x1b2c3d; width * height],
+                });
+                app.record(&frame);
+                anyhow::ensure!(app.update(Some(&mut frame), true)?);
                 app.set_title("Sillage · surface de contrôle");
-                anyhow::ensure!(app.update(&frame, width, height, false)?);
+                anyhow::ensure!(app.update(Some(&mut frame), false)?);
                 let _ = app.keys().count();
                 Ok(ControlFlow::Continue(Duration::from_millis(10)))
             })?;
