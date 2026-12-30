@@ -1,0 +1,120 @@
+--- a/src/lib.rs
++++ b/src/lib.rs
+@@ -168,15 +168,18 @@
+ const AVC_UHD_FRAMES: usize = AVC_UHD_BYTES / (UHD as usize * 3 / 2);
+ 
+ // En AVC UHD le premier lot est déjà entièrement décodé. Le transmettre
+-// image par image le fait entrer dans le même quota que la suite du film.
++// par groupes bornés le fait entrer dans le même quota que la suite du film.
+ fn send_video_batch<T>(
+     tx: &std::sync::mpsc::SyncSender<Vec<T>>,
+     batch: &mut Vec<T>,
+-    individual: bool,
++    group: Option<usize>,
+ ) -> Option<()> {
+-    if individual && batch.len() > 1 {
+-        for picture in batch.drain(..) {
+-            tx.send(vec![picture]).ok()?;
++    if let Some(size @ 1..) = group
++        && batch.len() > size
++    {
++        let mut frames = batch.drain(..);
++        while frames.len() > 0 {
++            tx.send(frames.by_ref().take(size).collect()).ok()?;
+         }
+     } else {
+         tx.send(std::mem::take(batch)).ok()?;
+@@ -185,13 +188,25 @@
+ }
+ 
+ #[test]
++fn pair_delivery_preserves_odd_tail_and_order() {
++    let (tx, rx) = std::sync::mpsc::sync_channel(3);
++    let mut group = vec![1, 2, 3, 4, 5];
++    assert_eq!(send_video_batch(&tx, &mut group, Some(2)), Some(()));
++    assert!(group.is_empty());
++    assert_eq!(
++        rx.try_iter().collect::<Vec<_>>(),
++        vec![vec![1, 2], vec![3, 4], vec![5]]
++    );
++}
++
++#[test]
+ fn avc_prime_shares_queue_capacity_and_respects_cancellation() {
+     use std::sync::mpsc::sync_channel;
+     let (tx, rx) = sync_channel(AVC_UHD_FRAMES - 1);
+     std::thread::scope(|scope| {
+         let task = scope.spawn(move || {
+-            send_video_batch(&tx, &mut (0..AVC_UHD_FRAMES).collect(), true)?;
+-            send_video_batch(&tx, &mut vec![AVC_UHD_FRAMES], true)
++            send_video_batch(&tx, &mut (0..AVC_UHD_FRAMES).collect(), Some(1))?;
++            send_video_batch(&tx, &mut vec![AVC_UHD_FRAMES], Some(1))
+         });
+         for i in 0..=AVC_UHD_FRAMES {
+             assert_eq!(rx.recv().unwrap(), vec![i]);
+@@ -200,10 +215,10 @@
+     });
+     let (tx, rx) = sync_channel(1);
+     let mut group = vec![1, 2, 3];
+-    assert_eq!(send_video_batch(&tx, &mut group, false), Some(()));
++    assert_eq!(send_video_batch(&tx, &mut group, None), Some(()));
+     assert_eq!(rx.recv().unwrap(), vec![1, 2, 3]);
+     drop(rx);
+-    assert_eq!(send_video_batch(&tx, &mut vec![4, 5], true), None);
++    assert_eq!(send_video_batch(&tx, &mut vec![4, 5], Some(1)), None);
+ }
+ 
+ // Avant la sixième image, une pointe de latence peut à elle seule
+@@ -912,12 +927,18 @@
+                     let mut due = None;
+                     let mut first_ready = None;
+                     let mut priming = mac_uhd || group.is_some();
++                    let mut per_slot = 1;
+                     let mut queue = None;
+                     let mut send = |batch: &mut Vec<video::Prepared>, budget: &mut usize| {
+                         let count = batch.len();
+                         if queue.is_none() {
+                             let capacity = if avc_uhd {
+-                                slots.max(count.saturating_sub(1))
++                                // Le nombre total de places reste borné. Sur un
++                                // démarrage lent, garder la remise immédiate.
++                                if count <= AVC_UHD_FRAMES {
++                                    per_slot = 2;
++                                }
++                                (slots.max(count.saturating_sub(1)) + 1) / per_slot - 1
+                             } else {
+                                 slots
+                             };
+@@ -930,13 +951,19 @@
+                             // recevoir le lot avant le retour de send.
+                             ready.fetch_add(count, AtomicOrder::Relaxed);
+                         }
+-                        send_video_batch(queue.as_ref()?, batch, avc_uhd)?;
++                        send_video_batch(queue.as_ref()?, batch, avc_uhd.then_some(per_slot))?;
+                         if hd {
+                             *budget = if full_hd { 3 } else { 6 } * mib;
+                         }
+                         Some((
+                             if full_hd || uhd || mac_uhd {
+-                                1
++                                // Une file basse doit pouvoir être alimentée
++                                // sans attendre l’image suivante.
++                                if ready.is_some_and(|q| q.load(AtomicOrder::Relaxed) < 3) {
++                                    1
++                                } else {
++                                    per_slot
++                                }
+                             } else if let Some(size) = group {
+                                 size
+                             } else if hd {
+@@ -946,7 +973,9 @@
+                             },
+                             Some(
+                                 std::time::Instant::now()
+-                                    + std::time::Duration::from_millis(if hd {
++                                    + std::time::Duration::from_millis(if per_slot == 2 {
++                                        80
++                                    } else if hd {
+                                         160
+                                     } else {
+                                         20 * count as u64

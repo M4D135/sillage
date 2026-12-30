@@ -66,6 +66,14 @@ Les [mesures mémoire](mesures/bilan-25.md) portent sur l’intervalle entre les
 
 Les douze passages CPU de chaque mode ont réussi les contrôles de restitution de Sillage. Le H.264 4K représente les quatre défaites en CPU stabilisé. En mémoire, l’écart cumulé est de 0,25 s sur trois lectures. En fenêtre, le troisième passage demande 3,79 s contre 3,71 s pour VLC. Le CPU total reste inférieur à celui de VLC sur chacun des 24 passages.
 
+### Essai complémentaire H.264 4K en mémoire
+
+Le [journal des 28 lectures](mesures/lots-25.jsonl) et la [variante expérimentale](tools/residus/lots-25.patch) restent hors du tableau principal. Le correctif s’applique à la révision `684cf9f` et ne fait pas partie du lecteur distribué.
+
+- `taille` compare le binaire publié A (champ `burst` à zéro) à un prototype B livrant les images par groupes de deux, quatre ou huit. Les groupes de deux donnent la meilleure médiane sur trois lectures, 3,70 s de CPU stabilisé contre 3,96 s, avec environ 40 Mio supplémentaires. Ce premier prototype n’impose pas le même quota sur le lot initial.
+- `quota` alterne quatre lectures de A et quatre de B avec le même plafond d’images en file. Le nouveau B est la variante fournie. Il limite les groupes à deux, avec un retour à l’unité en cas de réserve basse. Le temps CPU stabilisé moyen passe de 3,970 à 3,855 s (2,9 % de moins), le CPU total moyen baisse de 2,8 % et le pic mémoire moyen augmente de 18,8 Mio.
+- `duel` compare cette variante à libVLC. Les deux échauffements à vitesse accélérée sont exclus. Les médianes de CPU stabilisé sont de 3,89 s pour la variante et de 3,92 s pour VLC. Sur trois duels, la variante gagne une fois et cumule 11,68 s contre 11,38 s, soit 2,6 % de plus. Sillage rend les 600 images sans retard de 40 ms. Le correctif passe 174 tests du lecteur et le contrôle séparé des dates et du RVB des 200 images. Le gain CPU face à VLC reste insuffisant pour remplacer la version du comparatif.
+
 ### Fidélité et périmètre
 
 Les tests de cette série comprennent 173 tests du lecteur, 282 du décodeur H.264, 273 du décodeur HEVC et sept contrôles de l’analyse des horodatages. Les tests de corpus des décodeurs, y compris ceux normalement ignorés, ont été exécutés sur le Mac.
