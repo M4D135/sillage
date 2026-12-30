@@ -24,7 +24,12 @@ int main(int argc, char **argv) {
         const char *args[] = {
             "--ignore-config", "--no-metadata-network-access", "--quiet", "--stats",
             "--no-spu", "--no-video-title-show", "--no-osd", "--avcodec-hw=none",
-            "--no-drop-late-frames", "--no-skip-frames", "--vout=macosx", "--aout=auhal"
+            "--no-drop-late-frames", "--no-skip-frames",
+#ifdef SILLAGE_DATES
+            "--video-filter=chronoimage", "--vout=chronovideo", "--aout=chronoson"
+#else
+            "--vout=macosx", "--aout=auhal"
+#endif
         };
         libvlc_instance_t *vlc = libvlc_new(sizeof args / sizeof *args, args);
         if (!vlc) return 3;
@@ -60,7 +65,7 @@ int main(int argc, char **argv) {
                 sound = libvlc_audio_get_mute(p);
             }
             if (state == libvlc_Ended || state == libvlc_Error ||
-                clock_gettime_nsec_np(CLOCK_MONOTONIC) - origin > 30000000000ULL) {
+                clock_gettime_nsec_np(CLOCK_MONOTONIC) - origin > 90000000000ULL) {
                 [timer invalidate];
                 printf("fin %d %d %d %d %d %d %d %d %lld\n", best.i_displayed_pictures,
                        best.i_decoded_video, best.i_lost_pictures, best.i_decoded_audio,

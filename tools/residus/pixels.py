@@ -7,6 +7,11 @@ import sys
 import tempfile
 
 ffmpeg, lab, lib, deps = map(Path, sys.argv[1:5])
+with_vlc = sys.argv[-1] == "--vlc"
+if with_vlc:
+    sys.argv.pop()
+    sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "retards"))
+    from comparer import compare_vlc
 avc_parallel = sys.argv[5:] == ["--film", "--avc-parallele"]
 film = avc_parallel or sys.argv[5:] == ["--film"]
 ff = [ffmpeg, '-nostdin', '-v', 'error', '-threads', '1']
@@ -33,8 +38,11 @@ with tempfile.TemporaryDirectory(dir=lab) as name:
             result.check_returncode()
             if ref.wait() or result.stdout.strip() != f'{n} {size}':
                 raise RuntimeError(f'Taille ou nombre d’images incorrect pour {path.name}')
-        print(json.dumps(dict(flux=path.name, sha256=hashlib.sha256(path.read_bytes()).hexdigest(),
-                              images=n, octets_identiques=size)), flush=True)
+        report = dict(flux=path.name, sha256=hashlib.sha256(path.read_bytes()).hexdigest(),
+                      images=n, octets_identiques=size)
+        if with_vlc:
+            report.update(compare_vlc(ff, path, lib, fmt, depth, n, size // n))
+        print(json.dumps(report), flush=True)
 
     if sys.argv[5:] == ["--blocs"]:
         for codec, ext, tag, params in [

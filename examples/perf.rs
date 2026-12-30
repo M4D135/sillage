@@ -16,6 +16,7 @@ fn main() -> Result<()> {
     let origin = Instant::now();
     let media = Media::new(Path::new(&args[0]), None)?;
     let video = media.select(Video, None, 0)?.context("Vidéo absente")?;
+    let trace = std::env::var_os("SILLAGE_DATES").is_some();
     let mut misses = 0u32;
     let mut worst = 0u128;
     let mut late_before = 0;
@@ -31,7 +32,11 @@ fn main() -> Result<()> {
         let ready = at.elapsed();
         late_before += u32::from(ready.saturating_sub(due).as_micros() >= 40_000);
         sillage::wait_until_presentation(*at + due);
-        let late = at.elapsed().saturating_sub(due).as_micros();
+        let sent = at.elapsed();
+        let late = sent.saturating_sub(due).as_micros();
+        if trace {
+            eprintln!("@s {} {} {}", f.pts, due.as_micros(), sent.as_micros());
+        }
         misses += u32::from(late >= 40_000);
         worst = worst.max(late);
         std::hint::black_box(&f.pixels);

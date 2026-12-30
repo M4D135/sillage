@@ -1,5 +1,48 @@
 # Lecture 4K sur Mac M5
 
+## Série 23
+
+### Retard mesuré à la remise au rendu
+
+Le 30 décembre 2026 sur MacBook Air M5, [48 lectures instrumentées](mesures/retards-23.jsonl) de quatre films de 8 s, à 25 images/s. Chacun a été lu trois fois par lecteur, dans chaque mode, à vitesse normale. L’ordre de passage alterne. Les empreintes SHA-256 des fichiers sont les mêmes que dans la série 22. Toutes les lectures de la série 23 comptent. Les essais de mise au point sont exclus.
+
+| Mode | Lecteur | Images distinctes | Absentes | Répétitions | Médiane | 95ᵉ percentile | Maximum | Retards ≥ 40 ms |
+|---|---|---:|---:|---:|---:|---:|---:|---:|
+| Fenêtre et son | Rust | 2400 | 0 | 0 | 0,434 ms | 0,537 ms | 1,479 ms | 0 |
+| Fenêtre et son | VLC | 2400 | 0 | 12 | 1,234 ms | 3,709 ms | 17,016 ms | 0 |
+| Mémoire | Rust | 2400 | 0 | 0 | 3,953 ms | 10,006 ms | 77,192 ms | 6 |
+| Mémoire | VLC | 2389 | 11 | 0 | 1,282 ms | 4,243 ms | 30,006 ms | 0 |
+
+Une ligne de la trace contient dans l’ordre le numéro de l’image à partir de zéro, l’instant de remise et l’échéance, en microsecondes. L’origine des temps est la première remise. Pour chaque image, on garde sa première apparition. Le retard est la différence positive entre remise et échéance. Une avance vaut zéro. Une absence reste une absence, hors du calcul des percentiles. Les répétitions ne font jamais monter le total d’images distinctes. Les chiffres par mode regroupent les images des 12 lectures. Le maximum est le pire cas observé.
+
+- **Sillage** fournit le PTS de chaque image. En mémoire, la mesure se fait après l’attente de son échéance. En fenêtre, la sonde prend l’heure juste avant la remise à la fenêtre et utilise l’horloge média, pilotée par le son. Cette mesure inclut la préparation depuis la décision du lecteur. Le compteur interne de la série 22 s’arrêtait à cette décision.
+- **libVLC 3.0.24** fournit sa propre échéance vidéo. Le [module de mesure externe](tools/retards/sonde.c) lit 256 points de luminance avant la conversion et recherche leur signature dans l’[index des images de référence](mesures/index-23.jsonl). Toute collision dans un film ou signature inconnue invalide le relevé. On lit l’horloge VLC à l’entrée du rappel RV32 en mémoire, ou juste avant de transmettre l’image à la sortie macOS `caopengllayer` en fenêtre. Les dates de la sonde et de cette sortie doivent correspondre.
+- **Limite commune** — Le délai du compositeur et de la dalle reste inconnu. Une répétition en fin de lecture ne prouve pas une saccade. Les résultats décrivent ces fichiers courts et cette machine. La charge varie entre les lectures et les sondes ont un coût. Les mesures de performance du tableau restent celles de la série 22, sans cette instrumentation.
+
+### Contrôle à cadence fixe
+
+Les horloges des lecteurs peuvent se recaler. Pour ce deuxième calcul, on prend la première image remise comme origine et on attend chaque image suivante 40 ms après la précédente d’après son numéro dans le film. Aucun recalage ultérieur. Il s’agit du décalage cumulé depuis la première image, y compris le démarrage de l’audio.
+
+| Mode | Lecteur | Décalage positif maximal | Décalages ≥ 40 ms |
+|---|---|---:|---:|
+| Fenêtre et son | Rust | 23,052 ms | 0 |
+| Fenêtre et son | VLC | 16,819 ms | 0 |
+| Mémoire | Rust | 77,192 ms | 6 |
+| Mémoire | VLC | 30,319 ms | 0 |
+
+### Son et pixels
+
+En fenêtre, les deux sorties stéréo fonctionnent à 48 kHz. Sillage compte les trames de sa sortie audio. La sonde VLC additionne les échantillons par canal des blocs remis à AudioUnit (`auhal`). La mesure porte sur des trames stéréo. Les compteurs de sous-alimentation et de tampons perdus ont des définitions différentes. Une trame transmise ne garantit pas qu’elle a été entendue.
+
+Sur les 12 lectures en fenêtre, chaque lecteur remet les 2 400 images attendues. VLC répète aussi la dernière image à chaque lecture. Le compteur public de VLC indique 167 ou 168 images par film alors que la sonde en identifie 200 distinctes. En mémoire, l’image numéro 199, la dernière du film, manque dans 11 sorties VLC sur 12. Il s’agit d’une absence au rappel de sortie. Le contrôle séparé des pixels retrouve bien toutes les images au décodage.
+
+Les six retards de Sillage à partir de 40 ms se concentrent sur le deuxième passage HEVC 4K en mémoire. Les images concernées portent les numéros 91, 95, 97, 99, 100 et 101 autour du changement de plan. En fenêtre, la sonde trouve 384 000 trames stéréo par lecture pour Sillage et 383 980 pour VLC. L’écart de 20 trames correspond à 0,417 ms à 48 kHz. Aucune alerte audio n’a été signalée par l’un ou l’autre lecteur.
+
+Les [16 contrôles indépendants](mesures/controle-23.jsonl) couvrent 800 images filmées et 672 images synthétiques, en 8 et 10 bits. Les 1 472 images de chaque décodeur correspondent octet par octet aux trois plans YUV de FFmpeg. Pour les quatre films, le banc VLC ouvre le MP4 dont provient le flux élémentaire contrôlé côté Rust. Pour les autres fichiers, les deux utilisent le même flux élémentaire. Le banc VLC force le décodeur logiciel avcodec et lit les plans visibles avant l’encodage de sortie. FFmpeg et le décodeur VLC partagent donc une famille de code. Ce contrôle vérifie les pixels décodés, sans évaluer les couleurs après conversion ni l’affichage physique.
+
+
+[Procédure et tests](tools/retards/README.md) · [Versions, empreintes et bibliothèques liées](mesures/provenance-23.json)
+
 ## Série 22 du 30 décembre 2026
 
 Le [comparatif](README.md) porte sur les mêmes quatre extraits de huit secondes à 25 images/s. Le Mac M5 décode en logiciel, avec trois duels par extrait et un échauffement exclu par lecteur. Les deux modes utilisent la même révision. La colonne CPU cumule les douze intervalles stabilisés, entre les rappels 10 et 185 en mémoire et entre 0,6 et 7,4 s après le signal de lecture en fenêtre. Les victoires sont comptées par paire. La charge du Mac varie au cours des mesures.

@@ -500,6 +500,7 @@ fn pass(
     }
     let origin = Instant::now();
     let measure = std::env::var_os("SILLAGE_MESURE_AV").is_some();
+    let dates = measure && std::env::var_os("SILLAGE_DATES").is_some();
     let mut sound = audio
         .map(|a| Sound::start(a, controls.clone(), origin))
         .transpose()?;
@@ -646,7 +647,18 @@ fn pass(
             } else {
                 first_draw
             };
+            // Le rendu est mesuré à la remise à la sortie, avec la même
+            // horloge média que le choix de l'image. Aucun recalage du PTS.
+            let stamp = if dates && changed {
+                let pts = current.as_ref().unwrap().pts;
+                Some((pts, wall + pts - clock, origin.elapsed().as_micros()))
+            } else {
+                None
+            };
             let open = win.update(current.as_mut(), redraw)?;
+            if let Some((pts, due, sent)) = stamp {
+                eprintln!("@s {pts} {due} {sent}");
+            }
             if !open {
                 cancelled = true;
                 return Ok(Break(None));
