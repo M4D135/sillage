@@ -397,9 +397,65 @@ fn filter_px<'a, P: Pixel, const N: usize>(
     }
 }
 
+/// HEVC tables 8-12 and 8-13 have fixed tap signs for every fractional
+/// phase. Widening byte products avoid expanding each reference row to
+/// signed words. The intermediate sum fits i16 (MAX_FILTER_ABS_SUM).
+#[cfg(all(target_arch = "aarch64", target_feature = "neon"))]
+#[inline(always)]
+fn fractional_row<P: Pixel, const N: usize>(
+    out: &mut [i16],
+    src: &[P],
+    step: usize,
+    f: &[i16; N],
+    shift: u32,
+) -> bool {
+    use core::arch::aarch64::*;
+    if std::any::TypeId::of::<P>() != std::any::TypeId::of::<u8>()
+        || shift != 0
+        || !out.len().is_multiple_of(8)
+        || !matches!(N, 4 | 8)
+    {
+        return false;
+    }
+    let Some(span) = step.checked_mul(N - 1) else {
+        return false;
+    };
+    if out.len() > src.len() || span > src.len() - out.len() {
+        return false;
+    }
+    // SAFETY: P is u8. Even the last tap starts at most span bytes away
+    // and each exact output chunk corresponds to eight readable bytes.
+    unsafe {
+        let p = src.as_ptr().cast::<u8>();
+        for (c, dst) in out.chunks_exact_mut(8).enumerate() {
+            let at = |k: usize| vld1_u8(p.add(c * 8 + k * step));
+            let coeff = |k: usize| vdup_n_u8(f[k].unsigned_abs() as u8);
+            let mut a = vmull_u8(at(1), coeff(1));
+            a = vmlsl_u8(a, at(0), coeff(0));
+            let mut b = vmull_u8(at(3), coeff(3));
+            if N == 8 {
+                b = vmlsl_u8(b, at(2), coeff(2));
+                a = vmlal_u8(a, at(4), coeff(4));
+                b = vmlsl_u8(b, at(5), coeff(5));
+                a = vmlal_u8(a, at(6), coeff(6));
+                b = vmlsl_u8(b, at(7), coeff(7));
+                vst1q_s16(dst.as_mut_ptr(), vreinterpretq_s16_u16(vaddq_u16(a, b)));
+            } else {
+                a = vmlal_u8(a, at(2), coeff(2));
+                vst1q_s16(dst.as_mut_ptr(), vreinterpretq_s16_u16(vsubq_u16(a, b)));
+            }
+        }
+    }
+    true
+}
+
 /// Horizontal N-tap filter of one row: `out[i] = (Σ f[k] * src[i + k]) >> shift`.
 #[inline(always)]
 fn filter_h<P: Pixel, const N: usize>(out: &mut [i16], src: &[P], f: &[i16; N], shift: u32) {
+    #[cfg(all(target_arch = "aarch64", target_feature = "neon"))]
+    if fractional_row(out, src, 1, f, shift) {
+        return;
+    }
     let w = out.len();
     filter_px(out, f, shift, |k| &src[k..k + w]);
 }
@@ -415,6 +471,10 @@ fn filter_v_px<P: Pixel, const N: usize>(
     f: &[i16; N],
     shift: u32,
 ) {
+    #[cfg(all(target_arch = "aarch64", target_feature = "neon"))]
+    if fractional_row(out, &src[base..], stride, f, shift) {
+        return;
+    }
     let w = out.len();
     filter_px(out, f, shift, |k| &src[base + k * stride..][..w]);
 }
@@ -1835,6 +1895,40 @@ mod tests {
             }
         }
     }
+    #[test]
+    fn fractional_axes_match_signed_scalar_without_padding() {
+        fn check<const N: usize>(filters: &[[i16; N]]) {
+            for w in [1, 2, 4, 6, 7, 8, 9, 12, 16, 24, 32, 48, 64] {
+                for step in [1, w + 3] {
+                    let len = w + (N - 1) * step;
+                    // Deliberately misalign both planes, end on the final tap.
+                    let src: Vec<u8> = (0..=len)
+                        .map(|x| [0, 255, 255, 0, (x * 131) as u8][x % 5])
+                        .collect();
+                    for f in &filters[1..] {
+                        let mut out = vec![i16::MIN; w + 2];
+                        if step == 1 {
+                            filter_h(&mut out[1..=w], &src[1..], f, 0);
+                        } else {
+                            filter_v_px(&mut out[1..=w], &src, 1, step, f, 0);
+                        }
+                        assert_eq!((out[0], out[w + 1]), (i16::MIN, i16::MIN));
+                        for x in 1..=w {
+                            let expected: i32 = f
+                                .iter()
+                                .enumerate()
+                                .map(|(i, &v)| i32::from(v) * i32::from(src[x + i * step]))
+                                .sum();
+                            assert_eq!(i32::from(out[x]), expected);
+                        }
+                    }
+                }
+            }
+        }
+        check(&QPEL_FILTER);
+        check(&EPEL_FILTER);
+    }
+
     #[test]
     fn compact_interpolation_matches_two_scalar_passes() {
         fn check<P: Pixel, const N: usize>(bd: u8, filters: &[[i16; N]]) {

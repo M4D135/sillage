@@ -447,11 +447,11 @@ impl Input {
         // ne concerne que les fichiers locaux HD avec réemploi du tampon.
         let pixels = self.local_pixels();
         let tv_file = cfg!(target_os = "tvos") && reuse;
+        let uhd = tv_file && pixels >= 3840 * 2160;
         let full_hd = tv_file && pixels == 1920 * 1080;
         let hd = full_hd || (tv_file && pixels == 1280 * 720);
-        // Une ouverture sous charge peut épuiser le délai avant même
-        // que la réserve AVC soit suffisante. Le plafond de 24 images
-        // et le budget de 72 Mio restent prioritaires.
+        // Sur A8, le premier changement de plan AVC épuise une réserve
+        // de six images. La file peut continuer à se remplir après l’amorçage.
         let avc_full_hd = full_hd
             && self
                 .track
@@ -475,7 +475,7 @@ impl Input {
                 .spawn_scoped(scope, move || {
                     #[cfg(any(target_os = "tvos", all(feature = "desktop", target_os = "macos")))]
                     apple_clock::video_worker();
-                    // Amorcer 16 à 24 images au maximum, puis transmettre
+                    // Amorcer la réserve HD, puis transmettre
                     // par lots de une ou quatre. Le rendez-vous sans file est
                     // conservé partout ailleurs, notamment en UHD.
                     let mib = 1024 * 1024;
@@ -491,11 +491,14 @@ impl Input {
                     let mut reference = video::History::default();
                     let mut batch = Vec::new();
                     let mut bytes = 0;
-                    // Regrouper les trois premiers petits lots (1 + 2 + 4)
-                    // avant de démarrer la présentation des fichiers locaux.
                     // En lecture sans réemploi, livrer immédiatement.
-                    let mut limit = if full_hd {
-                        24
+                    let mut limit = if uhd {
+                        // Sur A8, attendre une autre image UHD coûte plusieurs périodes.
+                        1
+                    } else if avc_full_hd {
+                        14
+                    } else if full_hd {
+                        8
                     } else if hd {
                         16
                     } else if reuse {
@@ -513,7 +516,7 @@ impl Input {
                             *budget = if full_hd { 3 } else { 6 } * mib;
                         }
                         Some((
-                            if full_hd {
+                            if full_hd || uhd {
                                 1
                             } else if hd {
                                 4
@@ -546,7 +549,7 @@ impl Input {
                         let deadline = *due.get_or_insert_with(|| {
                             now + std::time::Duration::from_millis(if avc_full_hd {
                                 2000
-                            } else if full_hd {
+                            } else if full_hd || uhd {
                                 1000
                             } else if hd {
                                 700
@@ -586,6 +589,9 @@ impl Input {
         let mut pending = Vec::new();
         let mut decoded = false;
         let mut active_floor = 0;
+        // La borne basse est fixe pour un fichier. Aucune image admise
+        // ne peut précéder celle qui tombe exactement sur cette borne.
+        let floor = matches!(self.reader, Reader::File(_)).then(|| self.interval().0);
         loop {
             let mut previous = self.interval();
             let packet = self.packet()?;
@@ -625,7 +631,9 @@ impl Input {
                 }
             }
             let keep = if packet.is_some() { decoder.hold() } else { 0 };
-            while pending.len() > keep {
+            while pending.len() > keep
+                || (!decoded && pending.last().is_some_and(|f| Some(f.pts) == floor))
+            {
                 decoded = true;
                 if !deliver(pending.pop().context("File vidéo vide")?)? {
                     return Ok(());
@@ -703,6 +711,29 @@ fn bounded_reordering_delivers_before_eight_packets() -> Result<()> {
             }
         }
         assert!(pending.len() > decoder.hold(), "{name}");
+    }
+    Ok(())
+}
+
+#[test]
+fn presentation_floor_keeps_all_b_frames_after_seek() -> Result<()> {
+    for name in ["tests/media/b264.mp4", "tests/media/b265.mp4"] {
+        let timeline = |start| -> Result<Vec<i64>> {
+            let video = Input::local(Path::new(name), TrackType::Video, None, start)?.unwrap();
+            let mut pts = Vec::new();
+            video.decode(|p| {
+                pts.push(p.pts);
+                Ok(true)
+            })?;
+            Ok(pts)
+        };
+        let full = timeline(0)?;
+        assert_eq!(full.first(), Some(&0));
+        assert!(full.windows(2).all(|p| p[0] < p[1]));
+        for start in [full[1] - 1, full[1], full[1] + 1] {
+            let expected: Vec<_> = full.iter().copied().filter(|&t| t >= start).collect();
+            assert_eq!(timeline(start)?, expected, "{name} à {start} µs");
+        }
     }
     Ok(())
 }

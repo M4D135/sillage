@@ -98,3 +98,25 @@ SILLAGE_FILM=1 SILLAGE_PERF="$m5/perf-m5" SILLAGE_CHECK="$m5/sillage-m5" \
 ```
 
 Pour isoler la régression sur le film 4K, fournir en plus `SILLAGE_BASELINE` contenant le chemin vers l’exécutable de mesure M5 de `7105da5`, `SILLAGE_TEMOIN=Sillage7105da5` et le dernier argument `264-2160.mp4`. Cette série de douze lignes concerne une seule vidéo.
+
+## Démarrage, filtrage HEVC et charge CPU
+
+La [campagne de démarrage](../../DEMARRAGE.md) utilise les quatre fichiers avec piste sonore de `tools/filmer.sh` et le fichier de deux minutes décrit ci-dessus. La lecture cadencée tvOS mesure le rendu RGB en mémoire. Le mode de contrôle séparé vérifie l’audio et la vidéo. Les relevés d’un passage continu comprennent quinze points de mesure.
+
+Pour relire les résultats depuis la racine du dépôt, exécuter les commandes suivantes. Le premier contrôle accepte les échecs de cadence documentés. L’option `--exiger-25` impose le temps réel au candidat sur les quatre films et la lecture longue.
+
+```sh
+python3 -B tools/tvos/demarrage.py
+python3 -B -m unittest discover -s tools/tvos
+python3 -B tools/tvos/demarrage.py --exiger-25
+```
+
+Le profil d’optimisation provient de deux passages de six secondes en 1080p, un par codec, sur Mac M5. Les plans d’apprentissage commencent aux secondes 12 et 23 des deux films et durent trois secondes chacun. Les plans de mesure commencent aux secondes 3 et 15 et durent quatre secondes chacun. Les extraits sont disjoints et proviennent des deux mêmes tournages. Pour la campagne publiée, l’instrumentation précédait les modifications du lecteur et du filtre HEVC. L’arbre source correspondant est le premier commit public `cbf778c`. Le compilateur tvOS réutilise le profil macOS pour les fonctions compatibles, avec la cible tvOS générique. Les empreintes identifient les exécutables effectivement mesurés. Une recompilation peut donner des octets différents.
+
+```sh
+bash tools/profil-films.sh apprendre "$travail/profil" "$ff" "$src"
+bash tools/profil-films.sh mac "$travail/profil"
+bash tools/profil-films.sh tv "$travail/profil"
+```
+
+Utiliser le même dossier de mesures entre les trois étapes et un dossier neuf pour un autre apprentissage. Vérifier la recompilation des deux codecs et du lecteur. Les binaires macOS sont dans `release` et le banc est dans `aarch64-apple-tvos/release/examples/chambre` sous le répertoire Cargo. Les étapes de signature et d’exécution restent séparées. Le script de profilage n’installe aucune application.

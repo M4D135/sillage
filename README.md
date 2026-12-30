@@ -1,14 +1,91 @@
 # Sillage
 
-Lecteur multimédia expérimental et indépendant en Rust pour macOS arm64. Le nom est provisoire. L'objectif est la réécriture complète du lecteur VLC et de libVLC. La version 0.15.0 décode H.264 et HEVC par logiciel. Pour les fichiers locaux, un fil prépare les images YUV pendant que le lecteur présente le lot précédent. Les sorties qui empruntent les pixels réutilisent les blocs RGB inchangés quand aucun filtre ou sous-titre ne modifie l’image. Le moteur, les codecs intégrés, les commandes et la fenêtre sont écrits en Rust. Ils utilisent les services système de macOS. Le lecteur ne charge ni VLC, ni libVLC, ni FFmpeg.
+Lecteur multimédia expérimental en Rust pour **macOS arm64**, avec un banc de mesure sur Apple TV HD. Le projet indépendant vise la couverture de VLC et de libVLC. [La matrice de parité](parite/ecarts.tsv) répertorie les fonctions et les écarts. Le lecteur ne charge ni VLC, ni libVLC, ni FFmpeg. Les décodeurs vidéo intégrés travaillent en logiciel. Le rendu et le son utilisent les API du système.
 
-Sur le MacBook Air M5 testé avec les quatre vidéos réelles 1080p et 2160p (H.264 et HEVC à 25 images/s, 8 s), Sillage 0.15.0 réussit **24/24 contrôles de restitution** (4 800/4 800 images, 0 retard ≥ 40 ms en mémoire, 0 saut ni sous-alimentation audio avec fenêtre et son, retard maximal 5,07 ms en mémoire et 0,65 ms en fenêtre). Il consomme moins de CPU sur le processus entier dans **12/12 passages en mémoire et 12/12 avec fenêtre et son**, et divise le pic mémoire par deux face à libVLC 3.0.24 (345–393 Mio en 4K contre 635–770 Mio). En CPU stabilisé, Sillage bat libVLC en 1080p (5/12 en mémoire, 6/12 avec fenêtre et son) mais reste au-dessus de libVLC en 4K UHD logiciel (4,66–5,32 s en mémoire contre 4,04–4,51 s ; 4,70–5,04 s en fenêtre contre 4,28–4,37 s). Un banc logiciel Rust dédié a aussi été mesuré sur Apple TV HD (A8, tvOS 26.6.1) puis désinstallé : > 37 i/s en 720p (AVC/HEVC), 8,4–9,0 i/s sur film 1080p, limite arrière-plan 30 s en 4K.
+[Essayer Sillage](#essayer) · [Comparatif](#comparatif) · [Fonctions et plateformes](parite/PLAN.md) · [Origines et licences](TIERS.md)
 
-[**Apple TV HD et Mac M5 · Comparatif actualisé**](CHAMBRE.html) · [Mesures H.264 et limites](AVC-CHAMBRE.md) · [Campagne initiale sur Chambre](CHAMBRE.md)
+## Comparatif
 
-Le 30 décembre, sur Chambre, le banc H.264 1080p en mémoire a livré les 6 600 images des cinq passages retenus sans retard de 40 ms. En 4K il atteint 6,20 images/s. Le dernier [comparatif Mac en mémoire](mesures/bilan-mac-17.md) donne 4/12 passages gagnés en CPU stabilisé et 12/12 en CPU total. Les essais avec fenêtre et son restent ceux de la version 0.15.
+Films H.264 et HEVC de 8 s, à 25 images/s. La 4K correspond à 3 840 × 2 160 pixels. Le CPU est le temps cumulé de tous les fils, en secondes. **Plus le CPU et le délai sont bas, mieux c’est.** Un retard correspond à au moins 40 ms, soit une période vidéo. Les relevés du 30 décembre 2026 incluent aussi les essais défavorables.
 
-[Résultats et limites](VALIDATION.md) · [Comparatif HTML](COMPARATIF.html) · [Validation 0.14 (mires synthétiques)](VALIDATION-14.md) · [Plan par fonction et plateforme](parite/PLAN.md) · [Matrice détaillée](parite/ecarts.tsv) · [Origines et licences](TIERS.md)
+### Apple TV HD · Chambre · A8
+
+**En 1080p, Sillage livre 4 200 images sans perte ni retard** sur le réglage retenu. Ce total comprend les six lectures courtes et un H.264 continu de deux minutes. En 4K, les 400 images sont complètes et 398 sont en retard. Le débit reste insuffisant pour une lecture fluide.
+
+| Film | Premier RGB avant → après | Délai gagné | Débit avant → après | CPU avant → après | Retards après |
+|---|---:|---:|---:|---:|---:|
+| H.264 1080p | 1 602 → **1 056 ms** | 34 % | 25,00 → 25,00 i/s | 8,88 → 9,20 s | **0 / 600** |
+| HEVC 1080p | 1 295 → **831 ms** | 36 % | 25,00 → 25,00 i/s | 10,15 → 9,38 s | **0 / 600** |
+| H.264 4K | 2 082 → **1 663 ms** | 20 % | 6,36 → 6,55 i/s | 45,90 → 44,50 s | 199 / 200 |
+| HEVC 4K | 1 377 → **665 ms** | 52 % | 7,86 → 9,34 i/s | 39,81 → 34,67 s | 199 / 200 |
+
+Le délai commence après l’ouverture et la sélection de la piste. Le banc mesure la première image RGB prête en mémoire, sans mesurer le temps jusqu’à l’écran. CPU et débit couvrent les images 10 à 185. Les valeurs 1080p sont les médianes de trois passages. Chaque valeur 4K vient d’un seul passage. Les contrôles audio sont séparés sur tvOS.
+
+<details>
+<summary><strong>Chambre · Sillage face à libVLC 3.0.23, mémoire et démarrage compris</strong></summary>
+
+| Film | Lecteur | Premier RGB | CPU stabilisé | CPU total | Débit central | Pic mémoire | Images ou rappels par passage |
+|---|---|---:|---:|---:|---:|---:|---:|
+| H.264 1080p | Sillage | 1 056 ms | 9,20 s | 11,35 s | 25,00 i/s | 139 Mio | 200 · 200 · 200 |
+| | libVLC | 529 ms | 5,99 s | 7,22 s | 25,32 i/s | 161 Mio | 200 · 202 · 200 |
+| HEVC 1080p | Sillage | 831 ms | 9,38 s | 11,17 s | 25,00 i/s | 153 Mio | 200 · 200 · 200 |
+| | libVLC | 831 ms | 9,54 s | 11,09 s | 23,93 i/s | 170 Mio | 199 · 188 · 192 |
+| H.264 4K | Sillage | 1 663 ms | 44,50 s | 51,42 s | 6,55 i/s | 217 Mio | 200 |
+| | libVLC | — | — | — | — | — | 142, interrompu |
+| HEVC 4K | Sillage | 665 ms | 34,67 s | 40,50 s | 9,34 i/s | 262 Mio | 200 |
+| | libVLC | 1 384 ms | 18,47 s | 23,34 s | 14,18 i/s | 438 Mio | 206 |
+
+Les témoins libVLC viennent d’une campagne antérieure sur le même appareil et les mêmes MP4. Un rappel libVLC peut être répété ou manquer. Le nombre d’images distinctes du témoin reste inconnu. Il n’y a donc **aucun score de duel certifié sur tvOS**. Sillage vérifie chaque horodatage. L’A8 ne gagne aucune capacité matérielle HEVC avec ce port.
+
+Le passage continu H.264 1080p démarre en 1,114 s. Il livre 3 000 images en 121,076 s, démarrage inclus. Son pire retard est de 1,192 ms. Le réglage expérimental à six images de réserve démarrait en 587 ms, au prix de 135 retards sur 600. La version retenue en réserve quatorze.
+
+[Quatre réglages et méthode](DEMARRAGE.md) · [Mesures Rust](mesures/tvos-demarrage-18.jsonl) · [Témoins libVLC](mesures/tvos-chambre-16.jsonl) · [Vérifier les résultats](tools/tvos/README.md)
+
+</details>
+
+### MacBook Air M5 · Sillage face à libVLC 3.0.24
+
+Chaque film est lu trois fois par lecteur, en alternant l’ordre après l’échauffement. Les tableaux donnent les médianes. Un écart négatif indique que Rust consomme moins de CPU. Les victoires sont comptées passage par passage, indépendamment de la médiane. Le CPU stabilisé couvre les rappels 10 à 185 en mémoire et l’intervalle de 0,6 à 7,4 s avec fenêtre et son. Le CPU total inclut le démarrage. La charge du Mac a varié au cours des essais. Un score CPU ne certifie pas l’absence de retards.
+
+#### En mémoire
+
+**3/12** en CPU stabilisé et **11/12** en CPU total. Sillage a livré **2 400 / 2 400 images**, dont **2 en retard**. Le retard maximal atteint 94,55 ms.
+
+| Film | CPU Rust | CPU libVLC | Écart Rust | Duels gagnés | CPU total Rust / libVLC | Pic mémoire Rust / libVLC |
+|---|---:|---:|---:|---:|---:|---:|
+| H.264 1080p | 1,66 s | 1,41 s | +17,7 % | **1/3** | 2,03 / 3,71 s | 143 / 223 Mio |
+| HEVC 1080p | 1,04 s | 1,58 s | −34,2 % | **2/3** | 1,32 / 3,17 s | 138 / 255 Mio |
+| H.264 4K | 4,76 s | 3,89 s | +22,4 % | **0/3** | 5,54 / 6,20 s | 370 / 635 Mio |
+| HEVC 4K | 6,94 s | 4,58 s | +51,5 % | **0/3** | 8,11 / 8,27 s | 405 / 772 Mio |
+
+<details>
+<summary><strong>En mémoire · les douze passages, démarrage et restitution</strong></summary>
+
+
+| Film | N° | CPU Rust / libVLC (s) | Début Rust / libVLC (ms) | Images / rappels VLC | Pire retard Rust (ms) | Retards Rust |
+|---|---:|---:|---:|---:|---:|---:|
+| H.264 1080p | 1 | 1,66 / 1,43 | 171 / 906 | 200 / 199 | 5,084 | 0 |
+| H.264 1080p | 2 | 1,33 / 1,41 | 137 / 2396 | 200 / 199 | 6,047 | 0 |
+| H.264 1080p | 3 | 2,01 / 1,40 | 275 / 2750 | 200 / 199 | 32,858 | 0 |
+| HEVC 1080p | 1 | 0,96 / 0,87 | 114 / 840 | 200 / 199 | 94,553 | 2 |
+| HEVC 1080p | 2 | 1,04 / 1,74 | 115 / 3053 | 200 / 199 | 9,922 | 0 |
+| HEVC 1080p | 3 | 1,25 / 1,58 | 107 / 723 | 200 / 199 | 5,141 | 0 |
+| H.264 4K | 1 | 4,83 / 3,89 | 225 / 759 | 200 / 199 | 5,036 | 0 |
+| H.264 4K | 2 | 4,67 / 3,36 | 247 / 850 | 200 / 199 | 5,275 | 0 |
+| H.264 4K | 3 | 4,76 / 4,03 | 270 / 764 | 200 / 199 | 5,765 | 0 |
+| HEVC 4K | 1 | 6,94 / 4,25 | 195 / 1484 | 200 / 199 | 9,295 | 0 |
+| HEVC 4K | 2 | 7,22 / 4,91 | 276 / 5698 | 200 / 199 | 12,146 | 0 |
+| HEVC 4K | 3 | 5,64 / 4,58 | 251 / 1445 | 200 / 199 | 5,433 | 0 |
+
+Le début correspond au premier rappel vidéo. Sur cette série libVLC renvoie 199 rappels pour chacun des douze films de 200 images. Le nombre d’images distinctes du témoin reste incertain. Les deux retards de Sillage sont sur le premier passage HEVC 1080p.
+
+[Relevés complets](mesures/perf-18.jsonl) · [Programme de mesure](tools/comparer-perf.py)
+
+</details>
+
+La [campagne précédente avec fenêtre et son](VALIDATION.md) mesurait 6/12 victoires en CPU stabilisé avec Sillage 0.15.0.
+
+[Empreintes des exécutables](mesures/provenance-18.json) · [Contrôle des pixels](mesures/pixels-18.jsonl) · [Campagne précédente sur Mac](VALIDATION.md) · [Historique Apple TV](AVC-CHAMBRE.md)
 
 ## Sources et licences
 

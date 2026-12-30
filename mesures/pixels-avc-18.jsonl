@@ -1,0 +1,4 @@
+{"flux": "264-1080.h264", "sha256": "e80fbe6816cfe67b2333c8464d0a0c21b77ec8936562d586ecf64ed7d8fd35ee", "images": 200, "octets_identiques": 622080000}
+{"flux": "264-2160.h264", "sha256": "9dfe415bb349d872c7a82b929cd1ef56a7511da391c7d05f6927c929769255b5", "images": 200, "octets_identiques": 2488320000}
+{"flux": "264-tranches.h264", "sha256": "8ac0a597b6941854b569da2b2befad041e8e8381f86d1bf03867c2fce9f43d4c", "images": 72, "octets_identiques": 15925248}
+{"flux": "264-fixe.h264", "sha256": "813cd124c3b0c967934ea6e88d1d6b4e0800998f8ea6edf7fe0ef54d69cc06f4", "images": 72, "octets_identiques": 15925248}

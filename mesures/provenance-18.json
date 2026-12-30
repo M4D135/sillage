@@ -1,0 +1,64 @@
+{
+  "date": "2026-12-30",
+  "plateforme": "AppleTV5,3",
+  "tvOS": "26.6.1 (23L781)",
+  "cible": "aarch64-apple-tvos",
+  "min_tvos": "17.0",
+  "rustc": "rustc 1.96.1 (31fca3adb 2026-06-26)",
+  "cargo": "cargo 1.96.1 (356927216 2026-06-26)",
+  "xcode": "Xcode 27.3\nBuild version 27C47",
+  "tv_before_sign": {
+    "base": "9ed54a51fdce98c58461e863bb3e7bda4fa1a7c9c819e6cecabe5989b6b92c6a",
+    "court": "99877b543865e9f5f58d3ee1081009d05170c967945b6ebc7020038c852dbb7a",
+    "rapide": "51aa59a0dbdcf2f5b19252257e8b19dc1ef1749a8959c28169a2cc2aaf03f88d",
+    "long18": "ebed101eec8e6c45c7f7861f44c8c8585a17f9dfde6144bb626b7e51b9dc0af7"
+  },
+  "tv_liens": [
+    "/System/Library/Frameworks/UIKit.framework/UIKit",
+    "/System/Library/Frameworks/Foundation.framework/Foundation",
+    "/System/Library/Frameworks/CoreFoundation.framework/CoreFoundation",
+    "/usr/lib/libobjc.A.dylib",
+    "/usr/lib/libiconv.2.dylib",
+    "/System/Library/Frameworks/Security.framework/Security",
+    "/usr/lib/libSystem.B.dylib"
+  ],
+  "mac_m5": {
+    "perf": "7aef042c140cf2b1db8d1f8373a0d33cecf748fe57f746bff99d1cb437ef01c5",
+    "sillage": "d323517dd67712f7a3833ee57b9b55eb758e7e6a1f3dd0a1747adcad7bbfaaf0"
+  },
+  "mac_liens": [
+    "/System/Library/Frameworks/CoreGraphics.framework/Versions/A/CoreGraphics",
+    "/System/Library/Frameworks/Security.framework/Versions/A/Security",
+    "/System/Library/Frameworks/ApplicationServices.framework/Versions/A/ApplicationServices",
+    "/System/Library/Frameworks/CoreVideo.framework/Versions/A/CoreVideo",
+    "/System/Library/Frameworks/Carbon.framework/Versions/A/Carbon",
+    "/System/Library/Frameworks/CoreFoundation.framework/Versions/A/CoreFoundation",
+    "/System/Library/Frameworks/AppKit.framework/Versions/C/AppKit",
+    "/System/Library/Frameworks/Foundation.framework/Versions/C/Foundation",
+    "/usr/lib/libSystem.B.dylib",
+    "/usr/lib/libobjc.A.dylib",
+    "/System/Library/Frameworks/QuartzCore.framework/Versions/A/QuartzCore",
+    "/System/Library/Frameworks/IOSurface.framework/Versions/A/IOSurface",
+    "/usr/lib/libiconv.2.dylib",
+    "/System/Library/Frameworks/AudioToolbox.framework/Versions/A/AudioToolbox",
+    "/System/Library/Frameworks/CoreAudio.framework/Versions/A/CoreAudio",
+    "/System/Library/Frameworks/ColorSync.framework/Versions/A/ColorSync",
+    "/System/Library/Frameworks/CoreServices.framework/Versions/A/CoreServices"
+  ],
+  "profile": "e9ec78488584e3b3de966079057cd3024f6b8daded0345d69ad2742ab4b93a92",
+  "training": {
+    "264.mp4": "98270753026959c8ee18d44c79b088721f84921a9152965fd29734c08ef8ea22",
+    "265.mp4": "2cc66aba86b1c2a0d39395c42c7e79aead35e5e9bb464188dbb2c5a7486a3470"
+  },
+  "source": {
+    "src/lib.rs": "b0b283d627671a1d636cc629508546caf6340e57d97d222004d7a9ed2f6d3303",
+    "codecs/hevc/src/inter_pred.rs": "4d0a2e3184edf4c0307964f0acc6cc6f3e432e5a4e46e2643bc814b358a1c7f0",
+    "examples/chambre.rs": "227799aa623a250c89ea6132adc2e966e752de1e9634bfd48a4875a779dea6a4",
+    "examples/chambre/tvos.rs": "7639d75824114617efef4a50891e90d530d70c76f23700c96f871f64fc5c031d",
+    "Cargo.lock": "db427062410b39fa64f6b39ef6eef2274306be38b274c0ad354c60a665f31a26"
+  },
+  "outils": {
+    "perf-vlc": "2460ab762c5f1390e3034170a27a7715e84cf41eaeb058888ba795ed4c8f315a",
+    "fenetre-vlc": "4a4011fa5072587a24ee46f1439121d47be9d9b16fb1ca01b5435922d71dcba9"
+  }
+}

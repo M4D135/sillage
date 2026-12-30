@@ -7,6 +7,12 @@ Les deux bibliothèques sont des versions locales modifiées. Les versions des p
 | [rust_h264 0.6.1](https://github.com/roticv/rust_h264/tree/64363352b2796624da4d86b7b4ee3ff2ba9f69e7) · [MIT](avc/LICENSE-MIT) · [Apache-2.0](avc/LICENSE-APACHE) | `49a852e1544c48fba7d072620420c602f195092e3774655584ef5e4e6fd056a9` |
 | [rust_h265 0.5.0](https://github.com/roticv/rust_h265/tree/81ac0ad248ce9e7edd74a7410db0daa147d68d25) · [MIT](hevc/LICENSE-MIT) · [Apache-2.0](hevc/LICENSE-APACHE) | `136c8cbd70fc2e95b3d40a089a06f8af6a5d913aae29954ef26faf78369773f6` |
 
+## 30 décembre 2026 · Interpolation HEVC
+
+La fonction `fractional_row` de `hevc/src/inter_pred.rs` utilise les opérations NEON de Rust sur AArch64. Pour les phases fractionnaires des tables 8-12 et 8-13, le signe de chaque coefficient est fixe. Le calcul élargit les octets lors des produits et additionne ou soustrait les termes sur seize bits. La somme des valeurs absolues est bornée par 112 × 255. Les accès vérifient la portée du dernier coefficient et la largeur complète avant de lire les vecteurs.
+
+Les autres architectures, les échantillons de 10 et 12 bits et les largeurs non multiples de huit conservent le calcul générique. La passe verticale sur les intermédiaires signés de 16 bits garde ses accumulateurs de 32 bits. Le test `fractional_axes_match_signed_scalar_without_padding` contrôle les deux axes, les adresses décalées, toutes les phases fractionnaires et les bords sans marge. Le test de deux passes reste actif. Voir les [résultats sur les films](../DEMARRAGE.md).
+
 ## Modifications locales du 29 décembre 2026
 
 - AVC, `cabac.rs`, `decoder.rs` et `dpb.rs`. La table CABAC de 8 Kio fournit les transitions, le décalage et la plage déjà renormalisée du symbole le moins probable. Un test de seuil donne le décalage du symbole le plus probable. Évite une copie quand une image ne sert pas de référence et ne requiert aucune opération de gestion de la mémoire.
