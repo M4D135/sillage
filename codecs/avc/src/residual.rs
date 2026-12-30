@@ -377,35 +377,38 @@ pub fn dequant_8x8(block: &mut [i32; 64], qp: i32, scale: &[u8; 64]) {
 /// Operates in-place on 64 coefficients in raster order (row-major, 8 per row).
 /// Row pass first (within each row), then column pass with >> 6 normalization.
 pub fn inverse_dct_8x8(block: &mut [i32; 64]) {
+    block[0] = block[0].wrapping_add(32);
+    for row in block.as_chunks_mut::<8>().0 {
+        idct8_row(row);
+    }
+    idct8_columns(block);
+}
+
+/// First pass of the 8x8 transform, on one row. A row of zeroes stays zero.
+#[inline(always)]
+fn idct8_row(row: &mut [i32; 8]) {
     // Use wrapping arithmetic throughout — malformed coefficients can cause overflow
     use core::num::Wrapping as W;
 
-    block[0] = block[0].wrapping_add(32);
+    let [x0, x1, x2, x3, x4, x5, x6, x7] = *row;
+    let (b0, b2, b4, b6, b1, b3, b5, b7) = idct8_butterfly(x0, x1, x2, x3, x4, x5, x6, x7);
+    *row = [
+        (W(b0) + W(b7)).0,
+        (W(b2) + W(b5)).0,
+        (W(b4) + W(b3)).0,
+        (W(b6) + W(b1)).0,
+        (W(b6) - W(b1)).0,
+        (W(b4) - W(b3)).0,
+        (W(b2) - W(b5)).0,
+        (W(b0) - W(b7)).0,
+    ];
+}
 
-    // First pass: rows
-    for i in 0..8 {
-        let s = i * 8;
-        let (b0, b2, b4, b6, b1, b3, b5, b7) = idct8_butterfly(
-            block[s],
-            block[s + 1],
-            block[s + 2],
-            block[s + 3],
-            block[s + 4],
-            block[s + 5],
-            block[s + 6],
-            block[s + 7],
-        );
-        block[s] = (W(b0) + W(b7)).0;
-        block[s + 1] = (W(b2) + W(b5)).0;
-        block[s + 2] = (W(b4) + W(b3)).0;
-        block[s + 3] = (W(b6) + W(b1)).0;
-        block[s + 4] = (W(b6) - W(b1)).0;
-        block[s + 5] = (W(b4) - W(b3)).0;
-        block[s + 6] = (W(b2) - W(b5)).0;
-        block[s + 7] = (W(b0) - W(b7)).0;
-    }
+/// Second pass of the 8x8 transform: columns, with >> 6 normalization.
+#[inline(always)]
+fn idct8_columns(block: &mut [i32; 64]) {
+    use core::num::Wrapping as W;
 
-    // Second pass: columns, with >> 6 normalization
     for i in 0..8 {
         let (b0, b2, b4, b6, b1, b3, b5, b7) = idct8_butterfly(
             block[i],
@@ -631,9 +634,173 @@ pub fn dequant_4x4_full(block: &mut [i32; 16], qp: i32, scale: &[u8; 16]) {
     }
 }
 
+/// Residual of an 8x8 block from its coded levels, `(scan position, level)`:
+/// what [`dequant_8x8`] then [`inverse_dct_8x8`] give for the block holding
+/// them. A block has a handful of levels, so scale those alone and leave out
+/// the rows without any, which the first pass would keep at zero.
+pub(crate) fn residual_8x8(
+    levels: &[(usize, i32)],
+    zigzag: &[usize; 64],
+    qp: i32,
+    scale: &[u8; 64],
+) -> [i32; 64] {
+    let qp_per = qp / 6;
+    let ls = &LEVEL_SCALE_8X8[(qp % 6) as usize];
+    let scaled = |idx: usize, level: i32| {
+        let cat = DEQUANT_8X8_POS_CAT[((idx >> 3) & 3) * 4 + (idx & 3)];
+        let v = ls[cat] * scale[RASTER_TO_ZIGZAG_8X8[idx] as usize] as i32;
+        if qp_per >= 6 {
+            level.wrapping_mul(v).wrapping_shl((qp_per - 6) as u32)
+        } else {
+            level.wrapping_mul(v).wrapping_add(1 << (5 - qp_per)) >> (6 - qp_per)
+        }
+    };
+    if let &[(0, level)] = levels {
+        // DC alone: both passes copy it everywhere
+        return [scaled(0, level).wrapping_add(32) >> 6; 64];
+    }
+
+    let mut block = [0i32; 64];
+    let mut rows = 1u8; // the first one also carries the rounding term
+    for &(pos, level) in levels {
+        let idx = zigzag[pos];
+        block[idx] = scaled(idx, level);
+        rows |= 1 << (idx >> 3);
+    }
+    block[0] = block[0].wrapping_add(32);
+    for (r, row) in block.as_chunks_mut::<8>().0.iter_mut().enumerate() {
+        if rows & (1 << r) != 0 {
+            idct8_row(row);
+        }
+    }
+    idct8_columns(&mut block);
+    block
+}
+
+/// [`residual_8x8`] for a 4x4 block: what [`dequant_4x4_full`] then
+/// [`inverse_dct_4x4`] give.
+pub(crate) fn residual_4x4(
+    levels: &[(usize, i32)],
+    zigzag: &[(usize, usize); 16],
+    qp: i32,
+    scale: &[u8; 16],
+) -> [i32; 16] {
+    let qp_per = qp / 6;
+    let ls = &LEVEL_SCALE[(qp % 6) as usize];
+    let scaled = |idx: usize, level: i32| {
+        let cat = position_category(idx >> 2, idx & 3);
+        let v = ls[cat] * scale[RASTER_TO_ZIGZAG_4X4[idx] as usize] as i32;
+        if qp_per >= 4 {
+            level.wrapping_mul(v).wrapping_shl((qp_per - 4) as u32)
+        } else {
+            level.wrapping_mul(v).wrapping_add(1 << (3 - qp_per)) >> (4 - qp_per)
+        }
+    };
+    if let &[(0, level)] = levels {
+        return [scaled(0, level).wrapping_add(32) >> 6; 16];
+    }
+
+    let mut block = [0i32; 16];
+    for &(pos, level) in levels {
+        let (r, c) = zigzag[pos];
+        let idx = r * 4 + c;
+        block[idx] = scaled(idx, level);
+    }
+    inverse_dct_4x4(&mut block);
+    block
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// xorshift64
+    fn random(seed: &mut u64) -> u64 {
+        *seed ^= *seed << 13;
+        *seed ^= *seed >> 7;
+        *seed ^= *seed << 17;
+        *seed
+    }
+
+    /// `count` levels at distinct scan positions below `N`, in scan order:
+    /// small ones, large ones, or any 32-bit value as a corrupt stream gives.
+    fn random_levels<const N: usize>(seed: &mut u64, count: usize) -> ([(usize, i32); N], usize) {
+        let mut picked = [false; N];
+        for _ in 0..count {
+            picked[random(seed) as usize % N] = true;
+        }
+        let kind = random(seed) % 4;
+        let mut levels = [(0, 0); N];
+        let mut n = 0;
+        for (pos, _) in picked.iter().enumerate().filter(|p| *p.1) {
+            let v = random(seed) as i32;
+            let level = match kind {
+                0 | 1 => v % 4,
+                2 => v % 3000,
+                _ => v,
+            };
+            levels[n] = (pos, if level == 0 { 1 } else { level });
+            n += 1;
+        }
+        (levels, n)
+    }
+
+    /// Scaling and transforming the coded levels alone gives the residual of
+    /// the dense functions, at every QP of 8 and 10 bits, for both scans and
+    /// any scaling list, from the lone DC to the full block.
+    #[test]
+    fn sillage_sparse_residual_matches_dense() {
+        let mut seed = 0x5111_A6E8_0D07_4C41u64;
+        for qp in 0..=63 {
+            for round in 0..96 {
+                let field = round % 2 == 1;
+                let flat = round % 3 == 0;
+                let count = [0, 1, 1, 2, 3, 5, 12, 400][round % 8];
+
+                let scale: [u8; 64] = core::array::from_fn(|_| match random(&mut seed) as u8 {
+                    v if flat || v == 0 => 16,
+                    v => v,
+                });
+                let zigzag = if field {
+                    &ZIGZAG_8X8_CABAC_FIELD
+                } else {
+                    &ZIGZAG_8X8_CABAC
+                };
+                let (mut levels, n) = random_levels::<64>(&mut seed, count);
+                if round % 8 == 1 {
+                    levels[0].0 = 0; // the DC-only shortcut
+                }
+                let mut dense = [0i32; 64];
+                for &(pos, level) in &levels[..n] {
+                    dense[zigzag[pos]] = level;
+                }
+                dequant_8x8(&mut dense, qp, &scale);
+                inverse_dct_8x8(&mut dense);
+                let sparse = residual_8x8(&levels[..n], zigzag, qp, &scale);
+                assert_eq!(sparse, dense, "8x8 qp {qp} levels {:?}", &levels[..n]);
+
+                let scale: [u8; 16] = core::array::from_fn(|i| scale[i]);
+                let zigzag = if field {
+                    &ZIGZAG_4X4_FIELD
+                } else {
+                    &ZIGZAG_4X4
+                };
+                let (mut levels, n) = random_levels::<16>(&mut seed, count);
+                if round % 8 == 1 {
+                    levels[0].0 = 0;
+                }
+                let mut dense = [0i32; 16];
+                for &(pos, level) in &levels[..n] {
+                    let (r, c) = zigzag[pos];
+                    dense[r * 4 + c] = level;
+                }
+                dequant_4x4_full(&mut dense, qp, &scale);
+                inverse_dct_4x4(&mut dense);
+                let sparse = residual_4x4(&levels[..n], zigzag, qp, &scale);
+                assert_eq!(sparse, dense, "4x4 qp {qp} levels {:?}", &levels[..n]);
+            }
+        }
+    }
 
     #[test]
     fn test_inverse_hadamard_4x4_all_same() {

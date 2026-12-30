@@ -5,6 +5,7 @@
 //! from `decode_slice` enables splitting MB decode logic into methods.
 
 use alloc::sync::Arc;
+#[cfg(test)]
 use alloc::vec::Vec;
 
 use crate::decoder::Frame;
@@ -56,6 +57,7 @@ use crate::mv_pred::{
     apply_spatial_direct_col_zero, derive_spatial_direct_base, derive_spatial_direct_blk,
     derive_temporal_direct_blk, predict_mv_skip, ref_pic_safe, MbaffCtx, WeightContext,
 };
+use crate::neighbor::IntraAvail;
 use crate::pixel::Pixel;
 use crate::residual::BLOCK_INDEX_TO_OFFSET;
 
@@ -617,17 +619,14 @@ impl<P: Pixel> SliceContext<'_, P> {
         })
     }
 
-    /// Build per-MB intra availability array for predict_i4x4_mode.
+    /// Intra availability of the neighbours for predict_i4x4_mode.
     /// When constrained_intra_pred_flag is off or in I-slices, all MBs are available.
-    pub(crate) fn intra_avail_map(&self, sp: &SliceParams) -> Vec<bool> {
-        if !sp.constrained_intra_pred_flag || !(sp.is_p_slice || sp.is_b_slice) {
-            vec![true; self.mb_info.len()]
-        } else {
-            self.mb_info
-                .iter()
-                .map(|info| info.mb_type == MbType::Intra || info.mb_type == MbType::Ipcm)
-                .collect()
-        }
+    #[inline]
+    pub(crate) fn intra_avail(&self, sp: &SliceParams) -> IntraAvail<'_> {
+        IntraAvail::new(
+            self.mb_info,
+            sp.constrained_intra_pred_flag && (sp.is_p_slice || sp.is_b_slice),
+        )
     }
 
     // Progressive 8-bit 4:2:0 only. All other cases, including explicit

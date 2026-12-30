@@ -2,7 +2,7 @@
 //!
 //! `LPS_RANGE` and `MLPS_STATE` are `rangeTabLps` and the `transIdx`
 //! state transitions, inherited verbatim from H.264 and kept in the packed
-//! FFmpeg-style layout; `CABAC_FUSED` combines them into the single table
+//! FFmpeg-style layout; `STATE_ROW` combines them into the single table
 //! the decoder reads per bin. `INIT_VALUES` holds the per-context init
 //! values (spec tables 9-5 to 9-37) for the three init types.
 
@@ -136,7 +136,30 @@ pub const MLPS_STATE: [u8; 256] = [
 // the table by syntax element. Sub-element ordering matches HEVC spec table
 // 9-4 / 9-5 / etc. exactly.
 
-/// Number of CABAC contexts in HEVC.
+/// Load by context alone. The four low bytes hold the LPS ranges in
+/// quartile order. The next two bytes are the MPS and LPS successor states.
+/// As in the test oracle, the high half mirrors the low half for u8 indexing.
+pub static STATE_ROW: [u64; 256] = {
+    let mut rows = [0; 256];
+    let mut i = 0;
+    while i < 256 {
+        let s = i & 127;
+        rows[i] = u64::from_le_bytes([
+            LPS_RANGE[s],
+            LPS_RANGE[128 + s],
+            LPS_RANGE[256 + s],
+            LPS_RANGE[384 + s],
+            MLPS_STATE[128 + s],
+            MLPS_STATE[127 - s],
+            0,
+            0,
+        ]);
+        i += 1;
+    }
+    rows
+};
+
+#[cfg(test)]
 /// `LPS_RANGE` and both `MLPS_STATE` transitions fused into one lookup,
 /// indexed by `(state << 2) | quartile` with `quartile = (range >> 6) & 3`:
 /// bits 0..8 hold rangeTabLps, bits 8..16 the next state after an MPS and
@@ -145,6 +168,7 @@ pub const MLPS_STATE: [u8; 256] = [
 /// needs no bounds check (states 128..=255 never occur and mirror 0..=127).
 pub static CABAC_FUSED: [u64; 1024] = build_cabac_fused();
 
+#[cfg(test)]
 const fn build_cabac_fused() -> [u64; 1024] {
     let mut t = [0u64; 1024];
     let mut i = 0;
@@ -163,6 +187,7 @@ const fn build_cabac_fused() -> [u64; 1024] {
     t
 }
 
+/// Number of CABAC contexts in HEVC.
 pub const HEVC_CONTEXTS: usize = 179;
 
 /// "Context not used" placeholder, kept so contexts unused in a given slice

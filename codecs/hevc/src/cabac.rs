@@ -11,9 +11,11 @@
 //! (0 = MPS is 0, 1 = MPS is 1) and the upper bits encode `pStateIdx`.
 //! Concretely the combined value is `2 * pStateIdx + valMps`, ranging
 //! 0..=125 for legal states. Each decision bin does one lookup in
-//! `CABAC_FUSED`, which packs rangeTabLps and both state transitions.
+//! `STATE_ROW`, which packs rangeTabLps and both state transitions.
 
-use crate::cabac_tables::{CABAC_FUSED, HEVC_CONTEXTS, INIT_VALUES};
+#[cfg(test)]
+use crate::cabac_tables::CABAC_FUSED;
+use crate::cabac_tables::{HEVC_CONTEXTS, INIT_VALUES, STATE_ROW};
 use crate::slice::SliceType;
 
 /// Bits buffered in the low register beyond the active range.
@@ -101,19 +103,19 @@ impl<'a> CabacReader<'a> {
     #[inline]
     pub fn decode_bin(&mut self, state: &mut u8) -> u32 {
         let s = *state;
-        let info = CABAC_FUSED[((s as usize) << 2) | ((self.range >> 6) & 3) as usize];
-        let f = info as u32;
-        let lps = f & 255;
+        // A state lookup can start before the preceding bin has produced
+        // its range. Select byte (range >> 6) & 3 once the range is ready.
+        let row = STATE_ROW[s as usize];
+        let turn = (self.range >> 3) & 24;
+        let lps = (row as u32 >> turn) & 255;
         let mps = self.range - lps;
         let bound = mps << (CABAC_BITS + 1);
         let hit = (bound.wrapping_sub(self.low) as i32) < 0;
-        *state = (if hit { f >> 16 } else { f >> 8 }) as u8;
-        // The four normalised range quartiles have minima 256, 320,
-        // 384 and 448. Subtracting their largest LPS leaves at least
-        // 128, so MPS renormalisation needs either zero or one bit.
+        *state = (row >> if hit { 40 } else { 32 }) as u8;
+        // The smallest MPS subinterval is 128, so one shift suffices.
         let m = u32::from(mps < 256);
-        let l = f >> 24;
-        self.range = if hit { (info >> 32) as u32 } else { mps << m };
+        let l = lps.leading_zeros() - 23;
+        self.range = if hit { lps << l } else { mps << m };
         let lo = if hit {
             self.low.wrapping_sub(bound)
         } else {

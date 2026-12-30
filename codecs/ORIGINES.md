@@ -7,6 +7,15 @@ Les deux bibliothèques sont des versions locales modifiées. Les versions des p
 | [rust_h264 0.6.1](https://github.com/roticv/rust_h264/tree/64363352b2796624da4d86b7b4ee3ff2ba9f69e7) · [MIT](avc/LICENSE-MIT) · [Apache-2.0](avc/LICENSE-APACHE) | `49a852e1544c48fba7d072620420c602f195092e3774655584ef5e4e6fd056a9` |
 | [rust_h265 0.5.0](https://github.com/roticv/rust_h265/tree/81ac0ad248ce9e7edd74a7410db0daa147d68d25) · [MIT](hevc/LICENSE-MIT) · [Apache-2.0](hevc/LICENSE-APACHE) | `136c8cbd70fc2e95b3d40a089a06f8af6a5d913aae29954ef26faf78369773f6` |
 
+## 30 décembre 2026 · Décodage des coefficients 4K
+
+- H.264, `avc/src/cabac.rs`. Pour les coefficients résiduels, un registre de 64 bits permet de lire 48 bits à chaque recharge. Une table de 256 lignes de huit octets donne les quatre intervalles possibles et les deux états suivants. À la fin du bloc, le lecteur restitue les mots lus en avance. La voie à 16 bits traite les états initiaux hors plage et sert de référence aux tests.
+- H.264, `neighbor.rs`, `slice_context.rs`, `decode_cabac.rs` et `decode_cavlc.rs`. La prédiction consulte directement les types des macroblocs voisins. Elle évite une allocation à la taille de l’image pour chaque macrobloc intra.
+- H.264, `residual.rs` et `decode_cabac.rs`. Seuls les coefficients de luminance présents sont remis à l’échelle. Une valeur continue seule remplit le bloc. La première passe 8 × 8 ignore les lignes nulles, en conservant le terme d’arrondi. Les tranches P et B partagent la reconstruction des blocs inter codés. Ces adaptations H.264 reprennent des propositions de Claude Code vérifiées sur les corpus des décodeurs et les films.
+- HEVC, `hevc/src/cabac.rs` et `cabac_tables.rs`. Une lecture indexée par état précède le choix du quartile. La table de production occupe 2 Kio. Les tests comparent chaque transition et la position du lecteur avec le calcul précédent, qui utilise une table de 8 Kio.
+
+Les [mesures de décodage seul](../mesures/decode-20.jsonl) distinguent les variantes expérimentales et les deux références. Le [protocole Mac](../LECTURE-4K.md) précise les limites de ces mesures.
+
 ## 30 décembre 2026 · Restitution UHD sur Mac
 
 - H.264, `avc/src/picture_sync.rs`. Un lecteur en attente enregistre la première ligne dont il a besoin. L’écrivain publie toujours sa progression. Il prend le verrou pour réveiller les lecteurs quand la première demande est satisfaite. Une vérification sous verrou après inscription évite de manquer un réveil. Un test couvre plusieurs demandes simultanées, dont deux pour la même ligne et une au-delà de la fin de l’image.

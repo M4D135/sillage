@@ -9,6 +9,19 @@ const CABAC_BITS: u32 = 16;
 /// Mask for buffer alignment checks.
 const CABAC_MASK: u32 = (1 << CABAC_BITS) - 1;
 
+/// Look-ahead bits in the 64-bit registers of [`WideEngine`]: three of the
+/// 16-bit words above.
+const WIDE_BITS: u32 = 48;
+/// Look-ahead bits and marker of the wide `low`.
+const WIDE_MASK: u64 = (1 << WIDE_BITS) - 1;
+/// Position of bit 0 of the range in the wide registers.
+const WIDE_SCALE: u32 = WIDE_BITS + 1;
+/// Low byte of the wide range, where [`STATE_ROW`] delivers an LPS range.
+const WIDE_LOW_BYTE: u64 = 0xFF << WIDE_SCALE;
+/// Positions of the state after an MPS and after an LPS in [`STATE_ROW`].
+const ROW_AFTER_MPS: u32 = 17;
+const ROW_AFTER_LPS: u32 = 25;
+
 #[cfg(test)]
 #[rustfmt::skip]
 static NORM_SHIFT: [u8; 512] = [
@@ -285,19 +298,20 @@ impl<'a> CabacReader<'a> {
     #[inline]
     pub fn get_cabac(&mut self, state: &mut u8) -> u32 {
         let s = *state;
-        let info = FUSED[4 * (self.range as usize & 192) + s as usize];
-        let f = info as u32;
-        let lps = f & 255;
+        let row = STATE_ROW[s as usize];
+        let lps = (row.rotate_right((self.range >> 3) & 24) >> WIDE_SCALE) as u32 & 255;
         let mps = self.range - lps;
         let bound = mps << (CABAC_BITS + 1);
         let hit = (bound.wrapping_sub(self.low) as i32) < 0;
-        *state = (if hit { f >> 16 } else { f >> 8 }) as u8;
+        let next = if hit { ROW_AFTER_LPS } else { ROW_AFTER_MPS };
+        *state = (row >> next) as u8;
         // The four normalised range quartiles have minima 256, 320,
         // 384 and 448. Subtracting their largest LPS leaves at least
-        // 128, so MPS renormalisation needs either zero or one bit.
-        let m = u32::from(mps < 256);
-        let l = f >> 24;
-        self.range = if hit { (info >> 32) as u32 } else { mps << m };
+        // 128, so MPS renormalisation needs either zero or one bit: one
+        // when the low byte of the range does not cover the LPS range.
+        let m = u32::from((self.range & 255) < lps);
+        let l = lps.leading_zeros() - 23;
+        self.range = if hit { lps << l } else { mps << m };
         let lo = if hit {
             self.low.wrapping_sub(bound)
         } else {
@@ -419,6 +433,33 @@ impl<'a> CabacReader<'a> {
         } else {
             self.pos as u32
         }
+    }
+
+    /// The reader's state in 64-bit registers. Only for a reader whose
+    /// value is below its range (`low < range << 17`) and whose marker is
+    /// in place (`low & 0xFFFF != 0`); every operation keeps both true.
+    #[inline(always)]
+    fn widen(&self) -> WideEngine<'a> {
+        WideEngine {
+            low: u64::from(self.low) << (WIDE_BITS - CABAC_BITS),
+            range: u64::from(self.range) << WIDE_SCALE,
+            data: self.data,
+            pos: self.pos,
+        }
+    }
+
+    /// Take the state back from the 64-bit registers, exactly as 16-bit
+    /// refills would have left it: words read ahead of those are returned.
+    #[inline(always)]
+    fn narrow(&mut self, eng: WideEngine<'a>) {
+        // The marker is the lowest set bit; the 16-bit reader would hold it
+        // at the same place modulo 16, with nothing below
+        let ahead = eng.low.trailing_zeros();
+        let marker = 1u32 << (ahead % CABAC_BITS);
+        let low = (eng.low >> (WIDE_BITS - CABAC_BITS)) as u32;
+        self.low = (low & marker.wrapping_neg()) | marker;
+        self.range = (eng.range >> WIDE_SCALE) as u32;
+        self.pos = eng.pos - 2 * (2 - ahead / CABAC_BITS) as usize;
     }
 }
 
@@ -585,24 +626,24 @@ const LEVEL_TRANSITION_1: [u8; 8] = [1, 2, 3, 3, 4, 5, 6, 7];
 /// Node context transition after decoding level > 1.
 const LEVEL_TRANSITION_GT1: [u8; 8] = [4, 4, 4, 4, 5, 6, 7, 7];
 
-impl CabacReader<'_> {
-    /// Decode a CABAC residual block (spec 9.3.3.1.3).
-    ///
-    /// * `state`: mutable CABAC context state array (1024 entries)
-    /// * `cat`: block category (0-4 for 4x4 blocks, 5 for 8x8 luma)
-    /// * `max_coeff`: maximum number of coefficients (16 for 4x4, 15 for AC, 4 for chroma DC, 64 for 8x8)
-    ///
-    /// Returns coefficients in scan order and the non-zero count.
+/// Context offsets of one residual block (spec 9.3.3.1.3).
+#[derive(Clone, Copy)]
+struct ResidualContexts {
+    sig_base: usize,
+    last_base: usize,
+    abs_base: usize,
+    gt1: &'static [u8; 8],
+    sig_inc: &'static [u8; 64],
+    last_inc: &'static [u8; 64],
+    /// Both `inc` tables give the scan position itself
+    linear: bool,
+}
+
+impl ResidualContexts {
     /// For field-coded MBs, the significance and last_coeff contexts use
     /// different base offsets per spec Table 9-34.
-    pub fn decode_residual_cabac_field(
-        &mut self,
-        state: &mut [u8; 1024],
-        cat: usize,
-        max_coeff: usize,
-        field_coded: bool,
-    ) -> (&[(usize, i32)], u8) {
-        debug_assert!(max_coeff <= MAX_RESIDUAL_COEFFS);
+    #[inline(always)]
+    fn new(cat: usize, max_coeff: usize, field_coded: bool) -> Self {
         let sig_base = if field_coded {
             SIGNIFICANT_COEFF_FLAG_FIELD_OFFSET[cat]
         } else {
@@ -637,14 +678,253 @@ impl CabacReader<'_> {
             (3, _) => (&CTX_INC_DC_420, &CTX_INC_DC_420),
             _ => (&CTX_INC_POS, &CTX_INC_POS),
         };
+        ResidualContexts {
+            sig_base,
+            last_base,
+            abs_base,
+            gt1,
+            sig_inc,
+            last_inc,
+            // The 4x4 significance contexts advance with scan position. Chroma
+            // DC 4:2:0 also stops at position 2 (position 3 is implicit).
+            // Keep 8x8 and 4:2:2 DC on their prescribed lookup tables.
+            linear: cat != 5 && (cat != 3 || max_coeff <= 4),
+        }
+    }
+}
+
+/// The arithmetic decoder in 64-bit registers, for the bins of one residual
+/// block. `low` is that of [`CabacReader`] moved up by 32 bits, so a refill
+/// brings 48 bits instead of 16, and `range` is kept at the same scale.
+/// Only inlined code borrows it, and it goes by value everywhere else: its
+/// fields have no address, hence no store and reload between two bins.
+#[derive(Clone, Copy)]
+struct WideEngine<'a> {
+    low: u64,
+    range: u64,
+    data: &'a [u8],
+    pos: usize,
+}
+
+impl WideEngine<'_> {
+    /// Append the next 48 bits, zeroes past the end of the data. The marker
+    /// is at bit 48, or up to 6 bits higher after a renormalisation.
+    #[inline(always)]
+    fn refill(&mut self) {
+        let shift = self.low.trailing_zeros() - WIDE_BITS;
+        let bytes = self.data.get(self.pos..).and_then(|d| d.first_chunk::<8>());
+        let word = match bytes {
+            Some(&bytes) => u64::from_be_bytes(bytes) >> 16,
+            None => wide_tail(self.data, self.pos),
+        };
+        self.pos += 6;
+        let bits = (word << 1).wrapping_sub(WIDE_MASK);
+        self.low = self.low.wrapping_add(bits << shift);
+    }
+
+    /// One context-coded bin: the decision, the successor state and the
+    /// renormalisation of [`CabacReader::get_cabac`].
+    #[inline(always)]
+    fn bin(&mut self, state: &mut u8) -> bool {
+        let s = *state;
+        let row = STATE_ROW[s as usize];
+        let quartile = (self.range >> (WIDE_SCALE + 3)) as u32 & 24;
+        let lps = row.rotate_right(quartile) & WIDE_LOW_BYTE;
+        let mps = self.range - lps;
+        // Never equal: the marker is below every bit of the range
+        let hit = self.low > mps;
+        let next = if hit { ROW_AFTER_LPS } else { ROW_AFTER_MPS };
+        *state = (row >> next) as u8;
+        let m = u32::from((self.range & WIDE_LOW_BYTE) < lps);
+        let l = lps.leading_zeros() - (55 - WIDE_SCALE);
+        let low = if hit { self.low - mps } else { self.low };
+        self.low = low << if hit { l } else { m };
+        self.range = if hit { lps << l } else { mps << m };
+        if self.low & WIDE_MASK == 0 {
+            self.refill();
+        }
+        (s & 1 == 1) ^ hit
+    }
+
+    /// One equiprobable bin.
+    #[inline(always)]
+    fn bypass(&mut self) -> bool {
+        self.low <<= 1;
+        if self.low & WIDE_MASK == 0 {
+            self.refill();
+        }
+        let one = self.low > self.range;
+        if one {
+            self.low -= self.range;
+        }
+        one
+    }
+
+    /// The bypass sign of a level: `abs` for a zero, `-abs` for a one.
+    #[inline(always)]
+    fn signed(&mut self, abs: i32) -> i32 {
+        self.low <<= 1;
+        if self.low & WIDE_MASK == 0 {
+            self.refill();
+        }
+        let rest = self.low.wrapping_sub(self.range);
+        let zero = (rest as i64 >> 63) as u64; // all ones when low < range
+        self.low = rest.wrapping_add(self.range & zero);
+        let mask = zero as i32;
+        (-abs ^ mask) - mask
+    }
+
+    /// The significance map: scan positions of the coefficients, in order,
+    /// and their number. `LINEAR` when the contexts follow the position.
+    #[inline(always)]
+    fn scan<const LINEAR: bool>(
+        &mut self,
+        state: &mut [u8; 1024],
+        ctx: &ResidualContexts,
+        max_coeff: usize,
+        positions: &mut [u8; MAX_RESIDUAL_COEFFS],
+    ) -> usize {
+        let mut count = 0;
+        for pos in 0..max_coeff - 1 {
+            let (sig, last) = if LINEAR {
+                (pos, pos)
+            } else {
+                (
+                    ctx.sig_inc[pos & 63] as usize,
+                    ctx.last_inc[pos & 63] as usize,
+                )
+            };
+            if self.bin(&mut state[(ctx.sig_base + sig) & 1023]) {
+                positions[count & 63] = pos as u8;
+                count += 1;
+                if self.bin(&mut state[(ctx.last_base + last) & 1023]) {
+                    return count;
+                }
+            }
+        }
+        // Not ended by a last flag: the last position is significant
+        positions[count & 63] = (max_coeff - 1) as u8;
+        count + 1
+    }
+}
+
+/// The 6 bytes at `pos` near the end of the data, zeroes past it.
+#[cold]
+#[inline(never)]
+fn wide_tail(data: &[u8], pos: usize) -> u64 {
+    (pos..pos + 6).fold(0, |word, i| {
+        (word << 8) | u64::from(data.get(i).copied().unwrap_or(0))
+    })
+}
+
+/// Exponential-Golomb suffix of a level of 15 or more.
+#[cold]
+#[inline(never)]
+fn wide_escape(mut eng: WideEngine<'_>) -> (WideEngine<'_>, u32) {
+    let mut k = 0;
+    while eng.bypass() && k < 23 {
+        k += 1;
+    }
+    let mut val = 1u32;
+    for _ in 0..k {
+        val = (val << 1) | u32::from(eng.bypass());
+    }
+    (eng, val - 1)
+}
+
+impl CabacReader<'_> {
+    /// Decode a CABAC residual block (spec 9.3.3.1.3).
+    ///
+    /// * `state`: mutable CABAC context state array (1024 entries)
+    /// * `cat`: block category (0-4 for 4x4 blocks, 5 for 8x8 luma)
+    /// * `max_coeff`: maximum number of coefficients (16 for 4x4, 15 for AC, 4 for chroma DC, 64 for 8x8)
+    ///
+    /// Returns coefficients in scan order and the non-zero count.
+    pub fn decode_residual_cabac_field(
+        &mut self,
+        state: &mut [u8; 1024],
+        cat: usize,
+        max_coeff: usize,
+        field_coded: bool,
+    ) -> (&[(usize, i32)], u8) {
+        debug_assert!(max_coeff <= MAX_RESIDUAL_COEFFS);
+        let ctx = ResidualContexts::new(cat, max_coeff, field_coded);
+        // A slice whose first 9 bits are 510 or 511 is illegal (spec
+        // 9.3.1.2) but still decodes to something, from a value above the
+        // range: the 16-bit engine keeps doing that.
+        if self.low >= self.range << (CABAC_BITS + 1) || self.low & CABAC_MASK == 0 {
+            return self.decode_residual_compact(state, ctx, max_coeff);
+        }
+        let mut eng = self.widen();
+
+        // Phase 1: Decode significance map. Positions are bounded by
+        // max_coeff (<= 64), so they live on the stack.
+        let mut positions = [0u8; MAX_RESIDUAL_COEFFS];
+        let count = if ctx.linear {
+            eng.scan::<true>(state, &ctx, max_coeff, &mut positions)
+        } else {
+            eng.scan::<false>(state, &ctx, max_coeff, &mut positions)
+        };
+
+        // Phase 2: Decode coefficient levels in reverse order (high frequency
+        // first), writing each straight into its scan-order slot so no
+        // reversal pass is needed.
+        let mut node = 0usize;
+        for i in (0..count).rev() {
+            let one = ctx.abs_base + COEFF_ABS_LEVEL1_CTX[node & 7] as usize;
+            let mut abs = 1u32;
+            if eng.bin(&mut state[one & 1023]) {
+                // |level| > 1: unary coding, all of it in one context whose
+                // state is committed once
+                let more = (ctx.abs_base + ctx.gt1[node & 7] as usize) & 1023;
+                node = LEVEL_TRANSITION_GT1[node & 7] as usize;
+                let mut unary = state[more];
+                abs = 2;
+                while abs < 15 && eng.bin(&mut unary) {
+                    abs += 1;
+                }
+                state[more] = unary;
+                if abs >= 15 {
+                    let (after, extra) = wide_escape(eng);
+                    eng = after;
+                    abs += extra;
+                }
+            } else {
+                node = LEVEL_TRANSITION_1[node & 7] as usize;
+            }
+            let level = eng.signed(abs as i32);
+            self.residual[i & 63] = (positions[i & 63] as usize, level);
+        }
+
+        self.narrow(eng);
+        (&self.residual[..count], count as u8)
+    }
+
+    /// The same block on the reader's own 16-bit engine: what
+    /// `decode_residual_cabac_field` must reproduce, and does the work when
+    /// the reader is in a state the wide engine excludes.
+    #[cold]
+    #[inline(never)]
+    fn decode_residual_compact(
+        &mut self,
+        state: &mut [u8; 1024],
+        ctx: ResidualContexts,
+        max_coeff: usize,
+    ) -> (&[(usize, i32)], u8) {
+        let ResidualContexts {
+            sig_base,
+            last_base,
+            abs_base,
+            gt1,
+            sig_inc,
+            last_inc,
+            linear,
+        } = ctx;
 
         // Phase 1: Decode significance map. Positions are bounded by
         // max_coeff (<= 64), so they live on the stack.
         let mut sig_positions = [0u8; MAX_RESIDUAL_COEFFS];
-        // The 4x4 significance contexts advance with scan position. Chroma
-        // DC 4:2:0 also stops at position 2 (position 3 is implicit).
-        // Keep 8x8 and 4:2:2 DC on their prescribed lookup tables.
-        let mut scan = |linear: bool| {
+        let mut scan = || {
             let mut count = 0usize;
             for pos in 0..max_coeff - 1 {
                 let inc = |table: &[u8; 64]| {
@@ -665,11 +945,7 @@ impl CabacReader<'_> {
             sig_positions[count] = (max_coeff - 1) as u8;
             count + 1
         };
-        let sig_count = if cat != 5 && (cat != 3 || max_coeff <= 4) {
-            scan(true)
-        } else {
-            scan(false)
-        };
+        let sig_count = scan();
         let coeff_count = sig_count as u8;
 
         // Phase 2: Decode coefficient levels in reverse order (high frequency
@@ -1102,24 +1378,75 @@ impl CabacReader<'_> {
     }
 }
 
-// Sillage: pack LPS range, both state transitions and the LPS shift.
-// The high half holds the normalised LPS range.
+// Sillage: all a bin needs from its context state, in one word: the LPS
+// ranges of the four range quartiles and both successor states. The state
+// alone finds the word, so its load can start before the previous bin is
+// known. The range then only picks a byte, with a rotation: no memory access
+// is left on the path from one range to the next, which paces the decoder.
+// Quartile q has its LPS range at bit WIDE_SCALE + 8q, modulo 64.
 // Include all byte values to preserve the upstream out-of-range behaviour.
-static FUSED: [u64; 1024] = {
-    let mut t = [0; 1024];
-    let mut i = 0;
-    while i < 1024 {
-        let s = i & 255;
-        let l = LPS_RANGE[(i >> 8) * 128 + (s & 127)] as u32;
-        let m = MLPS_STATE[(128 + s) & 255] as u32;
-        let a = MLPS_STATE[(383 - s) & 255] as u32;
-        let shift = l.leading_zeros() - 23;
-        let bin = l | (m << 8) | (a << 16) | (shift << 24);
-        t[i] = bin as u64 | (((l << shift) as u64) << 32);
-        i += 1;
+static STATE_ROW: [u64; 256] = {
+    let mut t = [0; 256];
+    let mut s = 0;
+    while s < 256 {
+        let m = MLPS_STATE[(128 + s) & 255] as u64;
+        let a = MLPS_STATE[(383 - s) & 255] as u64;
+        let mut row = (m << ROW_AFTER_MPS) | (a << ROW_AFTER_LPS);
+        let mut q = 0;
+        while q < 4 {
+            let l = LPS_RANGE[q * 128 + (s & 127)] as u64;
+            row |= l.rotate_left(WIDE_SCALE + 8 * q as u32);
+            q += 1;
+        }
+        t[s] = row;
+        s += 1;
     }
     t
 };
+
+#[test]
+fn residual_wide_matches_compact_with_lookahead_and_truncation() {
+    let mut seed = 12u32;
+    let mut next = || {
+        seed = seed.wrapping_mul(1664525).wrapping_add(1013904223);
+        (seed >> 24) as u8
+    };
+    let kinds = [(0, 16), (1, 15), (2, 16), (3, 4), (3, 8), (4, 15), (5, 64)];
+    for i in 0..1024 {
+        let mut data = [0; 1024].map(|_| next());
+        match i % 17 {
+            0 => data.fill(0),
+            1 => data.fill(255),
+            2 => data[..2].fill(255),
+            _ => {}
+        }
+        let bytes = if i % 3 == 0 {
+            &data[..i % 100]
+        } else {
+            &data[..]
+        };
+        let mut wide = CabacReader::new(bytes, i % 6);
+        let mut compact = CabacReader::new(bytes, i % 6);
+        let mut a = init_cabac_states((i % 52) as i32, i % 3 == 1, (i % 3) as u32);
+        let mut b = a;
+        for j in 0..64 {
+            let (cat, n) = kinds[(i + j) % kinds.len()];
+            let field = next() & 1 == 0;
+            let ctx = ResidualContexts::new(cat, n, field);
+            assert_eq!(
+                wide.decode_residual_cabac_field(&mut a, cat, n, field),
+                compact.decode_residual_compact(&mut b, ctx, n),
+                "case {i}, block {j}"
+            );
+            assert_eq!(
+                (wide.low, wide.range, wide.pos),
+                (compact.low, compact.range, compact.pos)
+            );
+            assert_eq!(a, b);
+            assert_eq!(wide.get_cabac_bypass(), compact.get_cabac_bypass());
+        }
+    }
+}
 
 #[test]
 fn sillage_all_bin_transitions() {
@@ -1305,5 +1632,82 @@ mod tests {
                 }
             }
         }
+    }
+    /// A bin decoded in the 64-bit registers leaves the reader exactly as
+    /// the reference does: every range and state, on both sides of the
+    /// decision and up to both ends of the legal values.
+    #[test]
+    fn sillage_wide_bins_match_the_reference() {
+        let data = [90, 195, 145, 15, 231, 56, 100, 253, 2, 185, 126, 17];
+        let mut a = CabacReader::new(&data, 0);
+        let mut b = CabacReader::new(&data, 0);
+        for range in 256..=511 {
+            let top = range << (CABAC_BITS + 1);
+            for s in 0..=255 {
+                let k = (range - lps_range_lookup(range, s)) << (CABAC_BITS + 1);
+                for low in [
+                    1,
+                    0x8000,
+                    k - 0x8000,
+                    k - 1,
+                    k + 1,
+                    k + 0x8000,
+                    top - 0x8000,
+                    top - 1,
+                ] {
+                    (a.low, a.range, a.pos) = (low, range, 2);
+                    (b.low, b.range, b.pos) = (low, range, 2);
+                    let (mut sa, mut sb) = (s, s);
+                    let want = a.reference_bin(&mut sa) != 0;
+                    let mut eng = b.widen();
+                    let got = eng.bin(&mut sb);
+                    b.narrow(eng);
+                    assert_eq!(
+                        (got, sb, b.low, b.range, b.pos),
+                        (want, sa, a.low, a.range, a.pos),
+                        "range {range} state {s} low {low:#x}"
+                    );
+                }
+            }
+        }
+    }
+
+    /// Escape suffixes of every length and both signs, on the 64-bit
+    /// registers and with the 16-bit loops.
+    #[test]
+    fn sillage_wide_escape_matches_the_loop() {
+        let mut longest = 0u8;
+        for range in 256..=510u32 {
+            let top = range << (CABAC_BITS + 1);
+            for fill in [0x00, 0x5A, 0xFF] {
+                let bytes = [fill; 12];
+                for low in [1, 0x8000, top / 2 + 1, top - 0x8000, top - 1] {
+                    for len in [0, 3, 12] {
+                        let reader = || CabacReader {
+                            low,
+                            range,
+                            data: &bytes[..len],
+                            pos: 0,
+                            residual: [(0, 0); MAX_RESIDUAL_COEFFS],
+                        };
+                        let (mut a, mut b) = (reader(), reader());
+                        let mut k = 0u8;
+                        while a.get_cabac_bypass() != 0 && k < 23 {
+                            k += 1;
+                        }
+                        let want = ((1u32 << k) | a.get_cabac_bypass_bits(k)) - 1;
+                        let (mut eng, got) = wide_escape(b.widen());
+                        assert_eq!(got, want, "range {range} low {low:#x}");
+                        for abs in [1, 15, 1 << 24] {
+                            assert_eq!(eng.signed(abs), a.get_cabac_bypass_sign(-abs));
+                        }
+                        b.narrow(eng);
+                        assert_eq!((b.low, b.range, b.pos), (a.low, a.range, a.pos));
+                        longest = longest.max(k);
+                    }
+                }
+            }
+        }
+        assert_eq!(longest, 23);
     }
 }

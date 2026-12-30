@@ -11,11 +11,19 @@ use crate::neighbor::{
 };
 use crate::pixel::Pixel;
 use crate::residual::{
-    dequant_4x4_full, dequant_8x8, dequant_luma_dc_i16x16, inverse_dct_4x4, inverse_dct_8x8,
-    inverse_hadamard_4x4, BLOCK_INDEX_TO_OFFSET, OFFSET_TO_BLOCK, ZIGZAG_4X4, ZIGZAG_4X4_FIELD,
+    add_residual, dequant_luma_dc_i16x16, inverse_dct_4x4, inverse_hadamard_4x4, residual_4x4,
+    residual_8x8, BLOCK_INDEX_TO_OFFSET, OFFSET_TO_BLOCK, ZIGZAG_4X4, ZIGZAG_4X4_FIELD,
     ZIGZAG_8X8_CABAC, ZIGZAG_8X8_CABAC_FIELD,
 };
 use crate::slice_context::{SliceContext, SliceParams};
+
+/// Copy an 8x8 residual block to its quarter of a macroblock's residual.
+fn place_8x8(mb: &mut [i32; 256], i8x8: usize, block: &[i32; 64]) {
+    let start = (i8x8 / 2) * 8 * 16 + (i8x8 % 2) * 8;
+    for (r, row) in block.as_chunks::<8>().0.iter().enumerate() {
+        mb[start + r * 16..][..8].copy_from_slice(row);
+    }
+}
 
 /// Result of decoding a single CABAC macroblock.
 pub(crate) enum CabacMbResult {
@@ -180,6 +188,91 @@ impl<P: Pixel> SliceContext<'_, P> {
         self.decode_coded_mb(cr, st, rbsp, mb_idx, mb_x, mb_y, sp)
     }
 
+    /// Decode the luma residual of a P or B inter macroblock and add it to
+    /// the prediction, already in the frame. The 8x8 blocks whose CBP bit
+    /// is 0 have none: their samples are not touched.
+    #[allow(clippy::too_many_arguments)]
+    fn add_inter_luma_residual(
+        &mut self,
+        cr: &mut CabacReader,
+        st: &mut [u8; 1024],
+        mb_idx: usize,
+        mb_x: usize,
+        cbp_luma: u8,
+        use_8x8: bool,
+        qp_y: i32,
+        sp: &SliceParams,
+    ) {
+        if cbp_luma == 0 {
+            return;
+        }
+        let field = self.is_field_coded(mb_idx);
+        let qp = qp_y + P::QP_BD_OFFSET;
+        let nz = |ctx: &Self, blk: usize, is_left: bool| {
+            cabac_neighbor_nz_luma(
+                ctx.nc_luma,
+                mb_idx,
+                ctx.mb_width as usize,
+                blk,
+                is_left,
+                false,
+                ctx.mb_slice_id,
+                ctx.this_slice_id,
+                ctx.mbaff,
+                ctx.mb_field_decoding,
+            )
+        };
+        for i8x8 in 0..4 {
+            if cbp_luma & (1 << i8x8) == 0 {
+                continue;
+            }
+            let first_blk = mb_idx * 16 + i8x8 * 4;
+            let block = if use_8x8 {
+                // Note: cat=5 (8x8 luma) does NOT use coded_block_flag.
+                // The CBP luma bit alone indicates coefficients are present.
+                let (coeffs, tc) = cr.decode_residual_cabac_field(st, 5, 64, field);
+                self.nc_luma[first_blk..first_blk + 4].fill(tc.div_ceil(4));
+                let zigzag = if field {
+                    &ZIGZAG_8X8_CABAC_FIELD
+                } else {
+                    &ZIGZAG_8X8_CABAC
+                };
+                residual_8x8(coeffs, zigzag, qp, &sp.scaling_list_8x8[1])
+            } else {
+                let mut block = [0i32; 64];
+                for sub in 0..4 {
+                    let left_nz = nz(self, i8x8 * 4 + sub, true);
+                    let top_nz = nz(self, i8x8 * 4 + sub, false);
+                    if !cr.decode_coded_block_flag(st, 2, left_nz, top_nz) {
+                        continue;
+                    }
+                    let (coeffs, tc) = cr.decode_residual_cabac_field(st, 2, 16, field);
+                    self.nc_luma[first_blk + sub] = tc;
+                    let zigzag = if field {
+                        &ZIGZAG_4X4_FIELD
+                    } else {
+                        &ZIGZAG_4X4
+                    };
+                    let part = residual_4x4(coeffs, zigzag, qp, &sp.scaling_list_4x4[3]);
+                    let start = (sub / 2) * 4 * 8 + (sub % 2) * 4;
+                    for (r, row) in part.as_chunks::<4>().0.iter().enumerate() {
+                        block[start + r * 8..][..4].copy_from_slice(row);
+                    }
+                }
+                block
+            };
+            let row = self.ly_offset + (i8x8 / 2) * 8 * self.ly_stride;
+            add_residual::<P>(
+                &mut self.frame.y,
+                row + mb_x + (i8x8 % 2) * 8,
+                self.ly_stride,
+                &block,
+                8,
+                (8, 8),
+            );
+        }
+    }
+
     // Keep the large prediction and inverse transform scratch arrays off the skip path.
     #[inline(never)]
     #[allow(clippy::too_many_arguments)]
@@ -240,8 +333,6 @@ impl<P: Pixel> SliceContext<'_, P> {
                 let above_left_mb_avail = self.intra_corner_avail(mb_idx, -1, -1, sp);
                 let above_right_mb_avail = self.intra_corner_avail(mb_idx, 16, -1, sp);
 
-                let intra_avail = self.intra_avail_map(sp);
-
                 if i_mb_type == 0 {
                     // I4x4/I8x8 in P/B
                     let nts = {
@@ -276,7 +367,7 @@ impl<P: Pixel> SliceContext<'_, P> {
                             blk,
                             self.mb_slice_id,
                             self.this_slice_id,
-                            &intra_avail,
+                            self.intra_avail(sp),
                             self.mbaff,
                             self.mb_field_decoding,
                         );
@@ -345,24 +436,13 @@ impl<P: Pixel> SliceContext<'_, P> {
                                 for sub in 0..4 {
                                     self.nc_luma[mb_idx * 16 + i8x8 * 4 + sub] = tc_per;
                                 }
-                                let mut block_8x8 = [0i32; 64];
-                                for &(pos, val) in coeffs {
-                                    block_8x8[zigzag_8x8_cabac[pos]] = val;
-                                }
-                                dequant_8x8(
-                                    &mut block_8x8,
+                                let block_8x8 = residual_8x8(
+                                    coeffs,
+                                    zigzag_8x8_cabac,
                                     qp_y + P::QP_BD_OFFSET,
                                     &sp.scaling_list_8x8[0],
                                 );
-                                inverse_dct_8x8(&mut block_8x8);
-                                let row_off = (i8x8 / 2) * 8;
-                                let col_off = (i8x8 % 2) * 8;
-                                for r in 0..8 {
-                                    for c in 0..8 {
-                                        luma_residual[(row_off + r) * 16 + col_off + c] =
-                                            block_8x8[r * 8 + c];
-                                    }
-                                }
+                                place_8x8(&mut luma_residual, i8x8, &block_8x8);
                             }
                         }
                         for i8x8 in 0..4 {
@@ -383,7 +463,7 @@ impl<P: Pixel> SliceContext<'_, P> {
                             let (blk_row, blk_col) = BLOCK_INDEX_TO_OFFSET[blk];
                             let px = mb_x + blk_col;
                             let py = mb_y + blk_row;
-                            let mut block_coeffs = [0i32; 16];
+                            let mut block_residual = [0i32; 16];
                             if cbp_luma & (1 << (blk / 4)) != 0 {
                                 let left_nz = cabac_neighbor_nz_luma(
                                     self.nc_luma,
@@ -417,18 +497,14 @@ impl<P: Pixel> SliceContext<'_, P> {
                                         self.is_field_coded(mb_idx),
                                     );
                                     self.nc_luma[mb_idx * 16 + blk] = tc;
-                                    for &(pos, val) in coeffs {
-                                        let (r, c) = zigzag_4x4[pos];
-                                        block_coeffs[r * 4 + c] = val;
-                                    }
-                                    dequant_4x4_full(
-                                        &mut block_coeffs,
+                                    block_residual = residual_4x4(
+                                        coeffs,
+                                        zigzag_4x4,
                                         qp_y + P::QP_BD_OFFSET,
                                         &sp.scaling_list_4x4[0],
                                     );
                                 }
                             }
-                            inverse_dct_4x4(&mut block_coeffs);
 
                             self.reconstruct_luma_4x4_block(
                                 px,
@@ -437,7 +513,7 @@ impl<P: Pixel> SliceContext<'_, P> {
                                 mb_y,
                                 blk,
                                 pred_modes[blk],
-                                &block_coeffs,
+                                &block_residual,
                                 above_mb_avail,
                                 left_halves,
                                 above_left_mb_avail,
@@ -1111,111 +1187,16 @@ impl<P: Pixel> SliceContext<'_, P> {
                 };
                 self.prev_mb_qp = qp_y;
                 // Decode and add luma residual
-                if cbp_luma != 0 {
-                    let mut luma_residual = [0i32; 256];
-                    if use_8x8_inter {
-                        // 8x8 transform: 4 blocks of 64 coefficients
-                        let scale_8x8 = &sp.scaling_list_8x8[1]; // inter
-                        for i8x8 in 0..4 {
-                            if cbp_luma & (1 << i8x8) == 0 {
-                                continue;
-                            }
-                            // Note: cat=5 (8x8 luma) does NOT use coded_block_flag.
-                            // The CBP luma bit alone indicates coefficients are present.
-                            let (coeffs, tc) = cr.decode_residual_cabac_field(
-                                st,
-                                5,
-                                64,
-                                self.is_field_coded(mb_idx),
-                            );
-                            let tc_per = tc.div_ceil(4);
-                            for sub in 0..4 {
-                                self.nc_luma[mb_idx * 16 + i8x8 * 4 + sub] = tc_per;
-                            }
-                            let mut block_8x8 = [0i32; 64];
-                            for &(pos, val) in coeffs {
-                                block_8x8[zigzag_8x8_cabac[pos]] = val;
-                            }
-                            dequant_8x8(&mut block_8x8, qp_y + P::QP_BD_OFFSET, scale_8x8);
-                            inverse_dct_8x8(&mut block_8x8);
-                            let row_off = (i8x8 / 2) * 8;
-                            let col_off = (i8x8 % 2) * 8;
-                            for r in 0..8 {
-                                for c in 0..8 {
-                                    luma_residual[(row_off + r) * 16 + col_off + c] =
-                                        block_8x8[r * 8 + c];
-                                }
-                            }
-                        }
-                    } else {
-                        // 4x4 transform (existing path)
-                        for blk in 0..16 {
-                            if cbp_luma & (1 << (blk / 4)) != 0 {
-                                let left_nz = cabac_neighbor_nz_luma(
-                                    self.nc_luma,
-                                    mb_idx,
-                                    self.mb_width as usize,
-                                    blk,
-                                    true,
-                                    false,
-                                    self.mb_slice_id,
-                                    self.this_slice_id,
-                                    self.mbaff,
-                                    self.mb_field_decoding,
-                                );
-                                let top_nz = cabac_neighbor_nz_luma(
-                                    self.nc_luma,
-                                    mb_idx,
-                                    self.mb_width as usize,
-                                    blk,
-                                    false,
-                                    false,
-                                    self.mb_slice_id,
-                                    self.this_slice_id,
-                                    self.mbaff,
-                                    self.mb_field_decoding,
-                                );
-                                let cbf = cr.decode_coded_block_flag(st, 2, left_nz, top_nz);
-                                if cbf {
-                                    let (coeffs, tc) = cr.decode_residual_cabac_field(
-                                        st,
-                                        2,
-                                        16,
-                                        self.is_field_coded(mb_idx),
-                                    );
-                                    self.nc_luma[mb_idx * 16 + blk] = tc;
-                                    let mut block_coeffs = [0i32; 16];
-                                    for &(pos, val) in coeffs {
-                                        let (r, c) = zigzag_4x4[pos];
-                                        block_coeffs[r * 4 + c] = val;
-                                    }
-                                    dequant_4x4_full(
-                                        &mut block_coeffs,
-                                        qp_y + P::QP_BD_OFFSET,
-                                        &sp.scaling_list_4x4[3],
-                                    );
-                                    inverse_dct_4x4(&mut block_coeffs);
-                                    let (blk_row, blk_col) = BLOCK_INDEX_TO_OFFSET[blk];
-                                    for r in 0..4 {
-                                        for c in 0..4 {
-                                            luma_residual[(blk_row + r) * 16 + blk_col + c] =
-                                                block_coeffs[r * 4 + c];
-                                        }
-                                    }
-                                }
-                            }
-                        }
-                    } // close if use_8x8_inter else
-                      // Add residual to prediction
-                    crate::residual::add_residual::<P>(
-                        &mut self.frame.y,
-                        self.ly_offset + mb_x,
-                        self.ly_stride,
-                        &luma_residual,
-                        16,
-                        (16, 16),
-                    );
-                }
+                self.add_inter_luma_residual(
+                    cr,
+                    st,
+                    mb_idx,
+                    mb_x,
+                    cbp_luma,
+                    use_8x8_inter,
+                    qp_y,
+                    sp,
+                );
 
                 // Chroma residual
                 self.decode_chroma_residual_cabac(
@@ -2576,106 +2557,16 @@ impl<P: Pixel> SliceContext<'_, P> {
                 self.prev_mb_qp = qp_y;
 
                 // Luma residual
-                if cbp_luma != 0 {
-                    let mut luma_residual = [0i32; 256];
-                    if use_8x8_b_inter {
-                        let scale_8x8 = &sp.scaling_list_8x8[1];
-                        for i8x8 in 0..4 {
-                            if cbp_luma & (1 << i8x8) == 0 {
-                                continue;
-                            }
-                            // cat=5: no coded_block_flag, CBP bit is sufficient
-                            let (coeffs, tc) = cr.decode_residual_cabac_field(
-                                st,
-                                5,
-                                64,
-                                self.is_field_coded(mb_idx),
-                            );
-                            let tc_per = tc.div_ceil(4);
-                            for sub in 0..4 {
-                                self.nc_luma[mb_idx * 16 + i8x8 * 4 + sub] = tc_per;
-                            }
-                            let mut block_8x8 = [0i32; 64];
-                            for &(pos, val) in coeffs {
-                                block_8x8[zigzag_8x8_cabac[pos]] = val;
-                            }
-                            dequant_8x8(&mut block_8x8, qp_y + P::QP_BD_OFFSET, scale_8x8);
-                            inverse_dct_8x8(&mut block_8x8);
-                            let row_off = (i8x8 / 2) * 8;
-                            let col_off = (i8x8 % 2) * 8;
-                            for r in 0..8 {
-                                for c in 0..8 {
-                                    luma_residual[(row_off + r) * 16 + col_off + c] =
-                                        block_8x8[r * 8 + c];
-                                }
-                            }
-                        }
-                    } else {
-                        for blk in 0..16 {
-                            if cbp_luma & (1 << (blk / 4)) != 0 {
-                                let left_nz = cabac_neighbor_nz_luma(
-                                    self.nc_luma,
-                                    mb_idx,
-                                    self.mb_width as usize,
-                                    blk,
-                                    true,
-                                    false,
-                                    self.mb_slice_id,
-                                    self.this_slice_id,
-                                    self.mbaff,
-                                    self.mb_field_decoding,
-                                );
-                                let top_nz = cabac_neighbor_nz_luma(
-                                    self.nc_luma,
-                                    mb_idx,
-                                    self.mb_width as usize,
-                                    blk,
-                                    false,
-                                    false,
-                                    self.mb_slice_id,
-                                    self.this_slice_id,
-                                    self.mbaff,
-                                    self.mb_field_decoding,
-                                );
-                                if cr.decode_coded_block_flag(st, 2, left_nz, top_nz) {
-                                    let (coeffs, tc) = cr.decode_residual_cabac_field(
-                                        st,
-                                        2,
-                                        16,
-                                        self.is_field_coded(mb_idx),
-                                    );
-                                    self.nc_luma[mb_idx * 16 + blk] = tc;
-                                    let mut block_coeffs = [0i32; 16];
-                                    for &(pos, val) in coeffs {
-                                        let (r, c) = zigzag_4x4[pos];
-                                        block_coeffs[r * 4 + c] = val;
-                                    }
-                                    dequant_4x4_full(
-                                        &mut block_coeffs,
-                                        qp_y + P::QP_BD_OFFSET,
-                                        &sp.scaling_list_4x4[3],
-                                    );
-                                    inverse_dct_4x4(&mut block_coeffs);
-                                    let (blk_row, blk_col) = BLOCK_INDEX_TO_OFFSET[blk];
-                                    for r in 0..4 {
-                                        for c in 0..4 {
-                                            luma_residual[(blk_row + r) * 16 + blk_col + c] =
-                                                block_coeffs[r * 4 + c];
-                                        }
-                                    }
-                                }
-                            }
-                        }
-                    } // close if use_8x8_b_inter else
-                    crate::residual::add_residual::<P>(
-                        &mut self.frame.y,
-                        self.ly_offset + mb_x,
-                        self.ly_stride,
-                        &luma_residual,
-                        16,
-                        (16, 16),
-                    );
-                }
+                self.add_inter_luma_residual(
+                    cr,
+                    st,
+                    mb_idx,
+                    mb_x,
+                    cbp_luma,
+                    use_8x8_b_inter,
+                    qp_y,
+                    sp,
+                );
 
                 // Chroma residual
                 self.decode_chroma_residual_cabac(
@@ -2765,8 +2656,6 @@ impl<P: Pixel> SliceContext<'_, P> {
             let use_8x8_intra = sp.transform_8x8_mode_flag && cr.get_cabac(&mut st[399 + nts]) != 0;
             self.mb_is_8x8dct[mb_idx] = use_8x8_intra;
 
-            let intra_avail = self.intra_avail_map(sp);
-
             // Parse prediction modes: 4 for I8x8, 16 for I4x4
             let num_modes = if use_8x8_intra { 4 } else { 16 };
             let mut pred_modes = [2u8; 16];
@@ -2779,7 +2668,7 @@ impl<P: Pixel> SliceContext<'_, P> {
                     blk,
                     self.mb_slice_id,
                     self.this_slice_id,
-                    &intra_avail,
+                    self.intra_avail(sp),
                     self.mbaff,
                     self.mb_field_decoding,
                 );
@@ -2852,23 +2741,13 @@ impl<P: Pixel> SliceContext<'_, P> {
                     for sub in 0..4 {
                         self.nc_luma[mb_idx * 16 + i8x8 * 4 + sub] = tc_per;
                     }
-                    let mut block_8x8 = [0i32; 64];
-                    for &(pos, val) in coeffs {
-                        block_8x8[zigzag_8x8_cabac[pos]] = val;
-                    }
-                    dequant_8x8(
-                        &mut block_8x8,
+                    let block_8x8 = residual_8x8(
+                        coeffs,
+                        zigzag_8x8_cabac,
                         qp_y + P::QP_BD_OFFSET,
                         &sp.scaling_list_8x8[0],
                     );
-                    inverse_dct_8x8(&mut block_8x8);
-                    let row_off = (i8x8 / 2) * 8;
-                    let col_off = (i8x8 % 2) * 8;
-                    for r in 0..8 {
-                        for c in 0..8 {
-                            luma_residual[(row_off + r) * 16 + col_off + c] = block_8x8[r * 8 + c];
-                        }
-                    }
+                    place_8x8(&mut luma_residual, i8x8, &block_8x8);
                 }
                 // I8x8 prediction + residual reconstruction
                 for i8x8 in 0..4 {
@@ -2890,7 +2769,7 @@ impl<P: Pixel> SliceContext<'_, P> {
                     let px = mb_x + blk_col;
                     let py = mb_y + blk_row;
 
-                    let mut block_coeffs = [0i32; 16];
+                    let mut block_residual = [0i32; 16];
                     if cbp_luma & (1 << (blk / 4)) != 0 {
                         let left_nz_blk = cabac_neighbor_nz_luma(
                             self.nc_luma,
@@ -2926,18 +2805,14 @@ impl<P: Pixel> SliceContext<'_, P> {
                                 self.is_field_coded(mb_idx),
                             );
                             self.nc_luma[mb_idx * 16 + blk] = tc;
-                            for &(pos, val) in coeffs {
-                                let (r, c) = zigzag_4x4[pos];
-                                block_coeffs[r * 4 + c] = val;
-                            }
-                            dequant_4x4_full(
-                                &mut block_coeffs,
+                            block_residual = residual_4x4(
+                                coeffs,
+                                zigzag_4x4,
                                 qp_y + P::QP_BD_OFFSET,
                                 &sp.scaling_list_4x4[0],
                             );
                         }
                     }
-                    inverse_dct_4x4(&mut block_coeffs);
 
                     // I4x4 prediction + residual
                     self.reconstruct_luma_4x4_block(
@@ -2947,7 +2822,7 @@ impl<P: Pixel> SliceContext<'_, P> {
                         mb_y,
                         blk,
                         pred_modes[blk],
-                        &block_coeffs,
+                        &block_residual,
                         above_mb_avail,
                         left_halves,
                         above_left_mb_avail,

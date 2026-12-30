@@ -1,4 +1,4 @@
-"""Contrôle hors chronométrage des quatre mires et de quatre flux complémentaires."""
+"""Comparer les plans des mires, des films ou des blocs synthétiques à FFmpeg."""
 from pathlib import Path
 import hashlib
 import json
@@ -18,17 +18,35 @@ with tempfile.TemporaryDirectory(dir=lab) as name:
                     '--extern', f'rust_h265={lib}/librust_h265.rlib', Path(__file__).with_suffix('.rs'),
                     '-o', exe], check=True)
 
-    def verify(path, n, width, height):
-        with subprocess.Popen(ff + ['-i', path, '-pix_fmt', 'yuv420p', '-threads', '1',
+    def verify(path, n, width, height, depth=8):
+        fmt = 'yuv420p10le' if depth == 10 else 'yuv420p'
+        size = n * width * height * 3 // 2 * (2 if depth == 10 else 1)
+        with subprocess.Popen(ff + ['-i', path, '-pix_fmt', fmt, '-threads', '1',
                                     '-f', 'rawvideo', '-'], stdout=subprocess.PIPE) as ref:
             args = [exe, path] + (["--parallel"] if avc_parallel or height == 2160 else [])
             result = subprocess.run(args, stdin=ref.stdout, stdout=subprocess.PIPE, text=True)
             ref.stdout.close()
             result.check_returncode()
-            if ref.wait() or result.stdout.strip() != f'{n} {n * width * height * 3 // 2}':
+            if ref.wait() or result.stdout.strip() != f'{n} {size}':
                 raise RuntimeError(f'Taille ou nombre d’images incorrect pour {path.name}')
         print(json.dumps(dict(flux=path.name, sha256=hashlib.sha256(path.read_bytes()).hexdigest(),
-                              images=n, octets_identiques=n * width * height * 3 // 2)), flush=True)
+                              images=n, octets_identiques=size)), flush=True)
+
+    if sys.argv[5:] == ["--blocs"]:
+        for codec, ext, tag, params in [
+            (264, 'h264', 'intra', 'constrained-intra=1:8x8dct=1'),
+            (264, 'h264', 'quatre', 'constrained-intra=1:8x8dct=0'),
+            (264, 'h264', 'cavlc', 'constrained-intra=1:cabac=0'),
+            (265, 'hevc', 'coeff', 'log-level=error:pools=2:frame-threads=1'),
+        ]:
+            for depth in (8, 10):
+                pix = 'yuv420p10le' if depth == 10 else 'yuv420p'
+                path = root / f'{codec}-{tag}-{depth}.{ext}'
+                subprocess.run(ff + ['-f', 'lavfi', '-i', f'testsrc2=size=320x192:rate=25,format={pix}',
+                                     '-frames:v', '48', '-threads', '1', '-an', '-c:v', f'libx{codec}',
+                                     '-g', '16', '-bf', '3', f'-x{codec}-params', params, '-n', path], check=True)
+                verify(path, 48, 320, 192, depth)
+        sys.exit(0)
 
     for codec, fmt in [(264, 'h264'), (265, 'hevc')]:
         if avc_parallel and codec != 264:

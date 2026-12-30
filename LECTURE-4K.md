@@ -1,8 +1,78 @@
 # Lecture 4K sur Mac M5
 
-## Résultats du 30 décembre 2026
+## Série 20 du 30 décembre 2026
 
-Le [tableau comparatif](README.md) distingue les deux séries en mémoire et la série en fenêtre. Les mêmes exécutables ont servi à toutes les lectures Mac de cette campagne. Les mesures sur Apple TV restent celles de la campagne précédente.
+Le [comparatif](README.md) oppose la version Rust de Sillage à libVLC 3.0.24 arm64 en décodage logiciel. Chaque série comprend un échauffement et trois lectures par lecteur pour chacun des quatre films de huit secondes. L’ordre des lecteurs alterne. Les scores excluent les échauffements. Les plages de charge incluent les échauffements et sont relevées au début de chaque passage.
+
+| Série | CPU stabilisé | CPU total | Les deux CPU | Images Sillage sur 2 400 | Retard maximal | Charge du Mac |
+|---|---:|---:|---:|---:|---:|---:|
+| [Mémoire](mesures/perf-20.jsonl) | 2/12 | 10/12 | 2/12 | 2 400 | 3 506,214 ms | 10,39 à 23,59 |
+| [Fenêtre et son](mesures/fenetre-20.jsonl) | 6/12 | 11/12 | 6/12 | 2 400 | 1,001 ms | 10,81 à 23,01 |
+
+### Que sont devenus les 153 sauts ?
+
+Sur les trois lectures H.264 4K en fenêtre, [la série 18](mesures/fenetre-18.jsonl) comptait 447 images présentées et 153 sauts. [La série 19](mesures/fenetre-19.jsonl) en comptait 600 et zéro saut. Dans [la série 20](mesures/fenetre-20.jsonl), le lecteur a présenté **600 images sur 600** et le compteur de sauts vaut **0**. La charge du Mac varie entre ces campagnes. Les relectures de la version précédente à charge réduite avaient également livré toutes les images. Il reste impossible d’isoler l’effet du code à partir des seules différences de compteurs.
+
+| Contrôle sur les douze passages mesurés | Résultat Sillage |
+|---|---:|
+| Retards d’au moins 40 ms en mémoire | 266 |
+| Sauts en fenêtre | 0 |
+| Images remises au rendu | 2 400 |
+| Sous-alimentations audio | 0 |
+| Horodatages audio perdus | 0 |
+| Trames stéréo remises à 48 kHz | 4 608 000 |
+
+En mémoire, le CPU stabilisé de Sillage est inférieur sur deux des trois passages HEVC 4K. En H.264 4K, les trois passages de chaque mode restent à l’avantage de VLC. Les 1 200 images 4K présentées en mémoire restent en deçà de 40 ms de retard. Les 266 retards proviennent des deux premiers passages HEVC 1080p. Le lecteur a remis ces images après l’échéance, avant même l’appel d’attente. Le troisième passage du même film est à l’heure.
+
+Les douze passages de Sillage satisfont les critères de restitution en fenêtre. Le contrôle commun réussit sur 11 duels sur 12. Au deuxième passage H.264 1080p, libVLC signale dix tampons audio perdus. Le duel reste dans les totaux. En CPU stabilisé avec son, Sillage gagne les six passages HEVC et VLC les six passages H.264.
+
+Le CPU stabilisé couvre les rappels vidéo 10 à 185 en mémoire et l’intervalle de 0,6 à 7,4 s après le signal de lecture en fenêtre. Les relevés de temps CPU par processus ont une résolution de 0,01 s. Le CPU total comprend aussi le démarrage et la fermeture. [Bilan mémoire](mesures/bilan-20.md) et [bilan avec son](mesures/bilan-av-20.md). Les mesures sur Apple TV restent celles des campagnes précédentes.
+
+Les deux séries ont été enregistrées pendant d’autres travaux sur le Mac. La comparaison porte sur les mêmes fichiers et les mêmes règles de mesure. Le temps CPU dépend aussi des cœurs disponibles et de leur fréquence. Un gain observé sur ce Mac ne garantit donc pas le même résultat à faible charge ni sur un autre appareil.
+
+Les [empreintes de la série 20](mesures/provenance-20.json) identifient les exécutables, les sources, les liaisons système et le profil de compilation. Les bibliothèques macOS fournissent notamment les fenêtres et la sortie audio. La sonde de référence utilise libVLC dans un processus distinct. Les tests couvrent 276 cas H.264, 267 HEVC, 142 du lecteur sans interface et 161 avec interface. Les contrôles Clippy ont réussi.
+
+Ces commandes recalculent les scores. Ajouter `--exiger-restitution` pour contrôler les délais et la restitution ou `--exiger-12` pour imposer les douze victoires sur les deux mesures CPU en plus de la restitution.
+
+```sh
+cargo run --locked --release --example bilan -- --film --duel < mesures/perf-20.jsonl
+cargo run --locked --release --example bilan_av -- --film < mesures/fenetre-20.jsonl
+```
+
+### Décodage seul
+
+Les [24 relevés par processus](mesures/decode-20.jsonl) portent sur les 200 images de chaque flux Annex B. Le chronomètre additionne les temps CPU utilisateur et système du processus complet, lecture comprise, sans conversion RGB ni présentation. Le contrôle des plans est séparé du chronométrage. La référence et les variantes utilisent le profil de compilation de la série 19. Les duels en lecture utilisent un profil régénéré sur les mêmes séquences d’apprentissage.
+
+| Décodeur | Fils | Référence, moyenne de deux lectures | Variante retenue, même méthode | Écart |
+|---|---:|---:|---:|---:|
+| H.264 1080p | 1 | 2,012 s | 1,918 s | −4,7 % |
+| H.264 4K | 5 | 9,847 s | 9,120 s | −7,4 % |
+| HEVC 1080p | 1 | 1,965 s | 1,872 s | −4,8 % |
+| HEVC 4K | 2 | 7,543 s | 7,171 s | −4,9 % |
+
+Les références `a0` et `h2` utilisent les décodeurs de la série 19. En H.264, `a1` modifie le lecteur CABAC et `a2` ajoute la consultation directe des voisins et les transformations des coefficients non nuls. En HEVC, `h4` regroupe les quatre intervalles par état. La variante `h5` y ajoute les décalages de normalisation. Les versions retenues sont issues de `a2` et `h4`. La version finale évite aussi d’entrer dans la boucle des quatre blocs de luminance quand leur masque est nul. Elle construit directement la table HEVC à partir des intervalles et des transitions.
+
+Deux passages avec une charge variable ne suffisent pas à établir l’amplitude du gain. Ces moyennes servent à choisir les variantes à soumettre au banc complet. Elles n’entrent dans aucun score contre VLC.
+
+### Retards sous forte charge
+
+Les [lectures de diagnostic](mesures/pression-20.jsonl) en mémoire cadencée utilisent uniquement Sillage. Elles portent sur des étapes intermédiaires. Dans la première série, `base` précède la nouvelle réserve UHD et `reserve` correspond à la série 19. Une lecture HEVC 4K de `reserve` a livré 200 images dont 191 en retard, avec un pic de 4,177 s. Dans la seconde série, une lecture H.264 4K de `wide` avec le nouveau CABAC seul a livré 200 images dont 88 en retard. Une image livrée trop tard reste un échec au contrôle du délai, même lorsque le nombre total est exact.
+
+### Validation des décodeurs
+
+Les [changements de décodage](codecs/ORIGINES.md) restent en Rust. Sur les quatre films et les quatre flux complémentaires, la comparaison YUV a reproduit [les mêmes résultats](mesures/pixels-19.jsonl). Huit [séquences supplémentaires](mesures/blocs-20.jsonl) exercent les transformations de luminance, la prédiction intra contrainte, CAVLC et HEVC en 8 et 10 bits. Les 1 472 images totalisent 6 337 585 152 octets identiques à FFmpeg. Les tests 10 bits portent sur les décodeurs isolés. Les films du comparatif sont en 8 bits.
+
+Pour rejouer les cas synthétiques avec le même banc après la compilation des deux bibliothèques, utiliser un répertoire temporaire existant, un exécutable FFmpeg avec libx264 et libx265 et les bibliothèques Rust de la même compilation.
+
+```bash
+cargo build --offline --locked --release --lib -p rust_h264 -p rust_h265
+rel="${CARGO_TARGET_DIR:-target}/release"
+python3 tools/residus/pixels.py "$ff" "$travail" "$rel" "$rel/deps" --blocs
+```
+
+## Série 19 du 30 décembre 2026
+
+Le [tableau comparatif de la série 19](https://github.com/M4D135/sillage/tree/9e5de313515509b53ef889eac726f3c88a40a8b8#comparatif) distingue les deux séries en mémoire et la série en fenêtre. Les mêmes exécutables ont servi à toutes les lectures Mac de cette campagne. Les mesures sur Apple TV restent celles de la campagne précédente.
 
 | Série | Victoires CPU stabilisé | Victoires CPU total | Images Sillage | Retard maximal | Charge au départ des passages |
 |---|---:|---:|---:|---:|---:|
@@ -15,7 +85,7 @@ Le [précédent essai en fenêtre](mesures/fenetre-18.jsonl) comptait 153 sauts 
 
 Sur les douze passages mesurés avec son, la sortie a reçu 384 000 trames stéréo à 48 kHz par passage, sans sous-alimentation ni horodatage perdu. Pendant la première série en mémoire, une image H.264 4K était déjà en retard avant l’attente de présentation. Le contrôle strict des douze victoires reste en échec. Les bilans détaillent [la première série en mémoire](mesures/bilan-19.md), [la seconde](mesures/bilan-19b.md) et [la fenêtre avec son](mesures/bilan-av-19.md).
 
-## Ce que mesure le comparatif
+### Ce que mesure le comparatif
 
 Les [films et licences](TIERS.md), les paramètres d’encodage et les deux sondes libVLC sont ceux de la [campagne précédente](DEMARRAGE.md). Les [empreintes](mesures/provenance-19.json) identifient les exécutables et les sources mesurés. Pour chaque série principale, les quatre films de 200 images à 25 i/s sont lus une fois pour l’échauffement puis trois fois par lecteur. L’ordre alterne. Chaque duel associe le même film et le même numéro de passage. La seconde série en mémoire a été décidée avant de la lancer, une fois la charge descendue sous six. Le Mac était verrouillé lors d’un contrôle pendant cette série sans affichage. Les essais supplémentaires sous charge ne concernent que les deux films 4K. Aucun passage n’a été remplacé.
 
@@ -25,13 +95,13 @@ Les [films et licences](TIERS.md), les paramètres d’encodage et les deux sond
 - Les compteurs de VLC mesurent les rappels ou les présentations déclarées. Ils ne certifient pas que chaque image est unique. Une perte de VLC et un saut de Sillage sont comptés séparément. Pour Sillage, 40 ms de retard représentent une période entière. Aucun changement de seuil ni de règle de rattrapage.
 - Les champs `load_start` et `load_end` indiquent la charge moyenne du Mac sur la dernière minute. Ces mesures sur machine partagée ne permettent pas d’attribuer tous les écarts au seul logiciel.
 
-## Changements mesurés
+### Changements mesurés
 
 Sur les fichiers locaux UHD du Mac, après le premier lot, le décodeur livre chaque image prête sans attendre la suivante. En 3 840 × 2 160, quatre images peuvent attendre dans la file. Si la préparation des quatre premières images consomme au moins 75 % de leur intervalle de présentation, la réserve initiale peut passer de 64 à 128 Mio, dans la limite de dix images et d’une échéance de 400 ms vérifiée à chaque image prête. Le premier affichage peut donc être plus tardif. Cette adaptation ne décale pas l’horloge une fois la lecture lancée.
 
 Le décodeur H.264 progressif peut traiter jusqu’à cinq images en parallèle sur Mac. Les fils sont réveillés en fonction des lignes dont ils ont besoin. Les deux décodeurs démarrent leurs fils vidéo persistants dans la classe de service demandée par la lecture sur Mac. Le second passage de l’interpolation HEVC utilise des opérations NEON en Rust sur AArch64. [Détails des décodeurs](codecs/ORIGINES.md).
 
-## Contrôles
+### Contrôles
 
 Le chemin de décodage logiciel de Sillage est en Rust. Les [liaisons système](mesures/provenance-19.json) comprennent les interfaces natives de macOS. Les sondes C et Objective-C de libVLC sont des exécutables séparés. FFmpeg sert à préparer les fichiers et à vérifier les plans YUV hors chronométrage. Aucun de ces outils ne décode les images pour Sillage pendant les mesures.
 

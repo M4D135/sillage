@@ -1,6 +1,6 @@
 //! Comparer chaque plan YUV à la sortie brute d'un décodeur de référence.
 #![forbid(unsafe_code)]
-use rust_h265::PixelData::U8;
+use rust_h265::PixelData::{U8, U16};
 use std::io::{self, Read};
 
 fn main() {
@@ -52,11 +52,18 @@ fn main() {
         let mut d = rust_h265::Decoder::new()
             .with_display_order()
             .with_threads(if parallel { 2 } else { 1 });
-        let mut emit = |f: rust_h265::Frame| {
-            let (U8(y), U8(u), U8(v)) = (f.y, f.u, f.v) else {
-                panic!("8 bits requis")
-            };
-            compare(&y, &u, &v);
+        let mut emit = |f: rust_h265::Frame| match (f.y, f.u, f.v) {
+            (U8(y), U8(u), U8(v)) => compare(&y, &u, &v),
+            (U16(y), U16(u), U16(v)) => {
+                let bytes = |plane: Vec<u16>| {
+                    plane
+                        .into_iter()
+                        .flat_map(u16::to_le_bytes)
+                        .collect::<Vec<_>>()
+                };
+                compare(&bytes(y), &bytes(u), &bytes(v));
+            }
+            _ => panic!("Profondeurs de plans différentes"),
         };
         for n in rust_h265::parse_annex_b(&data) {
             d.decode_nal(&n).unwrap();

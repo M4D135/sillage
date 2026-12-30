@@ -3,7 +3,28 @@
 //! Functions for deriving neighbor-dependent context values used in
 //! CABAC syntax element decoding and CAVLC nC computation.
 
+use crate::deblock::{MbInfo, MbType};
 use crate::residual::{BLOCK_INDEX_TO_OFFSET, OFFSET_TO_BLOCK};
+
+/// Which decoded macroblocks can serve intra prediction: all of them, or
+/// only the intra ones when constrained_intra_pred_flag applies (P and B
+/// slices). Looks at the one macroblock asked for: a map of the picture made
+/// for every intra macroblock costs more than predicting its modes.
+#[derive(Clone, Copy)]
+pub(crate) struct IntraAvail<'a>(Option<&'a [MbInfo]>);
+
+impl<'a> IntraAvail<'a> {
+    #[inline]
+    pub(crate) fn new(mb_info: &'a [MbInfo], constrained: bool) -> Self {
+        IntraAvail(constrained.then_some(mb_info))
+    }
+
+    #[inline]
+    fn allows(self, mb_idx: usize) -> bool {
+        self.0
+            .is_none_or(|info| matches!(info[mb_idx].mb_type, MbType::Intra | MbType::Ipcm))
+    }
+}
 
 #[inline(always)]
 #[allow(clippy::too_many_arguments)]
@@ -638,7 +659,7 @@ pub(crate) fn predict_i4x4_mode(
     blk_idx: usize,
     mb_slice_id: &[u16],
     cur_slice_id: u16,
-    intra_avail: &[bool],
+    intra_avail: IntraAvail<'_>,
     mbaff: bool,
     mb_field_decoding: &[bool],
 ) -> u8 {
@@ -674,8 +695,8 @@ pub(crate) fn predict_i4x4_mode(
     }
 }
 
-/// `intra_avail`: per-MB flag, true if the MB is available for intra prediction
-/// (always true unless constrained_intra_pred_flag is set and the neighbor is inter).
+/// `intra_avail`: which MBs are available for intra prediction (all of them
+/// unless constrained_intra_pred_flag is set and the neighbor is inter).
 #[allow(clippy::too_many_arguments)]
 pub(crate) fn get_neighbor_i4x4_mode(
     modes: &[u8],
@@ -685,7 +706,7 @@ pub(crate) fn get_neighbor_i4x4_mode(
     is_left: bool,
     mb_slice_id: &[u16],
     cur_slice_id: u16,
-    intra_avail: &[bool],
+    intra_avail: IntraAvail<'_>,
     mbaff: bool,
     _mb_field_decoding: &[bool],
 ) -> Option<u8> {
@@ -711,7 +732,7 @@ pub(crate) fn get_neighbor_i4x4_mode(
                 mb_slice_id,
                 cur_slice_id,
             )
-            .filter(|&(n, _)| intra_avail[n])
+            .filter(|&(n, _)| intra_avail.allows(n))
             .map(|(n, b)| modes[n * 16 + b]),
             0 | 2 | 8 | 10 => {
                 // Left edge of MB
@@ -727,7 +748,7 @@ pub(crate) fn get_neighbor_i4x4_mode(
                 } else {
                     (mb_idx / 2 - 1) * 2 + (mb_idx % 2)
                 };
-                if has_left && mb_slice_id[left_mb] == cur_slice_id && intra_avail[left_mb] {
+                if has_left && mb_slice_id[left_mb] == cur_slice_id && intra_avail.allows(left_mb) {
                     let left_blk = match blk_idx {
                         0 => 5,
                         2 => 7,
@@ -759,7 +780,7 @@ pub(crate) fn get_neighbor_i4x4_mode(
                 mb_slice_id,
                 cur_slice_id,
             )
-            .filter(|&(n, _)| intra_avail[n])
+            .filter(|&(n, _)| intra_avail.allows(n))
             .map(|(n, b)| modes[n * 16 + b]),
             0 | 1 | 4 | 5 => {
                 // Top edge of MB
@@ -779,7 +800,10 @@ pub(crate) fn get_neighbor_i4x4_mode(
                 } else {
                     ((mb_idx / 2) - mb_width) * 2 + 1
                 };
-                if has_above && mb_slice_id[above_mb] == cur_slice_id && intra_avail[above_mb] {
+                if has_above
+                    && mb_slice_id[above_mb] == cur_slice_id
+                    && intra_avail.allows(above_mb)
+                {
                     let above_blk = match blk_idx {
                         0 => 10,
                         1 => 11,
@@ -939,4 +963,16 @@ pub(crate) fn dequant_4x4_ac_raster(block: &mut [i32; 16], qp: i32, scale: &[u8;
     let dc = block[0];
     crate::residual::dequant_4x4_full(block, qp, scale);
     block[0] = dc;
+}
+
+#[test]
+fn constrained_prediction_only_reads_intra_and_pcm_neighbors() {
+    let blocks = [MbType::Intra, MbType::Inter, MbType::Ipcm].map(|mb_type| MbInfo {
+        mb_type,
+        ..MbInfo::default()
+    });
+    let enabled = IntraAvail::new(&blocks, true);
+    let disabled = IntraAvail::new(&blocks, false);
+    assert_eq!([0, 1, 2].map(|i| enabled.allows(i)), [true, false, true]);
+    assert!((0..3).all(|i| disabled.allows(i)));
 }
