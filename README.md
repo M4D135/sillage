@@ -2,12 +2,53 @@
 
 ## [Comparatif](LECTURE-4K.md)
 
-**Sillage / VLC** dans chaque case. En gras, le coût ou le délai le plus bas, ou le plus grand nombre de victoires. Les scores comptent les duels gagnés sur la métrique indiquée, indépendamment des pertes. Un tiret indique une mesure absente. Films de 8 s à 25 images/s, décodage logiciel, 30 décembre 2026.
+**Mac M5 · fenêtre et son · 12 lectures par lecteur.** La coche verte indique le meilleur résultat. Les égalités et les mesures indisponibles (—) restent neutres.
+
+[![Comparatif global de Sillage Rust et VLC. La version texte suit le tableau.](mesures/comparatif-20.svg)](mesures/comparatif-20.svg)
+
+<details>
+<summary>Lire le tableau en texte</summary>
+
+| Statistique | Sillage Rust | VLC 3.0.24 | Rust face à VLC |
+|---|---:|---:|---:|
+| **Performance globale** | | | |
+| CPU stabilisé cumulé | 66,90 s | 🟢 **64,21 s** | 4,2 % de plus |
+| CPU total cumulé | 🟢 **87,73 s** | 109,39 s | 19,8 % de moins |
+| Démarrage médian | 🟢 **0,78 s** | 9,56 s | 91,8 % de moins |
+| Durée médiane par lecture | 🟢 **8,86 s** | 19,70 s | 55,0 % de moins |
+| Pic mémoire médian | 🟢 **411,5 Mio** | 448,2 Mio | 8,2 % de moins |
+| **Fluidité, son et qualité d’image** | | | |
+| Lectures sans incident signalé | 🟢 **12/12  ·  100 %** | 11/12  ·  91,7 % | +8,3 points |
+| Sauts ou pertes vidéo déclarés | 0 | 0 | Égalité |
+| Lectures avec incident audio | 🟢 **0/12** | 1/12 | 1 de moins |
+| Images remises au rendu | 2 400 / 2 400 | — | — |
+| Retard vidéo maximal | 1,001 ms | — | — |
+| Images identiques à FFmpeg¹ | 1 472 / 1 472 | — | — |
+| **CPU stabilisé par film** | | | |
+| H.264 1080p | 2,68 s | 🟢 **2,15 s** | 24,7 % de plus |
+| H.264 4K | 11,01 s | 🟢 **9,19 s** | 19,8 % de plus |
+| HEVC 1080p | 🟢 **1,77 s** | 2,47 s | 28,3 % de moins |
+| HEVC 4K | 🟢 **6,57 s** | 8,02 s | 18,1 % de moins |
+| **Pic mémoire par film** | | | |
+| H.264 1080p | 🟢 **250,0 Mio** | 260,5 Mio | 4,0 % de moins |
+| H.264 4K | 680,5 Mio | 🟢 **611,8 Mio** | 11,2 % de plus |
+| HEVC 1080p | 🟢 **225,1 Mio** | 269,9 Mio | 16,6 % de moins |
+| HEVC 4K | 🟢 **587,8 Mio** | 731,1 Mio | 19,6 % de moins |
+
+</details>
+
+Les [12 lectures](mesures/fenetre-20.jsonl) couvrent quatre films de 8 s, trois fois chacun. Les écarts sont calculés avant arrondi, avec VLC comme référence. Les chiffres par film sont des médianes. VLC a signalé dix tampons audio perdus sur une seule lecture. Ses rappels vidéo ne permettent pas de compter les images distinctes présentées.
+
+¹ [Contrôle séparé des décodeurs](LECTURE-4K.md#validation-des-décodeurs) sur 1 472 images comparées octet par octet à FFmpeg. La qualité d’image de VLC n’a pas été mesurée sur ce test.
+
+## Détail des mesures
+
+**Sillage / VLC** dans chaque case. Le point vert signale le plus grand nombre de victoires. Dans les tableaux par film, le coût ou le délai le plus bas est en gras. Les scores comptent les duels gagnés sur la métrique indiquée, indépendamment des pertes. Un tiret indique une mesure absente. Films de 8 s à 25 images/s, décodage logiciel, 30 décembre 2026.
 
 | Victoires sur 12 · Rust / VLC | CPU stabilisé | CPU total | Pic mémoire | Démarrage | Temps écoulé |
 |---|---:|---:|---:|---:|---:|
-| Mac M5 · mémoire | 2 / **10** | **10** / 2 | **12** / 0 | **12** / 0 | **12** / 0 |
-| Mac M5 · fenêtre et son | 6 / 6 | **11** / 1 | **9** / 3 | **12** / 0 | **12** / 0 |
+| Mac M5 · mémoire | 2 / 🟢 **10** | 🟢 **10** / 2 | 🟢 **12** / 0 | 🟢 **12** / 0 | 🟢 **12** / 0 |
+| Mac M5 · fenêtre et son | 6 / 6 | 🟢 **11** / 1 | 🟢 **9** / 3 | 🟢 **12** / 0 | 🟢 **12** / 0 |
 
 Médianes de trois lectures, sauf en 4K sur Apple TV où il y a un passage par lecteur. Les échauffements Mac sont exclus. Un écart négatif favorise Rust. Les images et incidents cumulés couvrent tous les passages mesurés. Les compteurs de VLC ne garantissent pas des images distinctes. Le démarrage correspond au premier rappel vidéo en mémoire et au signal de lecture en fenêtre. Les pourcentages CPU sont rapportés à un cœur et peuvent dépasser 100 %.
 
