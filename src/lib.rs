@@ -205,6 +205,18 @@ fn avc_prime_shares_queue_capacity_and_respects_cancellation() {
     assert_eq!(send_video_batch(&tx, &mut vec![4, 5], true), None);
 }
 
+// Avant la sixième image, une pointe de latence peut à elle seule
+// dépasser l’ancien délai de 500 ms. Laisser le temps d’observer le lot
+// tout en bornant l’attente, y compris si les dates sont incohérentes.
+const AVC_START_CAP_MS: u64 = 1600;
+fn avc_start_timeout(elapsed: std::time::Duration) -> std::time::Duration {
+    use std::time::Duration;
+    elapsed.saturating_mul(2).clamp(
+        Duration::from_millis(900),
+        Duration::from_millis(AVC_START_CAP_MS),
+    )
+}
+
 fn avc_start_limit(first: i64, current: i64, elapsed: std::time::Duration) -> usize {
     if !slow_start(first, current, elapsed) {
         return AVC_PRIME;
@@ -219,6 +231,12 @@ fn avc_start_limit(first: i64, current: i64, elapsed: std::time::Duration) -> us
 #[test]
 fn avc_start_respects_period_and_limits_backlog() {
     use std::time::Duration as D;
+    // Un décalage de 535 ms dès la deuxième image ne doit pas
+    // publier un lot incomplet avant la décision à six images.
+    assert!(D::from_millis(535) < D::from_millis(AVC_START_CAP_MS));
+    assert_eq!(avc_start_timeout(D::from_millis(200)), D::from_millis(900));
+    assert_eq!(avc_start_timeout(D::from_millis(600)), D::from_millis(1200));
+    assert_eq!(avc_start_timeout(D::MAX), D::from_millis(1600));
     // Cinq intervalles à 25 i/s.
     for (ms, count) in [(149, 6), (150, 10), (200, 10), (201, 16), (900, 16)] {
         let limit = avc_start_limit(400_000, 600_000, D::from_millis(ms));
@@ -268,11 +286,30 @@ struct DecodePace {
 }
 
 impl DecodePace {
+    // Lors du passage définitif au parallèle, éviter d’engager tous les
+    // fils pour un déficit modéré. Une période et demie de calcul par
+    // période affichée demande davantage de travail en vol.
+    fn workers(&self, pts: i64) -> usize {
+        if let (Some(_), Some(first)) = (self.avc_reserve_us, self.first) {
+            let span = pts.saturating_sub(first);
+            if span > 0 && self.elapsed.as_micros() * 2 >= 3 * span as u128 {
+                return 6;
+            }
+        }
+        3
+    }
+
     fn observe(&mut self, pts: i64) -> bool {
         if let Some(first) = self.first {
             self.count += 1;
             if self.count < 4 {
-                return false;
+                // Ne pas attendre la fin du groupe si le temps de calcul
+                // dépasse déjà six périodes pour la première image.
+                let span = pts.saturating_sub(first);
+                return self.avc_reserve_us.is_some()
+                    && self.count == 1
+                    && span > 0
+                    && self.elapsed.as_micros() > 6 * span as u128;
             }
             let slow = slow_start(first, pts, self.elapsed);
             let span = i128::from(pts) - i128::from(first);
@@ -310,6 +347,21 @@ impl DecodePace {
 }
 
 #[test]
+fn avc_handoff_scales_with_the_duration_of_the_deficit() {
+    for (us, workers) in [(185_000, 3), (239_999, 3), (240_000, 6), (535_000, 6)] {
+        let pace = DecodePace {
+            first: Some(20_000),
+            uhd: true,
+            avc_reserve_us: Some(0),
+            elapsed: std::time::Duration::from_micros(us),
+            ..DecodePace::default()
+        };
+        assert_eq!(pace.workers(180_000), workers);
+        assert_eq!(pace.workers(20_000), 3);
+    }
+}
+
+#[test]
 fn avc_uhd_absorbs_a_single_spike_but_promotes_on_sustained_deficit() {
     fn switch(costs: &[u64]) -> Option<usize> {
         let mut pace = DecodePace {
@@ -328,6 +380,7 @@ fn avc_uhd_absorbs_a_single_spike_but_promotes_on_sustained_deficit() {
         }
         None
     }
+    assert_eq!(switch(&[535]), Some(1));
     assert_eq!(switch(&[185]), Some(4));
     assert_eq!(switch(&[20, 20, 200, 80]), None);
     assert_eq!(switch(&[20, 20, 200, 210]), Some(16));
@@ -879,7 +932,7 @@ impl Input {
                                     );
                                     if limit > AVC_PRIME {
                                         budget = AVC_UHD_BYTES;
-                                        due = Some(first + std::time::Duration::from_millis(900));
+                                        due = Some(first + avc_start_timeout(now - first));
                                     }
                                 }
                             } else if batch.len() == count
@@ -896,7 +949,7 @@ impl Input {
                         }
                         let deadline = *due.get_or_insert_with(|| {
                             now + std::time::Duration::from_millis(if avc_uhd {
-                                500
+                                AVC_START_CAP_MS
                             } else if avc_full_hd {
                                 2000
                             } else if full_hd || uhd {
@@ -999,10 +1052,10 @@ impl Input {
             {
                 decoded = true;
                 let frame = pending.pop().context("File vidéo vide")?;
-                if pace.as_mut().is_some_and(|p| p.observe(frame.pts)) {
-                    // En AVC UHD, limiter la file de références actives à
-                    // quatre images en parallèle. Le HEVC en utilise deux.
-                    promote = Some(if pixels >= UHD { 4 } else { 3 });
+                if let Some(p) = &mut pace
+                    && p.observe(frame.pts)
+                {
+                    promote = Some(p.workers(frame.pts));
                     pace = None;
                 }
                 if !deliver(frame)? {
