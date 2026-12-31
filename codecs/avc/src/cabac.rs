@@ -5,6 +5,7 @@
 //! in Main and High profiles.
 
 use crate::reconstruct::Level;
+use core::hint::select_unpredictable;
 
 /// Number of bits used for buffer operations (16-bit double-byte mode).
 const CABAC_BITS: u32 = 16;
@@ -30,8 +31,8 @@ const WIDE_SHIFT: u32 = WIDE_SCALE - (CABAC_BITS + 1);
 /// Low byte of the wide range, where [`STATE_ROW`] delivers an LPS range.
 const WIDE_LOW_BYTE: u64 = 0xFF << WIDE_SCALE;
 /// Positions of the state after an MPS and after an LPS in [`STATE_ROW`].
-const ROW_AFTER_MPS: u32 = 24;
-const ROW_AFTER_LPS: u32 = 32;
+const ROW_AFTER_MPS: u32 = 0;
+const ROW_AFTER_LPS: u32 = 8;
 
 #[cfg(test)]
 #[rustfmt::skip]
@@ -310,7 +311,7 @@ impl<'a> CabacReader<'a> {
     pub fn get_cabac(&mut self, state: &mut u8) -> u32 {
         let s = *state;
         let row = STATE_ROW[s as usize];
-        let lps = (row.rotate_right((self.range >> 3) & 24) >> WIDE_SCALE) as u32 & 255;
+        let lps = (row << ((self.range >> 3) & 24) >> WIDE_SCALE) as u32 & 255;
         let mps = self.range - lps;
         let bound = mps << (CABAC_BITS + 1);
         let hit = (bound.wrapping_sub(self.low) as i32) < 0;
@@ -725,6 +726,99 @@ impl ResidualContexts {
     }
 }
 
+/// Whether there are registers enough to hold the states of the bins that may
+/// follow, or they would only go back to memory.
+const EARLY: bool = !cfg!(target_arch = "x86_64");
+
+/// Contexts that [`WideEngine::map`] sees, from the first of the map on: all
+/// those a byte can tell apart.
+const MAP_CONTEXTS: usize = 256;
+/// From the contexts of `significant_coeff_flag` to those of
+/// `last_significant_coeff_flag`: 4x4 and DC blocks, 8x8 blocks.
+const LAST_AFTER_4X4: usize = 166 - 105;
+const LAST_AFTER_8X8: usize = 417 - 402;
+
+/// Contexts of a kind of residual block, as [`WideEngine`] uses them.
+#[derive(Clone, Copy)]
+struct BlockContexts {
+    /// First one of the significance map
+    map: usize,
+    /// First one of the levels
+    levels: usize,
+    /// ctxIdxInc of the other bins of the levels once enough were above 1
+    most: usize,
+    /// Those of a scan position in the map, counted from the first: of the
+    /// significance, of the last flag. When there are none, the position
+    /// itself, and [`LAST_AFTER_4X4`] further
+    places: Option<&'static [[u8; 2]; 64]>,
+}
+
+/// Of the frame, then of the field macroblocks, by block category. The
+/// seventh kind is the chroma DC of 4:2:2.
+static BLOCK_CONTEXTS: [[BlockContexts; 7]; 2] = {
+    const fn places(sig: &[u8; 64], last: &[u8; 64], apart: usize) -> [[u8; 2]; 64] {
+        let mut places = [[0; 2]; 64];
+        let mut pos = 0;
+        while pos < 64 {
+            places[pos] = [sig[pos], last[pos] + apart as u8];
+            pos += 1;
+        }
+        places
+    }
+    const LAST: &[u8; 64] = &LAST_COEFF_FLAG_OFFSET_8X8;
+    static FRAME: [[u8; 2]; 64] = places(&SIGNIFICANT_COEFF_FLAG_OFFSET_8X8, LAST, LAST_AFTER_8X8);
+    static FIELD: [[u8; 2]; 64] = places(
+        &SIGNIFICANT_COEFF_FLAG_OFFSET_8X8_FIELD,
+        LAST,
+        LAST_AFTER_8X8,
+    );
+    static DC_422: [[u8; 2]; 64] = places(&CTX_INC_DC_422, &CTX_INC_DC_422, LAST_AFTER_4X4);
+
+    const fn kinds(
+        sig: &[usize; 6],
+        last: &[usize; 6],
+        eight: &'static [[u8; 2]; 64],
+    ) -> [BlockContexts; 7] {
+        let none = BlockContexts {
+            map: 0,
+            levels: 0,
+            most: 9,
+            places: None,
+        };
+        let mut kinds = [none; 7];
+        let mut kind = 0;
+        while kind < 7 {
+            let cat = if kind == 6 { 3 } else { kind };
+            kinds[kind].map = sig[cat];
+            kinds[kind].levels = COEFF_ABS_LEVEL_M1_OFFSET[cat];
+            let apart = if cat == 5 {
+                LAST_AFTER_8X8
+            } else {
+                LAST_AFTER_4X4
+            };
+            assert!(last[cat] - sig[cat] == apart);
+            kind += 1;
+        }
+        kinds[3].most = 8;
+        kinds[6].most = 8;
+        kinds[5].places = Some(eight);
+        kinds[6].places = Some(&DC_422);
+        kinds
+    }
+    [
+        kinds(
+            &SIGNIFICANT_COEFF_FLAG_OFFSET,
+            &LAST_COEFF_FLAG_OFFSET,
+            &FRAME,
+        ),
+        kinds(
+            &SIGNIFICANT_COEFF_FLAG_FIELD_OFFSET,
+            &LAST_COEFF_FLAG_FIELD_OFFSET,
+            &FIELD,
+        ),
+    ]
+};
+
 /// The arithmetic decoder in 64-bit registers, for the bins of one residual
 /// block. The range has its 9 bits at the top. In
 /// place of `low`, `rest` is what the range leaves above the value, `range -
@@ -757,6 +851,15 @@ impl WideEngine<'_> {
         self.rest = self.rest.wrapping_sub(look_ahead(word, WIDE_BITS) << shift);
     }
 
+    /// Refill once no look-ahead bit is left.
+    #[inline(always)]
+    fn feed(&mut self) {
+        if self.rest & WIDE_MASK == 0 {
+            seldom();
+            self.refill();
+        }
+    }
+
     /// Go on in a part of the range, given as the range itself, `rest` being
     /// what it leaves above the value: renormalise, and refill if needed.
     #[inline(always)]
@@ -764,16 +867,14 @@ impl WideEngine<'_> {
         let shift = range.leading_zeros();
         self.range = range << shift;
         self.rest = rest << shift;
-        if self.rest & WIDE_MASK == 0 {
-            self.refill();
-        }
+        self.feed();
     }
 
     /// The LPS range of a state, from its row and the range's quartile.
     #[inline(always)]
     fn lps_range(&self, row: u64) -> u64 {
         let quartile = (self.range >> (WIDE_SCALE + 3)) as u32 & 24;
-        row.rotate_right(quartile) & WIDE_LOW_BYTE
+        (row << quartile) & WIDE_LOW_BYTE
     }
 
     /// One context-coded bin in state `s`: the bin and the successor state,
@@ -784,7 +885,17 @@ impl WideEngine<'_> {
         let lps = self.lps_range(row);
         // Never equal: the marker is below every bit of the range
         if self.rest > lps {
-            self.enter(self.range - lps, self.rest - lps);
+            let (range, rest) = (self.range - lps, self.rest - lps);
+            if cfg!(target_arch = "x86_64") {
+                // At least half of the range is left, see `get_cabac`: one bit
+                // to shift at most, found sooner than by counting zeroes
+                let whole = range >> 63 != 0;
+                self.range = select_unpredictable(whole, range, range << 1);
+                self.rest = select_unpredictable(whole, rest, rest << 1);
+                self.feed();
+            } else {
+                self.enter(range, rest);
+            }
             (s & 1 != 0, (row >> ROW_AFTER_MPS) as u8)
         } else {
             self.enter(lps, self.rest);
@@ -810,9 +921,7 @@ impl WideEngine<'_> {
             self.rest -= half;
         }
         self.rest <<= 1;
-        if self.rest & WIDE_MASK == 0 {
-            self.refill();
-        }
+        self.feed();
         one
     }
 
@@ -823,62 +932,60 @@ impl WideEngine<'_> {
         let above = self.rest.wrapping_sub(half);
         let one = (above as i64 >> 63) as u64; // all ones when rest < half
         self.rest = above.wrapping_add(half & one) << 1;
-        if self.rest & WIDE_MASK == 0 {
-            self.refill();
-        }
+        self.feed();
         let mask = one as i32;
         (abs ^ mask) - mask
     }
 
     /// The significance map: the scan positions of the coefficients go to
-    /// the first `slots`, in order, and their number is returned. `LINEAR`
-    /// when the contexts follow the position.
+    /// the first `slots`, in order, and their number is returned. `sig` and
+    /// `last` give the contexts of a position, for its significance and for
+    /// the last flag, among the `states` of the map. The last position, `end`,
+    /// has none.
     #[inline(always)]
-    fn scan<const LINEAR: bool>(
+    fn map(
         &mut self,
-        state: &mut [u8; 1024],
-        ctx: &ResidualContexts,
-        max_coeff: usize,
+        states: &mut [u8; MAP_CONTEXTS],
+        sig: impl Fn(usize) -> usize,
+        last: impl Fn(usize) -> usize,
+        end: usize,
         slots: &mut [Level; MAX_RESIDUAL_COEFFS],
     ) -> usize {
-        let context = |base: usize, inc: &[u8; 64], pos: usize| {
-            let inc = if LINEAR { pos } else { inc[pos & 63] as usize };
-            (base + inc) & 1023
-        };
         let mut count = 0;
-        let mut sig_ctx = context(ctx.sig_base, ctx.sig_inc, 0);
-        let mut sig = state[sig_ctx];
-        for pos in 0..max_coeff - 1 {
-            // The states of both bins that can follow are read before the
-            // decision between them: when it is mispredicted, the bin that
-            // does follow waits for no context
-            let last_ctx = context(ctx.last_base, ctx.last_inc, pos);
-            let last = state[last_ctx];
-            let next_ctx = context(ctx.sig_base, ctx.sig_inc, pos + 1);
-            let next = state[next_ctx];
-
-            let (significant, after) = self.step(sig);
-            state[sig_ctx] = after;
-            // Neighbouring positions of an 8x8 block often share a context,
-            // whose state then was read too early
-            sig = if !LINEAR && next_ctx == sig_ctx {
-                after
-            } else {
-                next
-            };
-            sig_ctx = next_ctx;
+        let mut here = sig(0);
+        let mut state = states[here];
+        for pos in 0..end {
+            // With EARLY, the states of both bins that can follow are read
+            // before the decision between them: when it is mispredicted, the
+            // bin that does follow waits for no context
+            let early = |at: usize| if EARLY { states[at] } else { 0 };
+            let next = sig(pos + 1);
+            let (next_state, last_state) = (early(next), early(last(pos)));
+            if !EARLY {
+                here = sig(pos);
+                state = states[here];
+            }
+            let (significant, after) = self.step(state);
+            states[here] = after;
+            if EARLY {
+                // Neighbouring positions of an 8x8 block often share a
+                // context, whose state then was read too early
+                state = if next == here { after } else { next_state };
+                here = next;
+            }
             if significant {
                 slots[count % MAX_RESIDUAL_COEFFS].0 = pos as u32;
                 count += 1;
-                let (end, after) = self.step(last);
-                state[last_ctx] = after;
+                let at = last(pos);
+                let (end, after) = self.step(if EARLY { last_state } else { states[at] });
+                states[at] = after;
                 if end {
                     return count;
                 }
             }
         }
         // Not ended by a last flag: the last position is significant
-        slots[count % MAX_RESIDUAL_COEFFS].0 = max_coeff as u32 - 1;
+        slots[count % MAX_RESIDUAL_COEFFS].0 = end as u32;
         count + 1
     }
 
@@ -888,50 +995,82 @@ impl WideEngine<'_> {
     fn block(
         &mut self,
         state: &mut [u8; 1024],
-        ctx: &ResidualContexts,
+        ctx: &BlockContexts,
         max_coeff: usize,
         slots: &mut [Level; MAX_RESIDUAL_COEFFS],
     ) -> usize {
         // Phase 1: the significance map gives the positions
-        let count = if ctx.linear {
-            self.scan::<true>(state, ctx, max_coeff, slots)
-        } else {
-            self.scan::<false>(state, ctx, max_coeff, slots)
+        let states = window(state, ctx.map);
+        let count = match ctx.places {
+            Some(places) => {
+                let sig = |pos: usize| usize::from(places[pos][0]);
+                let last = |pos: usize| usize::from(places[pos][1]);
+                self.map(states, sig, last, (max_coeff - 1).min(63), slots)
+            }
+            None => {
+                let sig = |pos| pos;
+                let last = |pos| pos + LAST_AFTER_4X4;
+                self.map(states, sig, last, (max_coeff - 1).min(15), slots)
+            }
         };
 
         // Phase 2: the levels, in reverse order (high frequency first), each
-        // straight into its scan-order slot. ctxIdxInc of the first bin of a
+        // into the slot of its position. ctxIdxInc of the first bin of a
         // level is 0 once a level was above 1, before that 1 plus the number
         // of levels so far, up to 4; that of its other bins is 5 plus the
         // number of levels above 1 so far, up to 9 (8 for chroma DC).
-        let (mut first, mut more) = (1, 5);
-        let most = ctx.gt1[7] as usize;
-        for i in (0..count).rev() {
-            let more_ctx = (ctx.abs_base + more) & 1023;
-            let mut unary = state[more_ctx];
-            let mut abs = 1;
-            if self.bin(&mut state[(ctx.abs_base + first) & 1023]) {
-                // |level| > 1: unary coding, all of it in one context whose
-                // state is committed once
-                abs = 2;
-                while abs < 15 && self.bin(&mut unary) {
-                    abs += 1;
-                }
-                state[more_ctx] = unary;
-                if abs >= 15 {
-                    let (eng, extra) = wide_escape(*self);
-                    *self = eng;
-                    abs += extra as i32;
-                }
-                first = 0;
-                more = (more + 1).min(most);
-            } else if first != 0 {
-                first = (first + 1).min(4);
+        let states: &mut [u8; 10] = window(state, ctx.levels);
+        let mut slots = slots[..count].iter_mut().rev();
+        let mut first = 1;
+        let mut large = loop {
+            let Some(slot) = slots.next() else {
+                return count;
+            };
+            if self.bin(&mut states[first]) {
+                break slot;
             }
-            slots[i % MAX_RESIDUAL_COEFFS].1 = self.signed(abs);
+            slot.1 = self.signed(1);
+            first = (first + 1).min(4);
+        };
+        let mut more = 5;
+        loop {
+            // |level| > 1: unary coding, all of it in one context whose state
+            // is committed once
+            let mut unary = states[more];
+            let mut abs = 2;
+            while abs < 15 && self.bin(&mut unary) {
+                abs += 1;
+            }
+            states[more] = unary;
+            if abs >= 15 {
+                let (eng, extra) = wide_escape(*self);
+                *self = eng;
+                abs += extra as i32;
+            }
+            large.1 = self.signed(abs);
+            more = (more + 1).min(ctx.most).min(9);
+            large = loop {
+                let Some(slot) = slots.next() else {
+                    return count;
+                };
+                if self.bin(&mut states[0]) {
+                    break slot;
+                }
+                slot.1 = self.signed(1);
+            };
         }
-        count
     }
+}
+
+/// Called where the code seldom goes, so that the compiler knows.
+#[cold]
+fn seldom() {}
+
+/// `N` context states from `first` on.
+#[inline(always)]
+fn window<const N: usize>(state: &mut [u8; 1024], first: usize) -> &mut [u8; N] {
+    let states = state[first..].first_chunk_mut();
+    states.expect("the contexts of a residual block")
 }
 
 /// What `bits` more look-ahead bits add to `low`, its marker being at bit
@@ -982,12 +1121,15 @@ impl CabacReader<'_> {
         field_coded: bool,
     ) -> (&[Level], u8) {
         debug_assert!(max_coeff <= MAX_RESIDUAL_COEFFS);
-        let ctx = ResidualContexts::new(cat, max_coeff, field_coded);
         if !self.can_widen() {
+            let ctx = ResidualContexts::new(cat, max_coeff, field_coded);
             return self.decode_residual_compact(state, ctx, max_coeff);
         }
+        // Chroma DC of 4:2:2 has contexts of its own
+        let kind = if max_coeff == 8 { 6 } else { cat };
+        let ctx = &BLOCK_CONTEXTS[usize::from(field_coded)][kind];
         let mut eng = self.widen();
-        let count = eng.block(state, &ctx, max_coeff, &mut self.residual);
+        let count = eng.block(state, ctx, max_coeff, &mut self.residual);
         self.narrow(eng);
         (&self.residual[..count], count as u8)
     }
@@ -1482,9 +1624,9 @@ impl CabacReader<'_> {
 // Sillage: all a bin needs from its context state, in one word: the LPS
 // ranges of the four range quartiles and both successor states. The state
 // alone finds the word, so its load can start before the previous bin is
-// known. The range then only picks a byte, with a rotation: no memory access
-// is left on the path from one range to the next, which paces the decoder.
-// Quartile q has its LPS range at bit WIDE_SCALE + 8q, modulo 64.
+// known. The range then only picks a byte, with a shift: no memory access is
+// left on the path from one range to the next, which paces the decoder.
+// Quartile q has its LPS range at bit WIDE_SCALE - 8q.
 // Include all byte values to preserve the upstream out-of-range behaviour.
 static STATE_ROW: [u64; 256] = {
     let mut t = [0; 256];
@@ -1496,7 +1638,7 @@ static STATE_ROW: [u64; 256] = {
         let mut q = 0;
         while q < 4 {
             let l = LPS_RANGE[q * 128 + (s & 127)] as u64;
-            row |= l.rotate_left(WIDE_SCALE + 8 * q as u32);
+            row |= l << (WIDE_SCALE - 8 * q as u32);
             q += 1;
         }
         t[s] = row;
