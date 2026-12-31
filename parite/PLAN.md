@@ -58,7 +58,7 @@ Chaque ligne couvre une famille de l’inventaire. Les détails de chaque greffo
 | Famille | Cibles et bancs |
 |---|---|
 | Apple | macOS arm64 local partiel. macOS x86_64 et iOS restent ouverts. [Banc tvOS sur Apple TV HD](../CHAMBRE.md) en mémoire, avec décodage logiciel de fichiers. L’interface de lecture, la sortie HDMI et le son synchronisé sur tvOS restent ouverts. |
-| Microsoft | [Windows x64 GNU compilé](../PLATEFORMES.md). Exécution sur PC à valider. Win32, Windows ARM64 et conditions Windows Store restent ouverts. Contrôler Direct3D, DXVA, audio, raccourcis et installation. |
+| Microsoft | [Windows x64 GNU](../PLATEFORMES.md#essais-sur-pc). Exécution en mémoire vérifiée sur PC, 175 tests réussis. Win32, Windows ARM64 et conditions Windows Store restent ouverts. Contrôler Direct3D, DXVA, audio, raccourcis et installation. |
 | Linux et BSD | [Linux ARM64](../PLATEFORMES.md) en mémoire et X11 virtuel avec ALSA en sourdine. Restent notamment écran physique, Linux x86_64, Wayland, framebuffer, ALSA, Pulse et VA-API, FreeBSD, OpenBSD, NetBSD et DragonFly. |
 | Android | ABI ARM et x86 pertinentes, MediaCodec, AudioTrack, cycle de vie, télécommande et Android TV. |
 | Autres configurations du source | Vérifier les branches BSDi, Solaris, QNX, HP-UX, OS/2, NaCl, matériel embarqué et variantes historiques. Le fait qu’une branche soit présente ne prouve pas qu’elle soit encore distribuée. |

@@ -119,3 +119,9 @@ Le [témoin Objective-C](tools/tvos/temoin.m) est un exécutable indépendant de
 Le [relevé Cargo](notices/crates.tsv) regroupe 203 paquets des trois cibles, y compris les outils et tests. [Le script des notices](tools/notices.py) conserve les textes distribués par leurs auteurs. La dépendance directe `windows-sys` du banc sert aux compteurs CPU et mémoire de Windows.
 
 Le décodage multimédia, la synchronisation, le lecteur et le vérificateur de paquet sont en Rust. Le [relevé des liaisons système](mesures/liaisons-16.txt) précise les dépendances natives. Sur Linux, CPAL utilise ALSA, la fenêtre utilise X11 avec XCB et le transport HTTPS utilise OpenSSL. Sur Windows, les liaisons Win32 servent notamment à la fenêtre et à WASAPI, et Schannel fournit TLS. Le chargement dynamique et les pilotes peuvent ajouter des composants du système. La compilation croisée emploie la chaîne GNU MinGW-w64. Aucun paquet ne fournit de copie de VLC, de FFmpeg ni de serveur graphique. Le témoin libVLC est un outil C séparé, piloté par Python pour les mesures.
+
+### Mesures Windows
+
+Le rendu couleur x86-64 utilise les fonctions SSE2 de `core::arch` dans [le module vidéo](src/video.rs). Aucun nouvel emprunt de code ou de bibliothèque multimédia. Les plans YUV et les pixels RVB sont traités en Rust. Sur Windows, les interfaces système et les bibliothèques liées par la chaîne GNU restent nécessaires.
+
+Le [témoin C](tools/perf-vlc.c) et [la sonde](tools/retards/sonde.c) appartiennent uniquement au banc de comparaison. Ils utilisent les [en-têtes officiels de VideoLAN 3.0.21](https://download.videolan.org/pub/videolan/vlc/3.0.21/vlc-3.0.21.tar.xz) et les DLL de VLC installées sur le PC. L’index indépendant des images est produit avec FFmpeg. Ces outils et DLL ne sont ni liés au lecteur Rust ni distribués avec lui. Les noms VLC et VideoLAN identifient la référence externe.

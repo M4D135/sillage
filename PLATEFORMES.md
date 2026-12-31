@@ -1,11 +1,11 @@
 # Sillage 0.16.0 sur Mac, Linux et Windows
 
-Les trois exécutables proviennent du même lecteur en Rust. Les mesures de lecture portent sur macOS et Linux. Le code de la version testée est [d566991](https://github.com/M4D135/sillage/commit/d566991aff8aec819e0ff4b6a0b9d4df10c66718). Les paquets de développement sont locaux. Les [sources](GUIDE.md), les mires et les [résultats du comparatif](README.md#spark-linux-arm64) sont publics.
+Les trois exécutables proviennent du même lecteur en Rust. Les mesures en mémoire couvrent les trois plateformes. Les premiers paquets utilisent la révision [d566991](https://github.com/M4D135/sillage/commit/d566991aff8aec819e0ff4b6a0b9d4df10c66718). Les paquets de développement sont locaux. Les [sources](GUIDE.md), les mires et les [résultats du comparatif](README.md#spark-linux-arm64) sont publics.
 
 | Paquet | Vérifié | Limites |
 |---|---|---|
 | Linux ARM64 | Spark, Ubuntu 24.04.5, glibc 2.39. 175 tests réussis, puis cinq contrôles du paquet. Lecture en mémoire et sous X11. | Fenêtre virtuelle 1 920 × 1 080. Sortie audio ALSA active en sourdine. Écran physique, écoute et Wayland natif à vérifier. |
-| Windows x64 | Compilation croisée GNU du lecteur, du vérificateur, du banc et des tests. Architecture PE32+ et tables d’import contrôlées. | PC indisponible pendant les essais. Aucun test exécuté sur Windows. Affichage Win32, WASAPI et performances à vérifier. Exécutables non signés. |
+| Windows x64 | Le paquet initial a réussi ses cinq contrôles sur PC. La variante optimisée a réussi les 175 tests du lecteur et du banc, puis les contrôles des quatre films. [Méthode](#essais-sur-pc) | Affichage Win32 et sortie WASAPI à valider en session interactive. |
 | macOS M5 | 179 tests réussis, puis cinq contrôles du paquet. | Exécutables optimisés pour le M5, signature locale, sans notarisation. Les comparaisons Mac du README identifient séparément la version mesurée. |
 
 ## Utiliser le paquet
@@ -76,3 +76,55 @@ python3 tools/retards/analyser.py "$LAB" --memoire > "$LAB/retards.jsonl"
 ```
 
 Le CPU utilisateur et système est lu dans `/proc` aux images 10 et 185, par pas de 10 ms sur ce Spark. Les lignes `trial=0` à vitesse accélérée servent uniquement à l’échauffement. Les lectures chronométrées alternent l’ordre des lecteurs. La [sonde](tools/retards/sonde.c) associe chaque image VLC à sa position grâce à 256 échantillons de luminance et aux horodatages de la remise en mémoire. L’[analyseur](tools/retards/analyser.py) refuse les empreintes inconnues et les lectures incomplètes. Le seuil de retard est de 40 ms. La cadence fixe prend la première image comme origine commune à chaque lecture.
+
+### Essai complémentaire sur le Spark
+
+La [série avec optimisation guidée par profil](mesures/spark-pgo-16.jsonl) reprend les mêmes films, les mêmes réglages du témoin et la révision `0dd12cb`. Le pilote [profil.rs](support/profil.rs) applique la cible `cortex-x925` au lecteur et aux codecs. Le profil provient de deux films d’entraînement 1080p distincts des quatre films mesurés. Les [empreintes](mesures/plateformes-16.json) incluent les deux entrées d’entraînement et les exécutables. Aucun cœur n’est réservé. La charge du Spark varie entre les essais.
+
+Sillage gagne les six passages HEVC. En H.264 1080p, il perd deux fois et obtient une égalité à la résolution de 10 ms. En H.264 4K, il perd les trois duels avec un cumul de 25,27 s contre 20,43 s, soit 23,7 % de plus. Sillage livre ses 2 400 images sans retard de 40 ms sur ce banc CPU. Cette variante reste expérimentale. Le profilage ne remplace pas le paquet Linux sans profilage.
+
+## Essais sur PC
+
+Les essais du 31 décembre 2026 ont utilisé Windows 11 x64, un Intel Core Ultra 5 325 et VLC 3.0.21 64 bits. Les quatre films correspondent aux [empreintes de référence](mesures/pixels-film-15.json). Les cinq contrôles autonomes couvrent deux MP4, HLS et deux présentations DASH. Les quatre lectures de contrôle comparent le nombre d’images, les empreintes des pixels et les horodatages à la référence Rust. Ce contrôle vérifie la stabilité de Sillage. Il ne prouve pas l’identité des sorties couleur avec VLC.
+
+Le lecteur Windows convertit les pixels par SSE2. Le filtre diagonal AVC conserve les résultats des cinq lignes communes à deux positions successives. Pour les fichiers locaux 3 840 × 2 160 autorisant la réutilisation des pixels, le premier lot peut atteindre dix images H.264 ou douze HEVC, dans une limite de préparation de 500 ms vérifiée à chaque image après la première. La présentation libère une place à la fois. Jusqu’à cinq tâches AVC ou trois HEVC travaillent en parallèle selon les processeurs disponibles. Les fragments et le direct conservent leurs réglages.
+
+### Résultats du lecteur Windows
+
+La révision [0dd12cb](https://github.com/M4D135/sillage/commit/0dd12cb) a passé les cinq contrôles de paquet, les 175 tests Windows de Sillage et du banc, et 28 tests ciblés du codec AVC. Le test lent du corpus AVC marqué pour exclusion par défaut n’a pas été exécuté. Les [empreintes du lecteur, du témoin et les comptes de tests](mesures/plateformes-16.json) permettent de distinguer cette variante du premier paquet 0.16.0. Les deux portent le même numéro de développement.
+
+Sur les douze passages du [premier essai Windows](mesures/windows-avant-16.jsonl), le lecteur Rust cumulait 163,02 s de CPU stabilisé et 778 retards. Sur les [douze passages de la variante optimisée](mesures/windows-perf-16.jsonl), il cumule 124,52 s et zéro retard. La baisse observée est de 23,6 %. La charge du PC partagé a varié entre ces campagnes. Il s’agit d’une comparaison de deux séries, sans attribution du gain à une optimisation isolée. La réserve augmente le coût de démarrage et le nombre d’images en mémoire. Les retards comparables à ceux de VLC figurent dans les [lectures instrumentées distinctes](mesures/windows-retards-16.jsonl).
+
+Les [quatre contrôles vidéo](mesures/windows-pixels-16.jsonl) de Sillage portent sur 800 images au total. Les tests d’intégration compilés sous Linux ont été exécutés sur Windows avec le répertoire du paquet comme dossier courant. Le pilote de compilation des tests a fixé `CARGO_BIN_EXE_sillage` à `.\sillage.exe` pour désigner le lecteur local sur le PC.
+
+### Reproduire les mesures Windows
+
+Le témoin externe charge la version de VLC installée sur le PC. Les en-têtes doivent correspondre à cette version. Pour VLC 3.0.21, l’archive des [sources officielles](https://download.videolan.org/pub/videolan/vlc/3.0.21/) a pour SHA-256 `24dbbe1d7dfaeea0994d5def0bbde200177347136dbfe573f5b6a4cee25afbb0`. La sonde Windows attend le symbole de module `3_0_0f`. Les en-têtes Linux modifiés pour `3_0_0ft64` ne conviennent pas.
+
+Depuis la racine du dépôt sous Linux, après la préparation de MinGW-w64 décrite plus haut, désigner par `LAB` le répertoire du banc et par `VLC_SRC` le dossier source de VLC 3.0.21.
+
+```sh
+cargo build --locked --release --target x86_64-pc-windows-gnu --example perf
+bash tools/retards/compiler-windows.sh "$VLC_SRC/include" "$LAB"
+cp "${CARGO_TARGET_DIR:-target}/x86_64-pc-windows-gnu/release/examples/perf.exe" "$LAB/"
+cp tools/comparer-windows.ps1 tools/retards/mesurer-windows.ps1 "$LAB/"
+python3 tools/retards/index.py "$FFMPEG" "$FILMS"/video/*.mp4 > "$LAB/frames.jsonl"
+```
+
+Copier le dossier du banc sur le PC et placer les films dans son sous-dossier `video`. Dans PowerShell, depuis le dossier du banc, exécuter les deux campagnes successivement. Le chemin de la sonde est défini uniquement dans les processus de mesure. Le dossier d’installation de VLC reste intact.
+
+```powershell
+.\comparer-windows.ps1 | Set-Content -Encoding utf8 cpu.jsonl
+.\mesurer-windows.ps1 | Set-Content -Encoding utf8 traces.jsonl
+```
+
+Depuis la racine du dépôt avec les relevés rapatriés dans `LAB`, recalculer la fluidité. Le tableau publié se recalcule à partir des fichiers conservés dans `mesures`.
+
+```sh
+python3 -B tools/retards/analyser-windows.py "$LAB/frames.jsonl" "$LAB/traces.jsonl" > "$LAB/retards.jsonl"
+python3 -B tools/retards/bilan-windows.py
+```
+
+Le CPU stabilisé est la différence du temps de processeur du processus aux rappels 10 et 185. Les mesures CPU incluent les douze passages à vitesse normale. Les quatre échauffements par lecteur sont exclus. Le pic de mémoire est le maximum de la mémoire résidente observé par Windows jusqu’au rappel 185. Le témoin attend encore 160 ms après le signal de fin avant de fermer VLC. Son temps mural inclut donc cette attente et ne sert pas au classement. L’attente a permis de recevoir trois rappels supplémentaires sur la série CPU et un sur la série de fluidité. Un comptage différent de 200 rend le cumul CPU indicatif et exclut le passage du score des duels à 200 images.
+
+La fluidité provient de 24 autres lectures. L’analyseur commun utilise les PTS de Sillage et identifie chaque image I420 de VLC par 256 échantillons de luminance vérifiés contre l’index indépendant. Il vérifie la correspondance des rappels et rejette les traces incomplètes ou inconnues. L’origine de la cadence fixe est la première image reçue. Une période vaut 40 ms. Les retards comptent les premières présentations, les répétitions sont isolées et chaque image absente reste comptée comme manquante. Les écarts ne mesurent pas la latence d’une dalle.

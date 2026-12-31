@@ -22,8 +22,8 @@
     "Windows-x64": {
       "target": "x86_64-pc-windows-gnu",
       "tests_passed": null,
-      "package_checks": null,
-      "executed": false
+      "package_checks": 5,
+      "executed": true
     }
   },
   "binaries_sha256": {
@@ -48,6 +48,58 @@
     "mesures/spark-fenetre-16.jsonl": "2e107cd663f69ccda24095bc13442643e35022954edbf2411428b223a7e153e6",
     "mesures/spark-perf-16.jsonl": "16420ea16606577193c543ae1bd94a71b5f7825e6220c41c705e2fa835c01688",
     "mesures/spark-pixels-16.jsonl": "0c6180748df878a52d01d12b4a4a1d427b686569e21fcc9c0c65be49474b6161",
-    "mesures/spark-retards-16.jsonl": "26fe2a93ff26152a8e108a2ae74913d3f0e5a3af5c530f05de00d04b95d53c7f"
+    "mesures/spark-retards-16.jsonl": "26fe2a93ff26152a8e108a2ae74913d3f0e5a3af5c530f05de00d04b95d53c7f",
+    "mesures/windows-avant-16.jsonl": "65163fef8a8086538717b92359cf9f40f0277d9aa37d9b7276c941f7db01d680",
+    "mesures/windows-perf-16.jsonl": "26749bc5a06d23a049bc619bc751ba2d87bd262b37754fae56d7d1b0b579aa50",
+    "mesures/windows-pixels-16.jsonl": "a5cd55371da661737c465c533add490044746f273dac1dabb6aafd5d8272e89b",
+    "mesures/windows-retards-16.jsonl": "345b2fb2f30134988795f99400dfd87d36ce3c1ebfa7694ebcd520f267e21ccd",
+    "mesures/spark-pgo-16.jsonl": "15be1581fdcfe4c367edf35beadb368e2e8721c58f1593cc51e5658818b1e446"
+  },
+  "windows_comparison": {
+    "source": "0dd12cb3f6f6a9291ad6c4d7610a95b9053abf99",
+    "platform": "Windows 11 x64",
+    "cpu": "Intel Core Ultra 5 325",
+    "vlc": "3.0.21",
+    "tests": {
+      "bin-sillage.exe": 18,
+      "example-chambre.exe": 1,
+      "lib-sillage.exe": 45,
+      "test-direct.exe": 2,
+      "test-flux.exe": 17,
+      "test-lecture.exe": 14,
+      "test-pcr.exe": 9,
+      "test-reserves.exe": 10,
+      "test-segments.exe": 30,
+      "test-tables.exe": 11,
+      "test-transitions.exe": 18
+    },
+    "package_checks": 5,
+    "avc_selected_passed": 28,
+    "avc_ignored": 1,
+    "binaries_sha256": {
+      "sillage.exe": "c2597419f76e2186f789d2a22934d80eb85a10e66389dd86a1ad50ef5751e9db",
+      "chambre.exe": "7e50531d8758f5ffd1a85a4128cf1b75320d96f3a04fa632e381be3fb7b61ce2",
+      "perf.exe": "7f49a545b7596713a00eab8dfb75657d520acb0ac86e5e0df8b2d7673c139c43",
+      "sillage-verifier.exe": "ece0a28781bb8a18f6519e9f81cb21544138a55cee3317f658da2e80368496df",
+      "avc.exe": "aed49b961aabcf8a0498de6350ecf04e20f6c6ea04aa7b78bb52f40cab4d9fb9"
+    },
+    "probe_sha256": {
+      "perf-vlc.exe": "da11cefb7b35ddc46686a2e0e493011280ea26f29b750dea8bc0be1dbd0649c6",
+      "chrono/perf-chrono.exe": "a9d789c50129f1c419ae4201247d410d55b1ee804a70c06a38b5bb9bd1748ade",
+      "chrono/sondes/libsillagetime_plugin.dll": "7a55ce9f05b708aea6d9359cfcb02d27e2dd5c94b65497b657aa0c36c63233bc",
+      "libvlc.dll": "095d164633af53ac015dcd76540e8523744f57d506db111f19b3fdd9d6180833"
+    }
+  },
+  "spark_pgo_comparison": {
+    "source": "0dd12cb3f6f6a9291ad6c4d7610a95b9053abf99",
+    "target_cpu": "cortex-x925",
+    "sha256": {
+      "public29/sillage": "034072bb654de4f0015812e33a4b149da23f9cb2ae2db2904e1a46d882678bc1",
+      "public29/perf": "fb3525278806591bc1e331295ce612fc18736e7f570794d367d8b13c72d437f5",
+      "target/release/perf-vlc": "dd80e99cea809b1ad19df72472958ae0516656cced87e1422457b4c5e0d2d3c0",
+      "target/spark.profdata": "fbe2cde2eb12e7cfabc8a41ef6d9a97d88d5fd1317bdcc6309d03a52e9038894",
+      "training/264.mp4": "98270753026959c8ee18d44c79b088721f84921a9152965fd29734c08ef8ea22",
+      "training/265.mp4": "2cc66aba86b1c2a0d39395c42c7e79aead35e5e9bb464188dbb2c5a7486a3470"
+    }
   }
 }

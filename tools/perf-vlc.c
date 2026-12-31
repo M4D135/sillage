@@ -5,13 +5,25 @@
 #include <stdint.h>
 #include <stdatomic.h>
 #include <time.h>
+#ifdef _WIN32
+#include <windows.h>
+#include <malloc.h>
+#else
 #include <unistd.h>
+#endif
 
-// Même origine monotone et même unité pour les témoins Mac et Linux.
+// Même origine monotone et même unité pour les témoins Mac, Linux et Windows.
 static uint64_t monotonic_ns(void) {
+#ifdef _WIN32
+    LARGE_INTEGER ticks, hz;
+    if (!QueryPerformanceFrequency(&hz) || !QueryPerformanceCounter(&ticks)) abort();
+    uint64_t count = (uint64_t)ticks.QuadPart, freq = (uint64_t)hz.QuadPart;
+    return (count / freq) * 1000000000ULL + (count % freq) * 1000000000ULL / freq;
+#else
     struct timespec now;
     if (clock_gettime(CLOCK_MONOTONIC, &now) != 0) abort();
     return (uint64_t)now.tv_sec * 1000000000ULL + (uint64_t)now.tv_nsec;
+#endif
 }
 
 #ifdef SILLAGE_DATES
@@ -23,10 +35,25 @@ static uint64_t origin;
 // Réutiliser le RV32 libéré par la présentation, comme la sortie Rust.
 // Un verrouillage concurrent reçoit son propre tampon jusqu'à display().
 static _Atomic(void *) available;
+static void recycle(void *picture) {
+    void *old = atomic_exchange(&available, picture);
+#ifdef _WIN32
+    _aligned_free(old);
+#else
+    free(old);
+#endif
+}
 static void *lock(void *opaque, void **plane) {
     (void)opaque;
     *plane = atomic_exchange(&available, NULL);
-    if (!*plane && posix_memalign(plane,64,width*height*4)) abort();
+    if (!*plane) {
+#ifdef _WIN32
+        *plane = _aligned_malloc(width * height * 4, 64);
+        if (!*plane) abort();
+#else
+        if (posix_memalign(plane, 64, width * height * 4)) abort();
+#endif
+    }
     return *plane;
 }
 static void unlock(void *opaque, void *picture, void *const *planes) {
@@ -44,7 +71,7 @@ static void display(void *opaque, void *picture) {
         printf("%u %llu\n", n, (unsigned long long)((now-origin)/1000));
         fflush(stdout);
     }
-    free(atomic_exchange(&available, picture));
+    recycle(picture);
 }
 int main(int argc, char **argv) {
     if (argc!=4) return 2;
@@ -71,17 +98,30 @@ int main(int argc, char **argv) {
     libvlc_state_t state=libvlc_NothingSpecial;
     uint64_t playing = monotonic_ns();
     while ((monotonic_ns()-playing)<60000000000ULL) {
+#ifdef _WIN32
+        Sleep(10);
+#else
         usleep(10000);
+#endif
         state=libvlc_media_player_get_state(p);
         if (state==libvlc_Ended || state==libvlc_Error) break;
     }
+#ifdef _WIN32
+    // L'événement de fin peut précéder le dernier rappel. Laisser quatre
+    // périodes au lecteur avant stop(), après la fenêtre CPU 10–185.
+    if (state == libvlc_Ended) {
+        unsigned before = presented;
+        Sleep(160);
+        printf("drain %u %u\n", before, (unsigned)presented);
+    }
+#endif
     libvlc_media_stats_t stats={0};
     libvlc_media_get_stats(m,&stats);
     libvlc_media_player_stop(p);
     libvlc_media_player_release(p);
     libvlc_media_release(m);
     libvlc_release(vlc);
-    free(atomic_exchange(&available, NULL));
+    recycle(NULL);
     printf("fin %u %u %d\n",presented,delivered,stats.i_decoded_video);
     return state!=libvlc_Ended;
 }

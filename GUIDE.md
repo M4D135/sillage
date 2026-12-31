@@ -1,6 +1,6 @@
 # Sillage
 
-Lecteur multimédia expérimental en Rust pour **macOS et Linux ARM64**, également compilé pour **Windows x64**, avec un banc de mesure sur Apple TV HD. Le projet indépendant vise la couverture de VLC et de libVLC. [La matrice de parité](parite/ecarts.tsv) répertorie les fonctions et les écarts. Le lecteur ne charge ni VLC, ni libVLC, ni FFmpeg. Les décodeurs vidéo intégrés travaillent en logiciel. Le rendu et le son utilisent les API du système.
+Lecteur multimédia expérimental en Rust pour **macOS et Linux ARM64** et **Windows x64** (lecture en mémoire vérifiée), avec un banc de mesure sur Apple TV HD. Le projet indépendant vise la couverture de VLC et de libVLC. [La matrice de parité](parite/ecarts.tsv) répertorie les fonctions et les écarts. Le lecteur ne charge ni VLC, ni libVLC, ni FFmpeg. Les décodeurs vidéo intégrés travaillent en logiciel. Le rendu et le son utilisent les API du système.
 
 [Comparatif avec VLC](README.md) · [Paquets et tests par système](PLATEFORMES.md) · [Plan par fonction et plateforme](parite/PLAN.md) · [Résultats sur Apple TV HD](DEMARRAGE.md) · [Protocole Mac](LECTURE-4K.md) · [Empreintes Mac](mesures/provenance-20.json) · [Empreintes tvOS](mesures/provenance-18.json) · [Origines et licences](TIERS.md)
 
