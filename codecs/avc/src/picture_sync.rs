@@ -12,7 +12,8 @@
 //!   which is not `Clone`), and it only writes bytes that are not yet
 //!   published.
 //! - Readers only create `&[u8]` over the published prefix, so no shared
-//!   reference ever covers a byte that is still being written.
+//!   reference ever covers a byte that is still being written, or one that
+//!   never was: a new plane is not filled first.
 //! - Publication is a `Release` store of the row count after the writes and
 //!   readers `Acquire`-load it before reading, so the writes happen-before
 //!   the reads.
@@ -20,12 +21,13 @@
 use alloc::boxed::Box;
 use alloc::vec::Vec;
 use core::cell::UnsafeCell;
+use core::mem::MaybeUninit;
 use core::sync::atomic::{AtomicU32, Ordering};
 
 /// A byte buffer written once, front to back, by a single writer while other
 /// threads read its published prefix. See the module docs for the contract.
 pub(crate) struct SharedPlane {
-    data: Box<UnsafeCell<[u8]>>,
+    data: Box<UnsafeCell<[MaybeUninit<u8>]>>,
 }
 
 // SAFETY: concurrent access is limited to reads of the published prefix and
@@ -36,9 +38,17 @@ unsafe impl Sync for SharedPlane {}
 impl SharedPlane {
     pub(crate) fn from_vec(v: Vec<u8>) -> Self {
         let raw: *mut [u8] = Box::into_raw(v.into_boxed_slice());
-        // SAFETY: `UnsafeCell<[u8]>` is `repr(transparent)` over `[u8]`, so
+        // SAFETY: `UnsafeCell` and `MaybeUninit` are `repr(transparent)`, so
         // the allocation and slice metadata are valid for the new type.
-        let data = unsafe { Box::from_raw(raw as *mut UnsafeCell<[u8]>) };
+        let data = unsafe { Box::from_raw(raw as *mut UnsafeCell<[MaybeUninit<u8>]>) };
+        Self { data }
+    }
+
+    /// A plane of `len` bytes, none of them written yet.
+    pub(crate) fn unwritten(len: usize) -> Self {
+        let raw = Box::into_raw(Box::<[u8]>::new_uninit_slice(len));
+        // SAFETY: as in `from_vec`.
+        let data = unsafe { Box::from_raw(raw as *mut UnsafeCell<[MaybeUninit<u8>]>) };
         Self { data }
     }
 
@@ -50,9 +60,10 @@ impl SharedPlane {
     /// The first `len` bytes.
     ///
     /// # Safety
-    /// No byte in `0..len` may be written while the returned slice is alive:
-    /// `len` must not exceed the published length (or the caller must be the
-    /// unique writer with no outstanding readers).
+    /// Every byte in `0..len` has been written, and none may be again while
+    /// the returned slice is alive: `len` must not exceed the published
+    /// length (or the caller must be the unique writer, past those bytes,
+    /// with no outstanding readers).
     #[inline]
     pub(crate) unsafe fn prefix(&self, len: usize) -> &[u8] {
         debug_assert!(len <= self.len());

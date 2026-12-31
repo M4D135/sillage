@@ -558,11 +558,6 @@ fn first_mb_index(plan: &SlicePlan) -> usize {
 /// Worker side: decode every slice of one picture, deblocking and publishing
 /// rows as they become final, then complete the shared picture.
 fn run_picture(slices: Vec<SlicePlan>, writer: Option<PictureWriter>) -> WorkerResult {
-    let Some(writer) = writer else {
-        let mut ps = run_slice(&slices[0], None, None)?;
-        crate::decoder::deblock_picture(&mut ps);
-        return Ok(ps);
-    };
     let starts: Vec<usize> = slices.iter().map(first_mb_index).collect();
     let mut sync = RowSync {
         writer,

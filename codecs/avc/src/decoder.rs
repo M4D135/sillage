@@ -104,6 +104,19 @@ impl Frame {
         }
     }
 
+    /// Extend the coded planes with zero samples to `lines` luma lines of
+    /// `coded_width` samples, and the matching chroma. Never shrinks.
+    fn grow(&mut self, coded_width: usize, lines: usize) {
+        let luma = coded_width * self.bytes_per_sample() * lines;
+        let chroma =
+            coded_width / 2 * self.bytes_per_sample() * (lines >> self.chroma_format.shift_y());
+        if luma > self.y.len() {
+            self.y.resize(luma, 0);
+            self.u.resize(chroma, 0);
+            self.v.resize(chroma, 0);
+        }
+    }
+
     /// Width of the U and V planes.
     pub fn chroma_width(&self) -> u32 {
         self.width / 2
@@ -112,6 +125,82 @@ impl Frame {
     /// Height of the U and V planes.
     pub fn chroma_height(&self) -> u32 {
         self.height >> self.chroma_format.shift_y()
+    }
+}
+
+/// Per-block arrays of a picture, up to the last MB row reached so far.
+///
+/// These arrays and the planes take 26 MB in a 4K picture. Filling them when
+/// it starts would send them to main memory long before their first use, so
+/// each MB row is added right before its first MB is decoded.
+#[derive(Clone)]
+pub(crate) struct MbRows {
+    pub(crate) nc_luma: Vec<u8>,
+    pub(crate) nc_cb: Vec<u8>,
+    pub(crate) nc_cr: Vec<u8>,
+    pub(crate) mv_store_l0: Vec<[i16; 2]>,
+    pub(crate) mv_store_l1: Vec<[i16; 2]>,
+    pub(crate) ref_idx_store_l0: Vec<i8>,
+    pub(crate) ref_idx_store_l1: Vec<i8>,
+    /// Reference POCs for temporal direct prediction from this picture:
+    /// empty, whatever the rows reached, unless `ref_pocs` is set.
+    pub(crate) ref_poc_store_l0: Vec<i32>,
+    pub(crate) ref_poc_store_l1: Vec<i32>,
+    pub(crate) ref_pocs: bool,
+    pub(crate) mvd_store: Vec<[u8; 2]>,
+    pub(crate) mvd_store_l1: Vec<[u8; 2]>,
+    pub(crate) mb_info: Vec<deblock::MbInfo>,
+    pub(crate) i4x4_modes: Vec<u8>,
+    pub(crate) blk_is_direct: Vec<bool>,
+}
+
+impl MbRows {
+    /// No rows yet, with room for the `total_mbs` of the picture.
+    fn new(total_mbs: usize, ref_pocs: bool) -> Self {
+        let blocks = total_mbs * 16;
+        let poc_blocks = if ref_pocs { blocks } else { 0 };
+        Self {
+            nc_luma: Vec::with_capacity(blocks),
+            nc_cb: Vec::with_capacity(total_mbs * 8),
+            nc_cr: Vec::with_capacity(total_mbs * 8),
+            mv_store_l0: Vec::with_capacity(blocks),
+            mv_store_l1: Vec::with_capacity(blocks),
+            ref_idx_store_l0: Vec::with_capacity(blocks),
+            ref_idx_store_l1: Vec::with_capacity(blocks),
+            ref_poc_store_l0: Vec::with_capacity(poc_blocks),
+            ref_poc_store_l1: Vec::with_capacity(poc_blocks),
+            ref_pocs,
+            mvd_store: Vec::with_capacity(blocks),
+            mvd_store_l1: Vec::with_capacity(blocks),
+            mb_info: Vec::with_capacity(total_mbs),
+            i4x4_modes: Vec::with_capacity(blocks),
+            blk_is_direct: Vec::with_capacity(blocks),
+        }
+    }
+
+    /// Cover MBs `0..mbs`, the new ones with the defaults of MBs that are
+    /// not decoded yet. Never shrinks.
+    fn grow(&mut self, mbs: usize) {
+        if mbs <= self.mb_info.len() {
+            return;
+        }
+        let blocks = mbs * 16;
+        self.nc_luma.resize(blocks, 0);
+        self.nc_cb.resize(mbs * 8, 0);
+        self.nc_cr.resize(mbs * 8, 0);
+        self.mv_store_l0.resize(blocks, [0; 2]);
+        self.mv_store_l1.resize(blocks, [0; 2]);
+        self.ref_idx_store_l0.resize(blocks, -1);
+        self.ref_idx_store_l1.resize(blocks, -1);
+        if self.ref_pocs {
+            self.ref_poc_store_l0.resize(blocks, -1);
+            self.ref_poc_store_l1.resize(blocks, -1);
+        }
+        self.mvd_store.resize(blocks, [0; 2]);
+        self.mvd_store_l1.resize(blocks, [0; 2]);
+        self.mb_info.resize_with(mbs, MbInfo::default);
+        self.i4x4_modes.resize(blocks, 2);
+        self.blk_is_direct.resize(blocks, false);
     }
 }
 
@@ -126,26 +215,13 @@ pub(crate) struct PictureState {
     pub(crate) nal_unit_type: NalUnitType,
     pub(crate) nal_ref_idc: u8,
     // Per-MB arrays that persist across slices
-    pub(crate) nc_luma: Vec<u8>,
-    pub(crate) nc_cb: Vec<u8>,
-    pub(crate) nc_cr: Vec<u8>,
-    pub(crate) mv_store_l0: Vec<[i16; 2]>,
-    pub(crate) mv_store_l1: Vec<[i16; 2]>,
-    pub(crate) ref_idx_store_l0: Vec<i8>,
-    pub(crate) ref_poc_store_l0: Vec<i32>,
-    pub(crate) ref_poc_store_l1: Vec<i32>,
-    pub(crate) ref_idx_store_l1: Vec<i8>,
-    pub(crate) mvd_store: Vec<[u8; 2]>,
-    pub(crate) mvd_store_l1: Vec<[u8; 2]>,
-    pub(crate) mb_info: Vec<deblock::MbInfo>,
-    pub(crate) i4x4_modes: Vec<u8>,
+    pub(crate) rows: MbRows,
     // CABAC neighbor context state
     pub(crate) mb_cbp: Vec<u16>,
     pub(crate) mb_chroma_pred: Vec<u8>,
     pub(crate) mb_is_8x8dct: Vec<bool>,
     pub(crate) mb_skip: Vec<bool>,
     pub(crate) mb_is_direct: Vec<bool>,
-    pub(crate) blk_is_direct: Vec<bool>,
     pub(crate) is_i16x16: Vec<bool>,
     /// Per-MB slice ID for slice boundary detection. MBs from different
     /// slices are treated as unavailable for CABAC context and MV prediction.
@@ -184,6 +260,16 @@ pub(crate) struct PictureState {
     /// samples (field lines for field pictures).
     pub(crate) crop_x: u32,
     pub(crate) crop_y: u32,
+}
+
+impl PictureState {
+    /// Cover the whole picture. MBs that no slice reached keep black-level
+    /// zero samples and the defaults of [`MbRows::grow`].
+    pub(crate) fn complete(&mut self) {
+        let (width, height) = (self.mb_width as usize, self.mb_height as usize);
+        self.rows.grow(width * height);
+        self.frame.grow(width * 16, height * 16);
+    }
 }
 
 /// Streaming H.264 decoder.
@@ -360,6 +446,7 @@ impl Decoder {
     /// Finalize the pending picture: apply deblocking, insert into DPB, return frame.
     fn finalize_pending(&mut self) -> Option<Frame> {
         let mut ps = self.pending.take()?;
+        ps.complete();
         deblock_picture(&mut ps);
         // A non-reference picture with no marking operations would be cloned
         // into the DPB and immediately removed by insert_marked(Unused).
@@ -914,10 +1001,10 @@ fn run_slice_px<P: Pixel>(
     let disposable = plan.nal_ref_idc == 0
         && plan.nal_unit_type != NalUnitType::SliceIdr
         && header.mmco_ops.is_empty()
-        && sync.is_none();
+        && sync.as_ref().is_none_or(|s| s.writer.is_none());
     let ps = if is_continuation {
         let ps = pending.take().unwrap();
-        if !disposable && ps.ref_poc_store_l0.is_empty() {
+        if !disposable && !ps.rows.ref_pocs {
             return Err(DecodeError::InvalidSyntax(
                 "inconsistent reference marking across slices",
             ));
@@ -927,14 +1014,13 @@ fn run_slice_px<P: Pixel>(
         let chroma_format = ChromaFormat::from_idc(sps.chroma_format_idc);
         let chroma_len =
             ((coded_width / 2) * (coded_height >> chroma_format.shift_y())) as usize * P::BYTES;
-        let motion_len = if disposable { 0 } else { total_mbs * 16 };
         PictureState {
             frame: Frame {
                 width,
                 height,
-                y: vec![0u8; (coded_width * coded_height) as usize * P::BYTES],
-                u: vec![0u8; chroma_len],
-                v: vec![0u8; chroma_len],
+                y: Vec::with_capacity((coded_width * coded_height) as usize * P::BYTES),
+                u: Vec::with_capacity(chroma_len),
+                v: Vec::with_capacity(chroma_len),
                 pic_order_cnt: current_poc,
                 chroma_format,
                 bit_depth: P::BIT_DEPTH as u8,
@@ -944,25 +1030,12 @@ fn run_slice_px<P: Pixel>(
             field_poc: plan.field_poc,
             nal_unit_type: plan.nal_unit_type,
             nal_ref_idc: plan.nal_ref_idc,
-            nc_luma: vec![0u8; total_mbs * 16],
-            nc_cb: vec![0u8; total_mbs * 8],
-            nc_cr: vec![0u8; total_mbs * 8],
-            mv_store_l0: vec![[0i16; 2]; total_mbs * 16],
-            mv_store_l1: vec![[0i16; 2]; total_mbs * 16],
-            ref_idx_store_l0: vec![-1i8; total_mbs * 16],
-            ref_poc_store_l0: vec![-1i32; motion_len],
-            ref_poc_store_l1: vec![-1i32; motion_len],
-            ref_idx_store_l1: vec![-1i8; total_mbs * 16],
-            mvd_store: vec![[0u8; 2]; total_mbs * 16],
-            mvd_store_l1: vec![[0u8; 2]; total_mbs * 16],
-            mb_info: vec![deblock::MbInfo::default(); total_mbs],
-            i4x4_modes: vec![2u8; total_mbs * 16],
+            rows: MbRows::new(total_mbs, !disposable),
             mb_cbp: vec![0u16; total_mbs],
             mb_chroma_pred: vec![0u8; total_mbs],
             mb_is_8x8dct: vec![false; total_mbs],
             mb_skip: vec![false; total_mbs],
             mb_is_direct: vec![false; total_mbs],
-            blk_is_direct: vec![false; total_mbs * 16],
             is_i16x16: vec![false; total_mbs],
             mb_slice_id: vec![0u16; total_mbs],
             current_slice_id: 0,
@@ -996,25 +1069,12 @@ fn run_slice_px<P: Pixel>(
         field_poc: ps_field_poc,
         nal_unit_type: _ps_nal_type,
         nal_ref_idc: _ps_nal_ref_idc,
-        mut nc_luma,
-        mut nc_cb,
-        mut nc_cr,
-        mut mv_store_l0,
-        mut mv_store_l1,
-        mut ref_idx_store_l0,
-        mut ref_poc_store_l0,
-        mut ref_poc_store_l1,
-        mut ref_idx_store_l1,
-        mut mvd_store,
-        mut mvd_store_l1,
-        mut mb_info,
-        mut i4x4_modes,
+        mut rows,
         mut mb_cbp,
         mut mb_chroma_pred,
         mut mb_is_8x8dct,
         mut mb_skip,
         mut mb_is_direct,
-        mut blk_is_direct,
         mut is_i16x16,
         mut mb_slice_id,
         mut current_slice_id,
@@ -1101,26 +1161,26 @@ fn run_slice_px<P: Pixel>(
                 width: coded_width,
                 height: coded_height,
                 mb_width,
-                nc_luma: &mut nc_luma,
-                nc_cb: &mut nc_cb,
-                nc_cr: &mut nc_cr,
-                mv_store_l0: &mut mv_store_l0,
-                mv_store_l1: &mut mv_store_l1,
-                ref_idx_store_l0: &mut ref_idx_store_l0,
-                ref_poc_store_l0: &mut ref_poc_store_l0,
-                ref_poc_store_l1: &mut ref_poc_store_l1,
-                ref_idx_store_l1: &mut ref_idx_store_l1,
-                mvd_store: &mut mvd_store,
-                mvd_store_l1: &mut mvd_store_l1,
-                mb_info: &mut mb_info,
-                i4x4_modes: &mut i4x4_modes,
+                nc_luma: &mut rows.nc_luma,
+                nc_cb: &mut rows.nc_cb,
+                nc_cr: &mut rows.nc_cr,
+                mv_store_l0: &mut rows.mv_store_l0,
+                mv_store_l1: &mut rows.mv_store_l1,
+                ref_idx_store_l0: &mut rows.ref_idx_store_l0,
+                ref_poc_store_l0: &mut rows.ref_poc_store_l0,
+                ref_poc_store_l1: &mut rows.ref_poc_store_l1,
+                ref_idx_store_l1: &mut rows.ref_idx_store_l1,
+                mvd_store: &mut rows.mvd_store,
+                mvd_store_l1: &mut rows.mvd_store_l1,
+                mb_info: &mut rows.mb_info,
+                i4x4_modes: &mut rows.i4x4_modes,
                 mb_cbp: &mut mb_cbp,
                 mb_chroma_pred: &mut mb_chroma_pred,
                 mb_is_8x8dct: &mut mb_is_8x8dct,
                 mb_skip: &mut mb_skip,
                 mbaff_skip_lookahead: &mut mbaff_skip_lookahead,
                 mb_is_direct: &mut mb_is_direct,
-                blk_is_direct: &mut blk_is_direct,
+                blk_is_direct: &mut rows.blk_is_direct,
                 is_i16x16: &mut is_i16x16,
                 mb_slice_id: &mut mb_slice_id,
                 this_slice_id,
@@ -1184,21 +1244,28 @@ fn run_slice_px<P: Pixel>(
     // MBs of this slice from `fin_from` on still need their deblocking info
     // filled in (finalize_mb_info_range).
     let mut fin_from = mb_idx;
-    let slice_first_mb = mb_idx;
     let unit_len = deblock_unit_len(mb_width as usize, mbaff);
+    let mut stored = rows.mb_info.len();
     'slice: while mb_idx < total_mbs {
+        if mb_idx >= stored {
+            stored = ((mb_idx / unit_len + 1) * unit_len).min(total_mbs);
+            rows.grow(stored);
+            frame.grow(stride, stored / mb_width as usize * 16);
+        }
         // Frame threading: deblock and publish rows as they become final.
         if let Some(sync) = sync.as_mut() {
             let ready = sync.ready_mb(mb_idx, unit_len);
             if ready >= (sync.next_unit + 2) * unit_len {
                 if ready > fin_from {
-                    make_ctx!().finalize_mb_info_range(fin_from, ready, &params);
+                    let mut ctx = make_ctx!();
+                    ctx.finalize_mb_info_range(fin_from, ready, &params);
+                    ctx.fill_ref_poc_table(fin_from, ready, &params);
                     fin_from = ready;
                 }
                 sync.advance(
                     ready,
                     &mut frame,
-                    &mb_info,
+                    &rows.mb_info,
                     mb_width as usize,
                     deblock::Interlace {
                         mbaff_field: mbaff.then_some(&_mb_field_decoding[..]),
@@ -1263,12 +1330,12 @@ fn run_slice_px<P: Pixel>(
                 let _profile_timer =
                     crate::profile::PhaseTimer::start(crate::profile::Phase::MbDecode);
                 let mut ctx = make_ctx!();
-                // Reuse the slice context and coordinates in the sequential
-                // frame path. Leave MBAFF and row publication to the outer loop.
-                let (mut x, mut y) = (mb_x, mb_y);
+                // Reuse the slice context and coordinates along a row. Leave
+                // MBAFF, new rows and their publication to the outer loop.
+                let mut x = mb_x;
                 loop {
                     if let CabacMbResult::EndOfSlice =
-                        ctx.decode_cabac_mb(cr, st, rbsp, mb_idx, x, y, &params)?
+                        ctx.decode_cabac_mb(cr, st, rbsp, mb_idx, x, mb_y, &params)?
                     {
                         prev_mb_qp = ctx.prev_mb_qp;
                         last_qp_delta_nonzero = ctx.last_qp_delta_nonzero;
@@ -1279,16 +1346,12 @@ fn run_slice_px<P: Pixel>(
                             "CABAC read past the end of the slice data",
                         ));
                     }
-                    if mbaff || sync.is_some() || mb_idx + 1 == total_mbs {
+                    x += 16;
+                    if mbaff || x == stride {
                         break;
                     }
                     mb_idx += 1;
                     ctx.mb_slice_id[mb_idx] = this_slice_id;
-                    x += 16;
-                    if x == coded_width as usize {
-                        x = 0;
-                        y += 16;
-                    }
                 }
                 prev_mb_qp = ctx.prev_mb_qp;
                 last_qp_delta_nonzero = ctx.last_qp_delta_nonzero;
@@ -1341,7 +1404,7 @@ fn run_slice_px<P: Pixel>(
                         crate::profile::PhaseTimer::start(crate::profile::Phase::MbDecode);
                     make_ctx!().decode_b_skip_mb(mb_idx, mb_x, mb_y, &params);
                 }
-                mb_info[mb_idx] = MbInfo {
+                rows.mb_info[mb_idx] = MbInfo {
                     mb_type: MbType::Inter,
                     qp_y: prev_mb_qp,
                     ..Default::default()
@@ -1401,14 +1464,14 @@ fn run_slice_px<P: Pixel>(
             crate::profile::PhaseTimer::start(crate::profile::Phase::FinalizeMbInfo);
         let mut ctx = make_ctx!();
         ctx.finalize_mb_info_range(fin_from, end_mb, &params);
-        ctx.fill_ref_poc_table(slice_first_mb, end_mb, &params);
+        ctx.fill_ref_poc_table(fin_from, end_mb, &params);
     }
     if let Some(sync) = sync.as_mut() {
         let ready = sync.ready_mb(end_mb, unit_len);
         sync.advance(
             ready,
             &mut frame,
-            &mb_info,
+            &rows.mb_info,
             mb_width as usize,
             deblock::Interlace {
                 mbaff_field: mbaff.then_some(&_mb_field_decoding[..]),
@@ -1430,25 +1493,12 @@ fn run_slice_px<P: Pixel>(
         field_poc: ps_field_poc,
         nal_unit_type: plan.nal_unit_type,
         nal_ref_idc: plan.nal_ref_idc,
-        nc_luma,
-        nc_cb,
-        nc_cr,
-        mv_store_l0,
-        mv_store_l1,
-        ref_idx_store_l0,
-        ref_poc_store_l0,
-        ref_poc_store_l1,
-        ref_idx_store_l1,
-        mvd_store,
-        mvd_store_l1,
-        mb_info,
-        i4x4_modes,
+        rows,
         mb_cbp,
         mb_chroma_pred,
         mb_is_8x8dct,
         mb_skip,
         mb_is_direct,
-        blk_is_direct,
         is_i16x16,
         mb_slice_id,
         current_slice_id,
@@ -1480,7 +1530,7 @@ pub(crate) fn deblock_picture(ps: &mut PictureState) {
     let _profile_timer = crate::profile::PhaseTimer::start(crate::profile::Phase::Deblock);
     deblock::filter_frame_mbaff(
         &mut ps.frame,
-        &ps.mb_info,
+        &ps.rows.mb_info,
         ps.mb_width as usize,
         &ps.mb_slice_id,
         &ps.slice_deblock,
@@ -1524,12 +1574,12 @@ pub(crate) fn picture_meta(ps: &PictureState) -> PictureMeta {
 /// Move the motion data out of a fully decoded picture.
 pub(crate) fn take_motion(ps: &mut PictureState) -> Motion {
     Motion {
-        mv_l0: core::mem::take(&mut ps.mv_store_l0),
-        ref_idx_l0: core::mem::take(&mut ps.ref_idx_store_l0),
-        ref_poc_l0: core::mem::take(&mut ps.ref_poc_store_l0),
-        ref_poc_l1: core::mem::take(&mut ps.ref_poc_store_l1),
-        mv_l1: core::mem::take(&mut ps.mv_store_l1),
-        ref_idx_l1: core::mem::take(&mut ps.ref_idx_store_l1),
+        mv_l0: core::mem::take(&mut ps.rows.mv_store_l0),
+        ref_idx_l0: core::mem::take(&mut ps.rows.ref_idx_store_l0),
+        ref_poc_l0: core::mem::take(&mut ps.rows.ref_poc_store_l0),
+        ref_poc_l1: core::mem::take(&mut ps.rows.ref_poc_store_l1),
+        mv_l1: core::mem::take(&mut ps.rows.mv_store_l1),
+        ref_idx_l1: core::mem::take(&mut ps.rows.ref_idx_store_l1),
         mb_field: if ps.mbaff_frame_flag {
             ps.mb_field_decoding.clone()
         } else {
@@ -1568,7 +1618,8 @@ pub(crate) fn deblock_unit_len(mb_width: usize, mbaff: bool) -> usize {
 /// deblocking units `0..n` the rows of units `0..n-1` are final and get
 /// published.
 pub(crate) struct RowSync {
-    pub(crate) writer: PictureWriter,
+    /// `None` for a picture that no other picture can reference.
+    pub(crate) writer: Option<PictureWriter>,
     /// Next deblocking unit of the private frame.
     pub(crate) next_unit: usize,
     /// MB index from which a later slice of this picture may still write.
@@ -1630,15 +1681,17 @@ impl RowSync {
         }
         let rows_per_unit = if mbaff { 2 } else { 1 };
         let final_rows = (self.next_unit - 1) * rows_per_unit;
-        self.writer.spatial_flags(mb_info, final_rows as u32);
-        self.writer
-            .publish(&frame.y, &frame.u, &frame.v, final_rows as u32);
+        if let Some(writer) = &mut self.writer {
+            writer.spatial_flags(mb_info, final_rows as u32);
+            writer.publish(&frame.y, &frame.u, &frame.v, final_rows as u32);
+        }
     }
 
     /// Deblock the rest of a fully decoded picture and complete the shared
     /// picture.
     #[cfg_attr(not(feature = "std"), allow(dead_code))]
     pub(crate) fn finish(mut self, ps: &mut PictureState) {
+        ps.complete();
         let unit_len = deblock_unit_len(ps.mb_width as usize, ps.mbaff_frame_flag);
         let start = self.next_unit * unit_len;
         {
@@ -1646,7 +1699,7 @@ impl RowSync {
             let _profile_timer = crate::profile::PhaseTimer::start(crate::profile::Phase::Deblock);
             deblock::filter_mb_range(
                 &mut ps.frame,
-                &ps.mb_info,
+                &ps.rows.mb_info,
                 ps.mb_width as usize,
                 &ps.mb_slice_id,
                 &ps.slice_deblock,
@@ -1656,13 +1709,14 @@ impl RowSync {
                     mbaff_field: ps.mbaff_frame_flag.then_some(&ps.mb_field_decoding[..]),
                     field_pic: ps.field_pic_flag,
                 },
-                start..ps.mb_info.len(),
+                start..ps.rows.mb_info.len(),
             );
         }
-        self.next_unit = ps.mb_info.len().div_ceil(unit_len.max(1));
-        let motion = take_motion(ps);
-        self.writer
-            .finish(&ps.frame.y, &ps.frame.u, &ps.frame.v, motion);
+        self.next_unit = ps.rows.mb_info.len().div_ceil(unit_len.max(1));
+        if let Some(writer) = self.writer.take() {
+            let motion = take_motion(ps);
+            writer.finish(&ps.frame.y, &ps.frame.u, &ps.frame.v, motion);
+        }
     }
 }
 

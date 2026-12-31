@@ -305,9 +305,9 @@ impl DecodedPicture {
         let mut pic = Self::with_planes(
             meta,
             [
-                SharedPlane::from_vec(vec![0; luma_len]),
-                SharedPlane::from_vec(vec![0; chroma_len]),
-                SharedPlane::from_vec(vec![0; chroma_len]),
+                SharedPlane::unwritten(luma_len),
+                SharedPlane::unwritten(chroma_len),
+                SharedPlane::unwritten(chroma_len),
             ],
             RowProgress::start(rows),
         );
