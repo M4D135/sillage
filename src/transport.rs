@@ -854,6 +854,10 @@ impl Batch {
         };
         let mut demux = Demux::new(source, options);
         demux.await_access = true;
+        if wanted.is_none() {
+            // La prochaine image autonome peut être à dix secondes d’ici.
+            demux.vet = Some(|announced| Inventory::transport(announced).playable().map(drop));
+        }
         let mut buffered = VecDeque::new();
         let mut bytes = 0;
         let mut origin = None;
@@ -861,6 +865,10 @@ impl Batch {
             let unit = demux.next_unit()?.context("Direct sans image autonome")?;
             if unit.codec != Codec::Aac {
                 origin.get_or_insert(unit.pts);
+                // Une piste muette ne doit pas accumuler la vidéo.
+                if wanted.is_some() {
+                    continue;
+                }
             }
             bytes += unit.data.len();
             ensure!(

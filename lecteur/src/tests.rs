@@ -278,6 +278,25 @@ fn live_programmes_play_then_end() {
 }
 
 #[test]
+fn a_silent_sound_track_does_not_hold_the_pictures() {
+    let mut data = std::fs::read(media("flux/avc.ts")).unwrap();
+    // La table annonce toujours la piste, dont plus aucun paquet n’arrive.
+    let sound = |p: &[u8]| u16::from_be_bytes([p[1] & 31, p[2]]) == 257;
+    data = data
+        .chunks_exact(188)
+        .filter(|p| !sound(p))
+        .collect::<Vec<_>>()
+        .concat();
+    let air = air(data, false);
+    let player = open(live(&air));
+    until(&player, "image", |p| p.picture().is_some());
+    let began = Instant::now();
+    until(&player, "départ", |p| p.position() > 500);
+    assert!(began.elapsed() < Duration::from_secs(5));
+    assert_eq!((player.audio(), player.stats().blocks), (Some(257), 0));
+}
+
+#[test]
 fn stalled_live_keeps_its_date_and_stops_at_once() {
     let data = std::fs::read(media("flux/avc.ts")).unwrap();
     let air = air(data, false);

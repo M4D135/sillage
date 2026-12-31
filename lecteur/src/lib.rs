@@ -156,6 +156,7 @@ pub(crate) struct Status {
     pub audio: Option<u32>,
     pub captions: bool,
     pub failure: Option<String>,
+    pub interrupted: bool,
     pub shown: u64,
     pub skipped: u64,
     pub hardware: bool,
@@ -232,6 +233,12 @@ impl Player {
     /// Motif de l’arrêt, une fois l’état [`State::Failed`] atteint.
     pub fn failure(&self) -> Option<String> {
         self.shared.status().failure.clone()
+    }
+
+    /// Vrai si l’arrêt vient du réseau ou de la carte son. Le même média
+    /// peut être rouvert ici plus tard.
+    pub fn interrupted(&self) -> bool {
+        self.shared.status().interrupted
     }
 
     /// Dernière image présentée depuis l’appel précédent.

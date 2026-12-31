@@ -22,7 +22,21 @@ const AHEAD: usize = 3;
 const TOO_LATE_US: i64 = 1_500_000;
 /// Une piste vidéo qui se tait pendant que le son avance.
 const MISSING_US: i64 = 5_000_000;
+/// Au-delà, une piste audio sans aucune trame laisse l’image partir seule.
+const MUTE: Duration = Duration::from_secs(3);
 const POLL: Duration = Duration::from_millis(2);
+
+/// Arrêt que le média n’explique pas.
+#[derive(Debug)]
+struct Interruption(&'static str);
+
+impl std::fmt::Display for Interruption {
+    fn fmt(&self, f: &mut std::fmt::Formatter) -> std::fmt::Result {
+        f.write_str(self.0)
+    }
+}
+
+impl std::error::Error for Interruption {}
 
 pub(crate) fn run(
     shared: &Arc<Shared>,
@@ -35,10 +49,10 @@ pub(crate) fn run(
         let mut controller = Controller::open(shared.clone(), source.clone(), settings)?;
         controller.play(inbox)
     }));
-    let error = match result {
+    let (error, interrupted) = match result {
         Ok(Ok(())) => return,
-        Ok(Err(error)) => format!("{error:#}"),
-        Err(_) => "Erreur interne de Sillage".into(),
+        Ok(Err(error)) => (format!("{error:#}"), error.is::<Interruption>()),
+        Err(_) => ("Erreur interne de Sillage".into(), false),
     };
     // Un arrêt demandé interrompt aussi les lectures, ce n’est pas un défaut.
     if shared.stop.swap(true, SeqCst) {
@@ -47,7 +61,7 @@ pub(crate) fn run(
     // Les autres fils n’ont plus rien à lire.
     source.cancel();
     let mut status = shared.status();
-    status.failure = Some(error);
+    (status.failure, status.interrupted) = (Some(error), interrupted);
     status.state = State::Failed;
     status.picture = None;
     drop(status);
@@ -126,6 +140,11 @@ impl Sound {
             .is_none_or(|v| v.pcm.slots() >= hz as usize / 5 || v.pcm.is_abandoned())
     }
 
+    /// Aucune trame. Une piste annoncée peut rester vide.
+    fn mute(&self) -> bool {
+        self.voice.as_ref().is_some_and(|v| v.pcm.is_empty())
+    }
+
     fn check(&self) -> Result<()> {
         match self.outcome.try_recv() {
             Ok(result) => result,
@@ -176,20 +195,7 @@ impl Controller {
         if let Some(end) = inventory.duration_us {
             start = start.min(end);
         }
-        let videos: Vec<_> = inventory.of(TrackKind::Video).collect();
-        let [video] = videos[..] else {
-            bail!("{} pistes vidéo", videos.len());
-        };
-        for (track, name) in [
-            (Some(video), "Vidéo"),
-            (inventory.choice(TrackKind::Audio), "Son"),
-            (inventory.choice(TrackKind::Subtitle), "Affichage"),
-        ] {
-            if let Some(reason) = track.and_then(|t| t.refusal.as_ref()) {
-                bail!("{name}. {reason}");
-            }
-        }
-        let video = video.id;
+        let video = inventory.playable()?;
         let audio = inventory.choice(TrackKind::Audio).map(|t| t.id);
         ensure!(
             start == 0 || inventory.indexed || live.is_some(),
@@ -355,7 +361,7 @@ impl Controller {
     fn reconnect(&mut self) -> Result<()> {
         ensure!(
             matches!(self.source, Source::File(_)),
-            "Sortie sonore interrompue"
+            Interruption("Sortie sonore interrompue")
         );
         let device = Device::open()?;
         self.hz = device.hz;
@@ -444,7 +450,9 @@ impl Controller {
         let pass = &mut self.pass;
         let video = pass.decoded || pass.queue.len() >= 2 || first.elapsed().as_millis() > 150;
         let sound = self.sound.as_ref().is_none_or(|s| s.ready(self.hz));
-        if !video || !sound {
+        // Elle rejoindra l’image à ses premières trames.
+        let alone = first.elapsed() > MUTE && self.sound.as_ref().is_some_and(Sound::mute);
+        if !video || !sound && !alone {
             ensure!(
                 pass.opened.elapsed() < self.patience + Duration::from_secs(4),
                 "Son trop tardif"
@@ -454,7 +462,11 @@ impl Controller {
         // Un son retardé laisse l’image partir seule.
         let delay = self.shared.control.delay_us.load(Relaxed);
         let at = (pass.start - delay.max(0)) * i64::from(self.hz) / 1_000_000;
-        let voice = self.sound.as_mut().and_then(|s| s.voice.take());
+        let voice = self
+            .sound
+            .as_mut()
+            .filter(|_| sound)
+            .and_then(|s| s.voice.take());
         self.mixer
             .lock()
             .unwrap_or_else(PoisonError::into_inner)
@@ -516,7 +528,7 @@ impl Controller {
             let pass = &self.pass;
             ensure!(
                 pass.decoded || !pass.queue.is_empty() || clock - pass.end < MISSING_US,
-                "Images absentes"
+                Interruption("Images absentes")
             );
         }
         self.publish();

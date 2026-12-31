@@ -168,6 +168,57 @@ fn direct_follows_another_audio_pid_at_the_same_date() -> Result<()> {
     Ok(())
 }
 
+/// Direct dont la suite n’est jamais demandée si le refus est immédiat.
+struct Early(Cursor<Vec<u8>>);
+impl Read for Early {
+    fn read(&mut self, buf: &mut [u8]) -> std::io::Result<usize> {
+        match self.0.read(buf)? {
+            0 => Err(std::io::Error::other("trop tard")),
+            n => Ok(n),
+        }
+    }
+}
+
+#[test]
+fn direct_refuses_at_once_what_another_engine_must_play() -> Result<()> {
+    let reason = |data: &[u8]| {
+        let input = Input::direct_video(Early(Cursor::new(data.to_vec())));
+        format!("{:#}", input.err().unwrap())
+    };
+    // Jusqu’au début de la première image, et les quatre paquets d’avance que
+    // demande la recherche de synchronisation.
+    let table = |data: &[u8]| {
+        let pid = |p: &[u8]| u16::from_be_bytes([p[1] & 31, p[2]]);
+        let first = data.chunks_exact(188).position(|p| pid(p) == 256);
+        (first.unwrap() + 4) * 188
+    };
+    let other = programme(|pmt, _| {
+        pmt.es_info[1].stream_type = StreamType::DolbyDigitalUpToSixChannelAudio;
+    })?;
+    // La table suffit, sans attendre d’image.
+    assert_eq!(reason(&other[..table(&other)]), "Son. Codec audio AC-3");
+    let usual = programme(|_, _| {})?;
+    assert_eq!(reason(&usual[..table(&usual)]), "trop tard");
+
+    // Les mêmes entrées sans image IDR, comme celles de la télévision.
+    let mut open = TS.to_vec();
+    let mut entries = Vec::new();
+    for at in 0..open.len() - 4 {
+        if open[at..at + 4] == [0, 0, 1, 0x65] {
+            open[at + 3] = 0x41;
+            entries.push(at);
+        }
+    }
+    assert!(entries.len() > 1);
+    assert_eq!(reason(&open[..entries[1]]), "Direct sans image IDR");
+    // Une image P précédée de paramètres n’est pas une entrée.
+    for at in entries {
+        open[at + 4] = 0x9a;
+    }
+    assert_eq!(reason(&open), "trop tard");
+    Ok(())
+}
+
 #[test]
 fn direct_stops_when_its_tracks_change_or_cannot_be_shown() -> Result<()> {
     let other = programme(|pmt, _| pmt.es_info[0].stream_type = StreamType::Mpeg2Video)?;

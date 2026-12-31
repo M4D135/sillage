@@ -117,6 +117,24 @@ impl Inventory {
         }
     }
 
+    /// La piste vidéo, si Sillage rend ce média comme VLC le montrerait.
+    pub fn playable(&self) -> Result<u32> {
+        let videos: Vec<_> = self.of(TrackKind::Video).collect();
+        let [video] = videos[..] else {
+            bail!("{} pistes vidéo", videos.len());
+        };
+        for (track, name) in [
+            (Some(video), "Vidéo"),
+            (self.choice(TrackKind::Audio), "Son"),
+            (self.choice(TrackKind::Subtitle), "Affichage"),
+        ] {
+            if let Some(reason) = track.and_then(|t| t.refusal.as_ref()) {
+                bail!("{name}. {reason}");
+            }
+        }
+        Ok(video.id)
+    }
+
     pub fn of(&self, kind: TrackKind) -> impl Iterator<Item = &TrackInfo> {
         self.tracks.iter().filter(move |t| t.kind == kind)
     }

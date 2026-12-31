@@ -31,7 +31,9 @@ if player.state() == State::Failed {
 
 **Tout le reste arrête la lecture avec un motif**, avant la première image quand le fichier ou le programme l’annonce. Sont notamment refusés l’entrelacé, le 10 bits, l’AC-3, le DTS, le son multicanal, un sous-titre affiché d’office et une rotation. L’application peut alors confier le média à un autre moteur à la position rendue par `position`. Les sous-titres ne sont pas dessinés. Leurs pistes figurent dans `tracks`, avec les sous-titres CEA dans `captions`.
 
-Une lecture trop lente, un direct muet ou une piste qui change en cours de programme s’arrêtent de la même manière. `picture` ne rend jamais une image connue comme fausse.
+Une lecture trop lente, un direct sans vidéo ou une piste qui change en cours de programme s’arrêtent de la même manière. `picture` ne rend jamais une image connue comme fausse. Une panne du réseau ou de la carte son se distingue par `interrupted`.
+
+Un direct est refusé dès sa table si ses pistes ne conviennent pas, et dès son premier point de reprise H.264 s’il n’a pas d’image IDR. L’autre moteur n’attend donc pas.
 
 ## Puce vidéo du Mac
 

@@ -253,6 +253,8 @@ pub struct Announced {
     pub descriptors: Vec<u8>,
 }
 
+type Vet = fn(&[Announced]) -> Result<()>;
+
 #[derive(Default)]
 pub struct Program {
     pub pmt: u16,
@@ -442,6 +444,8 @@ pub struct Demux<R: Read> {
     pub options: Options,
     /// Écarter ce qui précède la première image autonome.
     pub await_access: bool,
+    /// Examine les pistes de la première table, avant d’attendre leurs données.
+    pub vet: Option<Vet>,
     pub programs: BTreeMap<u16, Program>,
     pub selected: Option<u16>,
     waiting: HashSet<u16>,
@@ -492,6 +496,7 @@ impl<R: Read> Demux<R> {
             stats: Stats::default(),
             options,
             await_access: false,
+            vet: None,
             programs: BTreeMap::new(),
             selected: None,
             waiting: HashSet::new(),
@@ -586,6 +591,12 @@ impl<R: Read> Demux<R> {
         }
         if waiting {
             if pes.codec != Codec::Aac && !random_access(pes.codec, &pes.data) {
+                ensure!(
+                    !self.await_access
+                        || !self.video_tail.is_empty()
+                        || !access::open_entry(pes.codec, &pes.data),
+                    "Direct sans image IDR"
+                );
                 self.stats.discarded += 1;
                 return Ok(());
             }
@@ -1003,6 +1014,9 @@ impl<R: Read> Demux<R> {
                 program.streams.clone_from(&t.streams);
                 program.announced = t.announced;
                 if Some(t.id) == self.selected {
+                    if let Some(vet) = self.vet.take() {
+                        vet(&program.announced)?;
+                    }
                     self.pmt = position;
                     self.apply_pmt(t.version, t.pcr.context("PMT sans PID PCR")?, t.streams)?;
                 } else {
