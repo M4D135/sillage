@@ -56,7 +56,9 @@
     "mesures/spark-pgo-16.jsonl": "15be1581fdcfe4c367edf35beadb368e2e8721c58f1593cc51e5658818b1e446",
     "mesures/spark-cabac-16.jsonl": "1ed4220bee60850d7d190cdfe92e51e5179f4cd2dc4c30595e0dc6765f59b4d4",
     "mesures/spark-cabac-duo-16.jsonl": "965169573aa03d2abc96a058f4f3e132849e28bf7be9b375ea5e2f5c0701433a",
-    "mesures/spark-cabac-suite-16.jsonl": "11938af21a70ab1cebd38cddcae92b480d1c4accaef2da438f5a1bde8216618f"
+    "mesures/spark-cabac-suite-16.jsonl": "11938af21a70ab1cebd38cddcae92b480d1c4accaef2da438f5a1bde8216618f",
+    "mesures/spark-blocs-perf-16.jsonl": "61f74c662533a6aa231a80316702fd2c8af7a6d92998565dd3ebdff2fe149211",
+    "mesures/spark-blocs-retards-16.jsonl": "ff42bb71a1827f98576a63499110e9ffd10a0e8e1815437694ef6b4488cd272d"
   },
   "windows_comparison": {
     "source": "0dd12cb3f6f6a9291ad6c4d7610a95b9053abf99",
@@ -127,6 +129,41 @@
       "sillage": "a6b567cfbc7abfe04090d57f0b3e7cbedfb3f3c89905713fa7d2fd18d8839be6",
       "sillage-mesure": "04f479064a47588bee50722ce8316475632b7e8aebf0aa14393ad07935ab998a",
       "sillage-verifier": "3a83acace1dfc4712ce7bc11b0e3044f14255cadb5fd0a28ca6f843fe8a16171"
+    }
+  },
+  "spark_blocs_comparison": {
+    "source": "fe0f42ae8393b59fa32f167c10194edc90dbe2b2",
+    "witness_source": "ccd7496f6e4defbd3be8efcd0b95a25291e19d4d",
+    "target_cpu": "cortex-x925",
+    "decoder_tests": {
+      "arm64_avc": 303,
+      "arm64_hevc": 282,
+      "x86_64_qemu": 1210,
+      "x86_64_qemu_sans_avx2": 605
+    },
+    "player_tests": 181,
+    "package_checks": 5,
+    "mac_m5_tests": {
+      "avc": 303,
+      "hevc": 282,
+      "player": 184,
+      "films": 4
+    },
+    "sha256": {
+      "sillage/perf": "3342246d4f9806e794f27ef48c222eb6112c0d72a3b879147ffe92811c4d6cf7",
+      "sillage/sillage": "4cad46f70c0431c2edb3b7f68d71b11cb17e53981e678da3f8ac92d7ae0c1c35",
+      "sillage/chambre": "87c24bbdd3aea3dd3c76445d1778c58ad7ebd55538a232e4758ce912262bb3e1",
+      "sillage/verification": "391102689111e65024a8062c66effb4487d6ff06548570b3de2bffac15c6dd35",
+      "rust-avant/perf": "e2bc6f03ff7e467dde92bd25341fe89cde39ce0fa198df12943a437dc98c903a",
+      "rust-avant/sillage": "c478b88f842a89df7862b5cddc625cc05b13e0f64d7192dfb518f24f4672be9a",
+      "perf-vlc": "eed15661718001207218d2f6f3829fe817a824ddbe88e28c4b3ae1d93702ee47",
+      "perf-chrono": "8dcae2d0b3735a7456d313c1a9817a8d219cb3f1fa6fab1ffd3aa7971ae1b390",
+      "sondes/libsillagetime_plugin.so": "d35e0b5c11ff3890698ed3a11de351230bd265f1560b0965f2fdde126460223d",
+      "spark.profdata": "2e678fbebc18113957ac8c8ece9fe5b448406ef36619d1e881ad483b7b9864c2",
+      "training/264-1080.mp4": "98270753026959c8ee18d44c79b088721f84921a9152965fd29734c08ef8ea22",
+      "training/265-1080.mp4": "2cc66aba86b1c2a0d39395c42c7e79aead35e5e9bb464188dbb2c5a7486a3470",
+      "training/264-2160.mp4": "99f7e2e4b155d8bbe68d70bb1ede5943e943b7769d477d1200f05b9c097ccf1e",
+      "training/265-2160.mp4": "54efa06bd3b1d9626e2fffe60f0d60947444b0f9aee8955a68e7fe6b056ec3e0"
     }
   }
 }

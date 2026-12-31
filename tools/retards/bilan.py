@@ -37,7 +37,8 @@ keys = [(f, i) for f in films for i in range(1, 4)]
 
 
 def report(prefix, suffix, version, *, windows=False):
-    bench = [r for r in read(prefix, "perf", suffix) if r["trial"]]
+    # Un témoin Rust peut s'ajouter aux deux lecteurs dans la série CPU
+    bench = [r for r in read(prefix, "perf", suffix) if r["trial"] and r["player"] in ("Sillage", "libVLC")]
     timing = read(prefix, "retards", suffix)
     require(len(bench) == len(timing) == 24, "Nombre de mesures incorrect")
     for r in timing:

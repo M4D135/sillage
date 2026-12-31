@@ -81,7 +81,7 @@ Le CPU utilisateur et système est lu dans `/proc` aux images 10 et 185, par pas
 
 La [série avec optimisation guidée par profil](mesures/spark-pgo-16.jsonl) reprend les mêmes films, les mêmes réglages du témoin et la révision `0dd12cb`. Le pilote [profil.rs](support/profil.rs) applique la cible `cortex-x925` au lecteur et aux codecs. Le profil provient de deux films d’entraînement 1080p distincts des quatre films mesurés. Les [empreintes](mesures/plateformes-16.json) incluent les deux entrées d’entraînement et les exécutables. Aucun cœur n’est réservé. La charge du Spark varie entre les essais.
 
-Sillage gagne les six passages HEVC. En H.264 1080p, il perd deux fois et obtient une égalité à la résolution de 10 ms. En H.264 4K, il perd les trois duels avec un cumul de 25,27 s contre 20,43 s, soit 23,7 % de plus. Sillage livre ses 2 400 images sans retard de 40 ms sur ce banc CPU. Cette variante reste expérimentale. Le profilage ne remplace pas le paquet Linux sans profilage.
+Sillage gagne les six passages HEVC. En H.264 1080p, il perd deux fois et obtient une égalité à la résolution de 10 ms. En H.264 4K, il perd les trois duels avec un cumul de 25,27 s contre 20,43 s, soit 23,7 % de plus. Sillage livre ses 2 400 images sans retard de 40 ms sur ce banc CPU. Cette variante reste expérimentale. Le profilage ne remplace pas le paquet Linux sans profilage. Une vérification ultérieure montre que la méthode employée [n’appliquait pas le profil](#profil-de-compilation).
 
 ## Essais sur PC
 
@@ -164,7 +164,7 @@ Les quatre extraits, leurs [empreintes et références RGB et PTS](mesures/pixel
 
 ### Spark
 
-La [série à trois](mesures/spark-file-16.jsonl) alterne Sillage, libVLC et le précédent Sillage avec CABAC, nommé `Rust-CABAC`. La file de démarrage passe à trois images pour les fichiers AVC UHD locaux avec réemploi sur Linux ARM64. Les autres résolutions et le direct conservent leurs réglages. Le profil de compilation a également été recalculé après le changement de CABAC. Les deux modifications sont mesurées ensemble. Le nouveau lecteur dépense 4,7 % de temps CPU en moins que le précédent sur le H.264 4K, mais un peu plus sur les trois autres films. Les lectures Rust ne présentent aucun retard de 40 ms. Le banc CPU ne mesure pas ce retard chez VLC.
+La [série à trois](mesures/spark-file-16.jsonl) alterne Sillage, libVLC et le précédent Sillage avec CABAC, nommé `Rust-CABAC`. La file de démarrage passe à trois images pour les fichiers AVC UHD locaux avec réemploi sur Linux ARM64. Les autres résolutions et le direct conservent leurs réglages. Le profil de compilation a également été recalculé après le changement de CABAC, mais il [n’était pas appliqué](#profil-de-compilation). Le nouveau lecteur dépense 4,7 % de temps CPU en moins que le précédent sur le H.264 4K, mais un peu plus sur les trois autres films. Les lectures Rust ne présentent aucun retard de 40 ms. Le banc CPU ne mesure pas ce retard chez VLC.
 
 ### Windows
 
@@ -174,7 +174,7 @@ Le temps CPU cumulé de Sillage passe de 124,52 à 114,66 s entre les séries Wi
 
 ### Reproduire les compilations et le bilan
 
-Sur Ubuntu ARM64 avec Rust 1.96.1, utiliser le dossier de profil `$work` contenant les extraits `training/264.mp4` et `training/265.mp4` préparés comme dans [profil-films.sh](tools/profil-films.sh). Prévoir llvm-tools-preview et les outils de compilation croisée cités plus haut. Conserver un profil par apprentissage. Pour reproduire la provenance des profils, apprendre sur la révision 2d81d25 pour Windows et le précédent Sillage. Pour le nouveau Spark, apprendre sur la même base avec le correctif CABAC. L’apprentissage est effectué sur le Spark dans les deux cas. Il guide l’optimisation du code commun. Les mesures Windows, elles, s’exécutent sur le PC.
+Sur Ubuntu ARM64 avec Rust 1.96.1, utiliser le dossier de profil `$work` contenant les extraits `training/264.mp4` et `training/265.mp4` préparés comme dans [profil-films.sh](tools/profil-films.sh). Prévoir llvm-tools-preview et les outils de compilation croisée cités plus haut. Conserver un profil par apprentissage. Pour reproduire la provenance des profils, apprendre sur la révision 2d81d25 pour Windows et le précédent Sillage. Pour le nouveau Spark, apprendre sur la même base avec le correctif CABAC. L’apprentissage est effectué sur le Spark dans les deux cas. Les mesures Windows, elles, s’exécutent sur le PC. Les commandes ci-dessous emploient le script de la révision ccd7496, dont le profil [n’avait pas d’effet](#profil-de-compilation). Le script actuel prend d’autres arguments.
 
 ```sh
 # Depuis les sources d’apprentissage
@@ -190,3 +190,41 @@ python3 -B tools/retards/bilan-windows.py --v3
 Utiliser le protocole de comparaison à trois avec `SILLAGE_TEMOIN=Rust-CABAC` et les quatre films. Sur le PC, utiliser les deux commandes de la rubrique « Essais sur PC » avec le binaire x86-64-v3. Les commandes de bilan sans option conservent les séries précédentes.
 
 Les vérifications sur le Spark ont couvert les 175 tests de Sillage et du banc, les 295 tests AVC, les 273 tests HEVC et les cinq contrôles du paquet. Sur le M5, les 295 tests AVC ont également réussi. Ces tests de conformité ne donnent pas de nouveau score CPU sur Mac.
+
+## Décodage par blocs, série sur le Spark
+
+La révision [fe0f42a](https://github.com/M4D135/sillage/commit/fe0f42a) traite des blocs entiers dans la prédiction, les transformées et les filtres des deux décodeurs, en NEON sur ARM64, en AVX2 et SSE2 sur x86-64. Les [modifications des codecs](codecs/ORIGINES.md#31-décembre-2026--décodage-par-blocs) en donnent le détail. Sous Linux et Windows, le lecteur garde aussi les grands blocs de mémoire d’une image à la suivante au lieu de les rendre au système. Cette [réserve](src/memory.rs) contient 256 Mio au plus et se vide à la fin de la lecture. Le Mac ne l’utilise pas.
+
+La [série à trois](mesures/spark-blocs-perf-16.jsonl) reprend les quatre films, la rotation des lecteurs, les bornes du chronométrage et libVLC 3.0.20 des campagnes précédentes. Le témoin `Rust-avant` est le code public ccd7496, recompilé sur le même Spark avec la méthode publiée. La charge du Spark passe de 4,5 à 2,2 pendant la série. VLC et le témoin y sont plus rapides que lors de la campagne précédente. L’évolution de l’écart avec VLC d’une campagne à l’autre ne mesure donc pas à elle seule le gain du code. Au sein de cette série, le témoin dépense 14,8 % de CPU en moins que VLC, et le nouveau lecteur 29,0 % de moins que le témoin. Ce gain réunit les nouveaux noyaux, la réserve de mémoire et le profil de compilation.
+
+Les [horodatages](mesures/spark-blocs-retards-16.jsonl) viennent de 24 lectures séparées, avec la même sonde et le même analyseur que la première campagne. Les [empreintes](mesures/plateformes-16.json) identifient les exécutables, le profil et les extraits d’apprentissage.
+
+### Profil de compilation
+
+Les scripts des campagnes précédentes n’appliquaient pas le profil appris. Cargo fait entrer le chemin du pilote de compilation et la cible dans le nom des fonctions. L’apprentissage et la compilation employaient deux pilotes distincts, et LLVM ne signale pas un profil sans correspondance. Avec cette méthode, aucune des 539 fonctions de codec présentes dans l’exécutable du Spark ne retrouve ses compteurs. Les temps publiés restent ceux des exécutables mesurés, seule leur mention d’un profil est inexacte. Le script du Mac avait la même construction. Ses exécutables publiés n’ont pas été contrôlés.
+
+Le [pilote actuel](support/profil.rs) fixe l’identifiant de chaque bibliothèque et le format des noms. Les [scripts](tools/profil-commun.sh) affichent le nombre de fonctions sans compteurs après chaque compilation. Il est nul sur le Spark. Sous Windows, seules les fonctions génériques sur un type de la bibliothèque standard restent sans compteurs.
+
+### Reproduire la série
+
+Sur Ubuntu ARM64 avec Rust 1.96.1 et `llvm-tools-preview`, `$sources` désigne le dossier de `neige.webm` et `chicago.webm`, dont le [script des extraits](tools/profil-extraits.sh) vérifie les empreintes. Les quatre extraits d’apprentissage, en 1080p et en 4K, prennent d’autres plans que les mesures. Le profil Windows demande aussi la cible `x86_64-unknown-linux-musl` et `qemu-x86_64` avec AVX2, dont la variable `QEMU` peut donner le chemin. Les deux codecs s’y exécutent seuls, grâce à leur exemple `annexb`.
+
+```sh
+bash tools/profil-spark.sh apprendre "$work" "$ffmpeg" "$sources"
+bash tools/profil-spark.sh spark "$work"
+bash tools/profil-spark.sh apprendre-x86 "$work" "$ffmpeg"
+bash tools/profil-spark.sh windows-v3 "$work"
+```
+
+Lancer [comparer-perf.py](tools/comparer-perf.py) comme pour la [variante CABAC](#variante-cabac-du-spark), avec `SILLAGE_TEMOIN=Rust-avant` et les quatre films, puis les horodatages comme pour les [duels Linux](#reproduire-les-duels-linux). Les tableaux se recalculent à partir des fichiers conservés.
+
+```sh
+python3 -B tools/retards/bilan-cabac.py --blocs
+python3 -B tools/retards/bilan-linux.py --blocs
+```
+
+### Vérifications
+
+Sur le Spark, 303 tests AVC, 282 tests HEVC, 181 tests du lecteur et du banc et les cinq contrôles du paquet réussissent. Les quatre films gardent leurs pixels et leurs dates. Les tests des codecs réussissent aussi en x86-64 et en x86-64-v3 sous QEMU, avec et sans AVX2, soit 1 815 exécutions. Ils comparent chaque noyau à une écriture directe de la norme ou au calcul par échantillon. Sur le Mac M5, les mêmes tests des codecs, 184 tests du lecteur et les quatre films réussissent également.
+
+Aucun temps n’est encore mesuré sur un PC ni sur un Mac avec cette version. QEMU ne permet pas d’estimer un temps de calcul.

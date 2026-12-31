@@ -1,11 +1,39 @@
 # Décodeurs intégrés à Sillage
 
-Les deux bibliothèques sont des versions locales modifiées. Les versions des paquets indiquent leur base amont. Les manifestes privés utilisent uniquement les bibliothèques, sans les exemples ni leurs dépendances graphiques. Les 62 fichiers Rust des deux dossiers `src` ont été repris des paquets vérifiés. Les README et les textes MIT et Apache-2.0 de chaque projet sont conservés à l’identique. Les références aux exemples et aux commandes dans ces deux README concernent les dépôts d’origine.
+Les deux bibliothèques sont des versions locales modifiées. Les versions des paquets indiquent leur base amont. Les manifestes privés utilisent uniquement les bibliothèques, sans les exemples ni leurs dépendances graphiques. L’exemple `annexb` de chaque dossier est un ajout de Sillage. Les 62 fichiers Rust des deux dossiers `src` ont été repris des paquets vérifiés. Les README et les textes MIT et Apache-2.0 de chaque projet sont conservés à l’identique. Les références aux exemples et aux commandes dans ces deux README concernent les dépôts d’origine.
 
 | Base amont et révision | Empreinte SHA-256 du paquet Cargo |
 |---|---|
 | [rust_h264 0.6.1](https://github.com/roticv/rust_h264/tree/64363352b2796624da4d86b7b4ee3ff2ba9f69e7) · [MIT](avc/LICENSE-MIT) · [Apache-2.0](avc/LICENSE-APACHE) | `49a852e1544c48fba7d072620420c602f195092e3774655584ef5e4e6fd056a9` |
 | [rust_h265 0.5.0](https://github.com/roticv/rust_h265/tree/81ac0ad248ce9e7edd74a7410db0daa147d68d25) · [MIT](hevc/LICENSE-MIT) · [Apache-2.0](hevc/LICENSE-APACHE) | `136c8cbd70fc2e95b3d40a089a06f8af6a5d913aae29954ef26faf78369773f6` |
+
+## 31 décembre 2026 · Décodage par blocs
+
+Les noyaux SIMD traitent un bloc entier par appel, avec un seul contrôle des limites du plan. Ils refusent les cas qu’ils ne couvrent pas, comme les bords de l’image et plus de huit bits par échantillon. Le calcul par échantillon prend alors le relais. L’AVX2 est utilisé quand le processeur le propose. Voir les [mesures sur le Spark](../PLATEFORMES.md#décodage-par-blocs-série-sur-le-spark).
+
+H.264, dans `avc/src`
+
+- Prédiction, `partition.rs`, `inter_pred.rs` et `simd/{avx2,neon,x86,scalar}.rs`. Chaque partition est interpolée directement dans l’image. La seconde liste y est moyennée au passage.
+- Macroblocs inter, `inter_mb.rs`, `decode_cabac.rs` et `decode_cavlc.rs`. Les tranches P et B partagent un même chemin, piloté par des tables. Les voisins sont repérés une fois par macrobloc. Un macrobloc immobile se copie ou se mélange d’un seul tenant, poids implicites compris.
+- Résidus, `reconstruct.rs`, `residual.rs`, `pps.rs` et `simd/transform.rs`. Les facteurs d’échelle sont calculés une fois par PPS. Les transformées ajoutent deux blocs à la fois sur 16 bits. Les transformées sur 32 bits traitent les sommes de coefficients trop grandes et les profondeurs supérieures.
+- CABAC, `cabac.rs`. La carte des coefficients et les niveaux partagent un moteur dont les contextes viennent d’une table calculée à la compilation.
+- Filtre, `deblock.rs`. Seize octets par macrobloc remplacent quatre-vingts. Les forces des quatre bords d’une direction se calculent ensemble, par masques. Les noyaux NEON et SSE2 travaillent sur place.
+- Mémoire, `decoder.rs`, `dpb.rs` et `threading.rs`. Les plans et les tables se remplissent rangée par rangée, juste avant le décodage. Le décodeur annonce au processeur les lignes de référence des macroblocs suivants.
+
+HEVC, dans `hevc/src`
+
+- `blocks.rs`, `x86/` et `neon/`. Interpolation, moyenne des deux listes, transformées inverses de 8 × 8 à 32 × 32 et filtre de luminance, en AVX2 et en NEON. Le filtre des chromas, les décalages SAO et l’ajout des résidus ont aussi leurs noyaux AVX2.
+- `inter_pred.rs`. La seconde prédiction d’un bloc bidirectionnel est moyennée ligne par ligne avec la première.
+
+Dans les deux `nal.rs`, la recherche des octets anti-émulation écarte d’un coup les tranches de 64 octets qui n’en contiennent pas.
+
+Trois défauts sont corrigés.
+
+- En HEVC, la seconde passe d’un filtre sur deux axes sature au lieu de replier. Un résultat pouvait atteindre 33 150 et donnait alors du noir.
+- En H.264, une image dont seule la dernière tranche est intra garde le mouvement de ses autres tranches pour le mode direct des images B suivantes.
+- En H.264, une tranche qui décode à nouveau des macroblocs, comme dans un flux abîmé, les reprend à neuf.
+
+Les tests comparent les noyaux à une écriture directe de la norme ou au calcul par échantillon. `random_slices.rs` décode 124 flux aux données aléatoires couvrant la syntaxe CABAC, avec les empreintes du décodeur précédent. Modifications écrites et mesurées avec Claude Code. Les licences MIT et Apache-2.0 des deux décodeurs restent applicables.
 
 ## 30 décembre 2026 · Priorité des images H.264
 

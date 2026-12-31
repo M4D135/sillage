@@ -11,12 +11,20 @@ from bilan import advantage, films, fr
 data = Path(__file__).resolve().parents[2] / "mesures"
 video = json.loads((data / "pixels-film-15.json").read_text())
 parser = argparse.ArgumentParser(description=__doc__)
-parser.add_argument("--file-courte", action="store_true", help="Comparer au précédent lecteur CABAC")
-new = parser.parse_args().file_courte
-paths = ("spark-file-16.jsonl",) if new else ("spark-cabac-16.jsonl", "spark-cabac-suite-16.jsonl")
-players = ("Sillage", "Rust-CABAC" if new else "Rust-public", "libVLC")
-columns = "Sillage | Sillage CABAC précédent" if new else "Sillage avec correctif | Sillage sans correctif"
-delta = "Sillage face à VLC" if new else "Avec correctif face à VLC"
+choice = parser.add_mutually_exclusive_group()
+choice.add_argument("--file-courte", action="store_true", help="Comparer au précédent lecteur CABAC")
+choice.add_argument("--blocs", action="store_true", help="Comparer au lecteur de la série --file-courte")
+args = parser.parse_args()
+if args.blocs:
+    paths, witness = ("spark-blocs-perf-16.jsonl",), "Rust-avant"
+    columns, delta = "Sillage | Sillage précédent", "Sillage face à VLC"
+elif args.file_courte:
+    paths, witness = ("spark-file-16.jsonl",), "Rust-CABAC"
+    columns, delta = "Sillage | Sillage CABAC précédent", "Sillage face à VLC"
+else:
+    paths, witness = ("spark-cabac-16.jsonl", "spark-cabac-suite-16.jsonl"), "Rust-public"
+    columns, delta = "Sillage avec correctif | Sillage sans correctif", "Avec correctif face à VLC"
+players = ("Sillage", witness, "libVLC")
 
 
 def ticks_valid(seconds):
