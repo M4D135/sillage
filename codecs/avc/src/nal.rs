@@ -337,35 +337,85 @@ fn find_start_code(data: &[u8], offset: usize) -> Option<(usize, usize)> {
     None
 }
 
+/// Where the next `00 00 03` starts, from `at` on.
+fn next_emulation_prevention(data: &[u8], mut at: usize) -> Option<usize> {
+    const BLOCK: usize = 64;
+    let found = |i: &usize| data[*i..].starts_with(&[0, 0, 3]);
+    // Nearly all blocks have no two zeros in a row, which one vectorised
+    // pass over them tells.
+    while let Some(block) = data.get(at..at + BLOCK + 1) {
+        let pairs = block[..BLOCK].iter().zip(&block[1..]);
+        if pairs.fold(u8::MAX, |low, (&a, &b)| low.min(a | b)) == 0 {
+            if let Some(i) = (at..at + BLOCK).find(found) {
+                return Some(i);
+            }
+        }
+        at += BLOCK;
+    }
+    (at..data.len()).find(found)
+}
+
 /// Remove emulation prevention bytes (0x03 in 00 00 03 sequences).
 /// Returns a borrowed slice when no emulation prevention bytes are found
 /// (the common case), avoiding allocation entirely.
 fn remove_emulation_prevention(data: &[u8]) -> Cow<'_, [u8]> {
-    // Fast path: scan for 00 00 03. If none found, return borrowed slice.
-    let has_epb = data.windows(3).any(|w| w[0] == 0 && w[1] == 0 && w[2] == 3);
-    if !has_epb {
+    let Some(mut next) = next_emulation_prevention(data, 0) else {
         return Cow::Borrowed(data);
-    }
-
-    // Slow path: copy with emulation prevention removal.
+    };
     let mut rbsp = Vec::with_capacity(data.len());
-    let mut i = 0;
-    while i < data.len() {
-        if i + 2 < data.len() && data[i] == 0 && data[i + 1] == 0 && data[i + 2] == 3 {
-            rbsp.push(0);
-            rbsp.push(0);
-            i += 3; // skip the 0x03 byte
-        } else {
-            rbsp.push(data[i]);
-            i += 1;
+    let mut from = 0;
+    loop {
+        // The two zeros stay, the byte after them goes
+        rbsp.extend_from_slice(&data[from..next + 2]);
+        from = next + 3;
+        match next_emulation_prevention(data, from) {
+            Some(i) => next = i,
+            None => break,
         }
     }
+    rbsp.extend_from_slice(&data[from..]);
     Cow::Owned(rbsp)
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// Every way to end a block, on data that is mostly zeros and threes.
+    #[test]
+    fn emulation_prevention_matches_a_byte_by_byte_copy() {
+        let mut seed = 0x3114_0003_u64;
+        let mut random = move || {
+            seed ^= seed << 13;
+            seed ^= seed >> 7;
+            seed ^= seed << 17;
+            (seed >> 32) as usize
+        };
+        for round in 0..4000 {
+            // From one sequence in a few bytes to one in a few blocks
+            let spread = [2, 3, 6, 20][round % 4];
+            let mut data = Vec::new();
+            for _ in 0..random() % 300 {
+                data.push([0, 0, 3, 1, 0xff][random() % spread.min(5)]);
+                if spread > 5 {
+                    data.extend((0..random() % spread).map(|i| i as u8 | 0x40));
+                }
+            }
+            let (mut want, mut i) = (Vec::new(), 0);
+            while i < data.len() {
+                if data[i..].starts_with(&[0, 0, 3]) {
+                    want.extend([0, 0]);
+                    i += 3;
+                } else {
+                    want.push(data[i]);
+                    i += 1;
+                }
+            }
+            let got = remove_emulation_prevention(&data);
+            assert_eq!(&*got, &*want, "{data:?}");
+            assert_eq!(matches!(got, Cow::Borrowed(_)), want.len() == data.len());
+        }
+    }
 
     #[test]
     fn test_parse_annex_b_single_frame() {
