@@ -1,6 +1,6 @@
 //! Sections PSI, indépendantes du découpage des paquets TS. Une version en
 //! construction ne modifie jamais les routes visibles par les décodeurs.
-use super::{Codec, Program, Stats};
+use super::{Announced, Codec, Program, Stats};
 use anyhow::{Context, Result, ensure};
 use std::collections::{BTreeMap, HashMap, HashSet};
 
@@ -13,6 +13,8 @@ pub struct Table {
     pub routes: Vec<(u16, u16)>,
     pub pcr: Option<u16>,
     pub streams: Vec<(u16, Codec)>,
+    /// Toutes les pistes de la table, y compris celles que Sillage ignore.
+    pub announced: Vec<Announced>,
     pub single_packet: bool,
 }
 
@@ -53,6 +55,7 @@ impl Table {
             routes: vec![],
             pcr: None,
             streams: vec![],
+            announced: vec![],
             single_packet,
         };
         let mut seen = HashSet::new();
@@ -85,7 +88,13 @@ impl Table {
                         "PID de piste invalide ou dupliqué"
                     );
                     let kind = es[0];
+                    let body = &es[5..];
                     es = descriptors(&es[3..])?;
+                    table.announced.push(Announced {
+                        pid,
+                        kind,
+                        descriptors: body[..body.len() - es.len()].to_vec(),
+                    });
                     let codec = match kind {
                         0x1b => Codec::Avc,
                         0x24 => Codec::Hevc,

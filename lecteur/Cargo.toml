@@ -1,0 +1,22 @@
+[package]
+name = "sillage-lecteur"
+version = "0.1.0"
+edition = "2024"
+publish = false
+description = "Lecture Sillage dans une application qui affiche elle-même les images"
+
+[dependencies]
+anyhow = "1"
+rtrb = "0.3"
+sillage = { path = "..", version = "=0.16.0", default-features = false, features = ["cadence"] }
+
+[target.'cfg(any(target_os = "macos", windows))'.dependencies]
+cpal = "0.16"
+
+# La bibliothèque ALSA du système est chargée à l’ouverture du son. Le
+# programme démarre donc aussi sur un poste qui ne l’a pas.
+[target.'cfg(target_os = "linux")'.dependencies]
+libloading = "0.8"
+
+[dev-dependencies]
+tempfile = "3"

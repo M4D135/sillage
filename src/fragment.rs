@@ -574,8 +574,13 @@ impl Feed {
             start,
             duration_us,
             time,
+            entry: None,
             subtitles: Subtitles::default(),
             grayscale: false,
+            strict: false,
+            captions: Default::default(),
+            cancel: Default::default(),
+            full_range: Default::default(),
         }
     }
     pub fn packet(

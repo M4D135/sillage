@@ -1,0 +1,53 @@
+# Moteur de lecture intégrable
+
+`sillage-lecteur` lit un média avec Sillage dans une application qui dessine elle-même les images. Il fournit les images à l’heure, le son, les sauts, la pause, le volume, le décalage du son et le choix de la piste audio. L’application fournit la source et la fenêtre.
+
+```rust
+use sillage_lecteur::{LocalFile, Player, Settings, Source, State};
+use std::sync::Arc;
+
+let source = Source::File(Arc::new(LocalFile("film.mkv".into())));
+let player = Player::open(source, Settings::default(), || { /* demander un dessin */ })?;
+// À chaque dessin
+if let Some(picture) = player.picture() {
+    let mut pixels = vec![0; picture.width() * picture.height()];
+    picture.write_rgba(&mut pixels)?;
+}
+if player.state() == State::Failed {
+    // Ouvrir le même média ailleurs, à player.position()
+}
+```
+
+`Player` ne bloque jamais l’appelant. L’ouverture, le décodage et le son ont leurs propres fils. `wake` est appelée depuis l’un d’eux à chaque image et à chaque changement d’état.
+
+## Ce qui est lu
+
+| | |
+|---|---|
+| Sources | Fichier MP4 ou Matroska, direct MPEG-TS |
+| Vidéo | H.264 et HEVC, progressifs, 8 bits 4:2:0, une seule piste |
+| Audio | AAC-LC, MP3, FLAC, ALAC, Vorbis et PCM, mono ou stéréo |
+| Sorties | CoreAudio, WASAPI, ALSA chargée à l’ouverture du son |
+
+**Tout le reste arrête la lecture avec un motif**, avant la première image quand le fichier ou le programme l’annonce. Sont notamment refusés l’entrelacé, le 10 bits, l’AC-3, le DTS, le son multicanal, un sous-titre affiché d’office et une rotation. L’application peut alors confier le média à un autre moteur à la position rendue par `position`. Les sous-titres ne sont pas dessinés. Leurs pistes figurent dans `tracks`, avec les sous-titres CEA dans `captions`.
+
+Une lecture trop lente, un direct muet ou une piste qui change en cours de programme s’arrêtent de la même manière. `picture` ne rend jamais une image connue comme fausse.
+
+## Source de l’application
+
+- `Origin` ouvre un fichier autant de fois que nécessaire. L’inventaire, la vidéo et le son ont chacun leur lecteur.
+- `Feed` ouvre des lecteurs indépendants du même direct, tous au même octet. Une lecture vide signale la fin.
+- `cancel` libère les lectures en attente. Elle est appelée à l’arrêt.
+
+## Profil de compilation
+
+Les réglages d’une dépendance sont ignorés par Cargo. Reprendre dans l’application ceux des versions mesurées.
+
+```toml
+[profile.release.package]
+rust_h264 = { opt-level = 3, codegen-units = 1 }
+rust_h265 = { opt-level = 3, codegen-units = 1 }
+sillage = { opt-level = 3, codegen-units = 1 }
+```
+
+`cargo test -p sillage-lecteur` lit les mires du dépôt avec une horloge système, sans ouvrir de carte son.

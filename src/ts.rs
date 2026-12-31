@@ -245,12 +245,21 @@ pub struct Options {
     pub recover: bool,
 }
 
+/// Piste telle que la table du programme l’annonce.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Announced {
+    pub pid: u16,
+    pub kind: u8,
+    pub descriptors: Vec<u8>,
+}
+
 #[derive(Default)]
 pub struct Program {
     pub pmt: u16,
     pub version: Option<u8>,
     pub pcr: Option<u16>,
     pub streams: Vec<(u16, Codec)>,
+    pub announced: Vec<Announced>,
 }
 
 // Réaligner l'entrée par paquets complets. La recherche d'un nouveau début
@@ -290,6 +299,12 @@ impl<R: Read> Framing<R> {
                 return Ok(());
             }
             if data.len() < 188 {
+                if self.recover {
+                    // La coupure d’un direct tombe rarement sur une limite.
+                    self.skipped += data.len() as u64;
+                    self.start = self.end;
+                    return Ok(());
+                }
                 return Err(Error::new(
                     ErrorKind::UnexpectedEof,
                     "Dernier paquet TS incomplet",
@@ -425,6 +440,8 @@ fn access_hint(p: &[u8; 188]) -> bool {
 
 pub struct Demux<R: Read> {
     pub options: Options,
+    /// Écarter ce qui précède la première image autonome.
+    pub await_access: bool,
     pub programs: BTreeMap<u16, Program>,
     pub selected: Option<u16>,
     waiting: HashSet<u16>,
@@ -474,6 +491,7 @@ impl<R: Read> Demux<R> {
         Self {
             stats: Stats::default(),
             options,
+            await_access: false,
             programs: BTreeMap::new(),
             selected: None,
             waiting: HashSet::new(),
@@ -916,6 +934,11 @@ impl<R: Read> Demux<R> {
             self.logical = ids;
         } else {
             self.logical = codecs.keys().map(|&pid| (pid, pid)).collect();
+            if self.await_access {
+                let video = streams.iter().filter(|(_, c)| *c != Codec::Aac);
+                self.waiting.extend(video.map(|(pid, _)| *pid));
+                ensure!(!self.waiting.is_empty(), "Codec vidéo du direct inconnu");
+            }
         }
         self.streams = streams
             .iter()
@@ -978,6 +1001,7 @@ impl<R: Read> Demux<R> {
                 program.version = Some(t.version);
                 program.pcr = t.pcr;
                 program.streams.clone_from(&t.streams);
+                program.announced = t.announced;
                 if Some(t.id) == self.selected {
                     self.pmt = position;
                     self.apply_pmt(t.version, t.pcr.context("PMT sans PID PCR")?, t.streams)?;
