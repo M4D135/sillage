@@ -7,7 +7,6 @@
 use crate::decoder::Frame;
 use crate::pixel::Pixel;
 use crate::slice::SliceHeader;
-use alloc::boxed::Box;
 
 /// Macroblock type for boundary strength derivation.
 #[derive(Clone, Copy, PartialEq, Eq, Default)]
@@ -28,87 +27,240 @@ pub struct SliceDeblock {
     pub slice_beta_offset_div2: i32,
 }
 
-#[derive(Clone, Default)]
+/// What the filter needs to know about an MB besides its motion vectors.
+#[derive(Clone, Copy, Default)]
 pub struct MbInfo {
     pub mb_type: MbType,
-    pub qp_y: i32,
-    pub motion: BlockMotion,
-    /// Per-4x4-block non-zero coefficient count. True if any coefficients were coded.
-    pub nnz: [bool; 16],
-    /// Number of reference lists used (1 for P-slice, 2 for B-slice, 0 for I-slice).
-    pub list_count: u8,
     /// True if this MB uses 8x8 transform (High profile transform_size_8x8_flag).
     pub is_8x8dct: bool,
+    /// The whole MB has one motion: same references, same vectors.
+    pub(crate) uniform: bool,
+    /// 4x4 blocks with coefficients, one bit each in raster order.
+    pub(crate) coded: u16,
+    pub qp_y: i32,
+    /// Reference of each 8x8 quadrant, per list.
+    pub(crate) refs: [[RefKey; 4]; 2],
 }
 
-/// A skipped or uniformly predicted MB only needs one motion tuple. Keep
-/// heterogeneous predictions at full 4x4 precision, in block scan order.
-#[derive(Clone, Copy, Default, PartialEq, Eq, Debug)]
-pub(crate) struct Prediction {
-    pub mv: [[i16; 2]; 2],
-    pub refs: [i8; 2],
-    pub poc: [i32; 2],
-}
+/// Identity of a reference picture: its POC, which tells the references of a
+/// picture apart, or [`RefKey::UNUSED`]. Two equal keys mean one picture.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub(crate) struct RefKey(i64);
 
-#[derive(Clone)]
-pub(crate) enum BlockMotion {
-    Uniform(Prediction),
-    Split(Box<[Prediction; 16]>),
-}
-
-impl Default for BlockMotion {
+impl Default for RefKey {
     fn default() -> Self {
-        Self::Uniform(Prediction::default())
+        Self::UNUSED
     }
 }
 
-impl BlockMotion {
-    #[inline]
-    fn uniform(&self) -> bool {
-        matches!(self, Self::Uniform(_))
+impl RefKey {
+    /// The list isn't used. No picture has this key, whatever its POC.
+    pub(crate) const UNUSED: Self = Self(u32::MAX as i64);
+
+    #[inline(always)]
+    pub(crate) const fn of(poc: i32) -> Self {
+        Self(1 << 32 | poc as u32 as i64)
     }
 
+    /// The POC, or -1 for an unused list.
+    #[inline(always)]
+    pub(crate) const fn poc(self) -> i32 {
+        self.0 as i32
+    }
+}
+
+/// 4x4 blocks with coefficients, one bit each in raster order, from their
+/// coefficient counts in block order. An 8x8 transform block has some if any
+/// of its 4x4 blocks does (CAVLC codes it as four interleaved 4x4 parts).
+#[inline]
+pub(crate) fn coded_blocks(counts: &[u8; 16], dct8: bool) -> u16 {
+    const LOW: u64 = 0x7f7f_7f7f_7f7f_7f7f;
+    let [a, b] = [0, 8].map(|i| {
+        let x = u64::from_le_bytes(core::array::from_fn(|k| counts[i + k]));
+        // The top bit of each nonzero byte, then all eight side by side
+        let set = (((x & LOW) + LOW) | x) >> 7 & 0x0101_0101_0101_0101;
+        (set.wrapping_mul(0x0102_0408_1020_4080) >> 56) as u16
+    });
+    let mut blocks = a | b << 8;
+    if dct8 {
+        blocks = ((blocks | blocks >> 1 | blocks >> 2 | blocks >> 3) & 0x1111) * 15;
+    }
+    // Block order and raster order swap blocks 2, 3 with 4, 5 in each half
+    blocks & 0xc3c3 | (blocks & 0x0c0c) << 2 | blocks >> 2 & 0x0c0c
+}
+
+/// Raster index of each block in block order, and the other way round.
+const RASTER: [usize; 16] = [0, 1, 4, 5, 2, 3, 6, 7, 8, 9, 12, 13, 10, 11, 14, 15];
+
+/// The MBs of a picture as the filter sees them: their information, and per
+/// list the motion vectors, 16 per MB in block order.
+#[derive(Clone, Copy)]
+pub(crate) struct Blocks<'a> {
+    pub(crate) info: &'a [MbInfo],
+    pub(crate) mv: [&'a [[i16; 2]]; 2],
+}
+
+impl<'a> Blocks<'a> {
+    #[inline(always)]
+    fn mb(&self, index: usize) -> Mb<'a> {
+        Mb {
+            info: &self.info[index],
+            mv: self.mv.map(|mvs| &mvs.as_chunks::<16>().0[index]),
+        }
+    }
+}
+
+/// One MB of [`Blocks`].
+#[derive(Clone, Copy)]
+struct Mb<'a> {
+    info: &'a MbInfo,
+    mv: [&'a [[i16; 2]; 16]; 2],
+}
+
+impl Mb<'_> {
+    /// One motion for the whole inter MB and no coefficient, so none of its
+    /// internal edges has a non-zero bS.
+    #[inline(always)]
+    fn is_flat(&self) -> bool {
+        self.info.uniform && self.info.coded == 0 && !is_intra(self.info)
+    }
+
+    /// Whether this MB is flat with the motion of the flat MB `other`: bS is
+    /// 0 between them.
+    #[inline(always)]
+    fn same_flat(&self, other: &Self) -> bool {
+        self.is_flat()
+            && self.info.refs == other.info.refs
+            && self.mv[0][0] == other.mv[0][0]
+            && self.mv[1][0] == other.mv[1][0]
+    }
+
+    /// Whether 4x4 block `blk` (in block order) has coefficients.
+    #[inline(always)]
+    fn coded(&self, blk: usize) -> bool {
+        self.info.coded >> RASTER[blk] & 1 != 0
+    }
+}
+
+/// Boundary strengths 0 to 2 of the edges between the 4x4 blocks of an inter
+/// MB and next to it. One bit per block in raster order, for its left edge
+/// and for its top edge.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+struct Strengths {
+    /// Coefficients on either side: bS 2.
+    coded: [u16; 2],
+    /// Different motion on both sides: at least bS 1.
+    moved: [u16; 2],
+}
+
+impl Strengths {
     #[inline]
-    fn at(&self, block: usize) -> &Prediction {
-        match self {
-            Self::Uniform(p) => p,
-            Self::Split(parts) => &parts[block],
+    fn new(cur: &Mb, left: &Mb, top: &Mb, mvy_limit: u16) -> Self {
+        let n = cur.info.coded;
+        Self {
+            coded: [
+                n | (n & 0x7777) << 1 | left.info.coded >> 3 & 0x1111,
+                n | n << 4 | top.info.coded >> 12,
+            ],
+            moved: moved_edges(cur, left, top, mvy_limit),
         }
     }
 
-    /// Spatial direct with direct_8x8_inference_flag uses the four outside
-    /// corners in scan order. A nonnegative L0 index always takes priority.
-    pub(crate) fn spatial_zero_mask(&self) -> u8 {
-        let still = |p: &Prediction| {
-            let list = usize::from(p.refs[0] < 0);
-            let [x, y] = p.mv[list];
-            p.refs[list] == 0 && x.unsigned_abs() <= 1 && y.unsigned_abs() <= 1
+    /// bS of the four segments of vertical (`dir` 0) or horizontal edge
+    /// `edge`, from the top or from the left.
+    #[inline(always)]
+    fn edge(&self, dir: usize, edge: usize) -> [i32; 4] {
+        const SEGMENTS: [[i32; 4]; 16] = {
+            let mut t = [[0; 4]; 16];
+            let mut i = 0;
+            while i < 64 {
+                t[i / 4][i % 4] = (i / 4 >> (i % 4) & 1) as i32;
+                i += 1;
+            }
+            t
         };
-        match self {
-            Self::Uniform(p) => u8::from(still(p)) * 15,
-            Self::Split(parts) => {
-                let mut mask = 0;
-                for (i, &block) in [0, 5, 10, 15].iter().enumerate() {
-                    mask |= u8::from(still(&parts[block])) << i;
-                }
-                mask
+        let four = |mask: u16| {
+            if dir == 0 {
+                // Bits 0, 4, 8 and 12 side by side
+                (u32::from(mask >> edge & 0x1111) * 0x1248 >> 12 & 15) as usize
+            } else {
+                usize::from(mask >> (4 * edge) & 15)
             }
-        }
+        };
+        let (two, one) = (four(self.coded[dir]), four(self.moved[dir]));
+        let (two, one) = (&SEGMENTS[two], &SEGMENTS[one & !two]);
+        core::array::from_fn(|i| 2 * two[i] + one[i])
     }
+}
 
-    pub(crate) fn write_pocs(&self, l0: &mut [i32], l1: &mut [i32]) {
-        match self {
-            Self::Uniform(p) => {
-                l0.fill(p.poc[0]);
-                l1.fill(p.poc[1]);
-            }
-            Self::Split(parts) => {
-                for ((a, b), p) in l0.iter_mut().zip(l1).zip(parts.iter()) {
-                    [*a, *b] = p.poc;
-                }
-            }
-        }
+/// Edges with different motion on both sides (spec 8.7.2.1, conditions for
+/// bS 1): other reference pictures, or vectors 4 or more apart horizontally
+/// or `mvy_limit` or more vertically. The lists don't matter, only pictures
+/// do, so the lists of one side may match those of the other crosswise.
+#[inline]
+fn moved_edges(cur: &Mb, left: &Mb, top: &Mb, mvy_limit: u16) -> [u16; 2] {
+    let or = |a: [u16; 2], b: [u16; 2]| [a[0] | b[0], a[1] | b[1]];
+    let refs = |a: usize, b: usize| {
+        ref_edges(
+            &cur.info.refs[a],
+            &cur.info.refs[b],
+            &left.info.refs[b],
+            &top.info.refs[b],
+        )
+    };
+    let vectors = |a: usize, b: usize| {
+        // The vectors of an unused list have no meaning
+        let used = |quadrant: usize, blocks: u16| match cur.info.refs[a][quadrant] {
+            RefKey::UNUSED => 0,
+            _ => blocks,
+        };
+        let used = used(0, 0x0033) | used(1, 0x00cc) | used(2, 0x3300) | used(3, 0xcc00);
+        crate::simd::mv_edges(cur.mv[a], cur.mv[b], left.mv[b], top.mv[b], mvy_limit)
+            .map(|edges| edges & used)
+    };
+    let mut straight = or(refs(0, 0), vectors(0, 0));
+    if cur.info.refs[1] != [RefKey::UNUSED; 4] {
+        straight = or(straight, vectors(1, 1));
     }
+    straight = or(straight, refs(1, 1));
+    let crossed = or(refs(0, 1), refs(1, 0));
+    let open = [straight[0] & !crossed[0], straight[1] & !crossed[1]];
+    if open == [0; 2] {
+        return straight;
+    }
+    let crossed = or(crossed, or(vectors(0, 1), vectors(1, 0)));
+    [straight[0] & crossed[0], straight[1] & crossed[1]]
+}
+
+/// Left and top edges of 4x4 blocks with different references on both sides,
+/// from the four quadrants of an MB in one list (`cur`), and in the other list to
+/// compare: those of the same MB (`across`), of the left and of the top MB.
+#[inline(always)]
+fn ref_edges(
+    cur: &[RefKey; 4],
+    across: &[RefKey; 4],
+    left: &[RefKey; 4],
+    top: &[RefKey; 4],
+) -> [u16; 2] {
+    let edges = |a: RefKey, b: RefKey, blocks: u16| if a != b { blocks } else { 0 };
+    [
+        edges(cur[0], left[1], 0x0011)
+            | edges(cur[2], left[3], 0x1100)
+            | edges(cur[0], across[0], 0x0022)
+            | edges(cur[2], across[2], 0x2200)
+            | edges(cur[1], across[0], 0x0044)
+            | edges(cur[3], across[2], 0x4400)
+            | edges(cur[1], across[1], 0x0088)
+            | edges(cur[3], across[3], 0x8800),
+        edges(cur[0], top[2], 0x0003)
+            | edges(cur[1], top[3], 0x000c)
+            | edges(cur[0], across[0], 0x0030)
+            | edges(cur[1], across[1], 0x00c0)
+            | edges(cur[2], across[0], 0x0300)
+            | edges(cur[3], across[1], 0x0c00)
+            | edges(cur[2], across[2], 0x3000)
+            | edges(cur[3], across[3], 0xc000),
+    ]
 }
 
 // H.264 Table 8-16a: alpha threshold indexed by indexA = clamp(0..51, QPavg + offset_a)
@@ -144,9 +296,9 @@ const TC0_TABLE: [[i32; 3]; 52] = [
 ];
 
 /// Apply the deblocking filter to a fully decoded frame.
-pub fn filter_frame(
+pub(crate) fn filter_frame(
     frame: &mut Frame,
-    mb_info: &[MbInfo],
+    blocks: Blocks,
     mb_width: usize,
     _mb_height: usize,
     header: &SliceHeader,
@@ -154,7 +306,7 @@ pub fn filter_frame(
 ) {
     filter_frame_params(
         frame,
-        mb_info,
+        blocks,
         mb_width,
         header.disable_deblocking_filter_idc,
         header.slice_alpha_c0_offset_div2,
@@ -165,9 +317,9 @@ pub fn filter_frame(
 
 /// Apply deblocking with explicit parameters (no SliceHeader needed).
 #[allow(clippy::needless_range_loop)]
-pub fn filter_frame_params(
+pub(crate) fn filter_frame_params(
     frame: &mut Frame,
-    mb_info: &[MbInfo],
+    blocks: Blocks,
     mb_width: usize,
     disable_deblocking_filter_idc: u32,
     slice_alpha_c0_offset_div2: i32,
@@ -176,9 +328,9 @@ pub fn filter_frame_params(
 ) {
     filter_frame_inner(
         frame,
-        mb_info,
+        blocks,
         mb_width,
-        &vec![0; mb_info.len()],
+        &vec![0; blocks.info.len()],
         &[SliceDeblock {
             disable_deblocking_filter_idc,
             slice_alpha_c0_offset_div2,
@@ -187,7 +339,7 @@ pub fn filter_frame_params(
         chroma_qp_index_offset,
         chroma_qp_index_offset,
         Interlace::default(),
-        0..mb_info.len(),
+        0..blocks.info.len(),
     );
 }
 
@@ -197,7 +349,7 @@ pub fn filter_frame_params(
 #[allow(clippy::too_many_arguments)]
 pub(crate) fn filter_frame_mbaff(
     frame: &mut Frame,
-    mb_info: &[MbInfo],
+    blocks: Blocks,
     mb_width: usize,
     mb_slice_id: &[u16],
     slices: &[SliceDeblock],
@@ -207,14 +359,14 @@ pub(crate) fn filter_frame_mbaff(
 ) {
     filter_frame_inner(
         frame,
-        mb_info,
+        blocks,
         mb_width,
         mb_slice_id,
         slices,
         chroma_qp_index_offset,
         second_chroma_qp_index_offset,
         interlace,
-        0..mb_info.len(),
+        0..blocks.info.len(),
     );
 }
 
@@ -226,7 +378,7 @@ pub(crate) fn filter_frame_mbaff(
 #[allow(clippy::too_many_arguments)]
 pub(crate) fn filter_mb_range(
     frame: &mut Frame,
-    mb_info: &[MbInfo],
+    blocks: Blocks,
     mb_width: usize,
     mb_slice_id: &[u16],
     slices: &[SliceDeblock],
@@ -237,7 +389,7 @@ pub(crate) fn filter_mb_range(
 ) {
     filter_frame_inner(
         frame,
-        mb_info,
+        blocks,
         mb_width,
         mb_slice_id,
         slices,
@@ -251,7 +403,7 @@ pub(crate) fn filter_mb_range(
 #[allow(clippy::too_many_arguments)]
 fn filter_frame_inner(
     frame: &mut Frame,
-    mb_info: &[MbInfo],
+    blocks: Blocks,
     mb_width: usize,
     mb_slice_id: &[u16],
     slices: &[SliceDeblock],
@@ -264,7 +416,7 @@ fn filter_frame_inner(
     if frame.bit_depth > 8 {
         filter_frame_inner_px::<u16>(
             frame,
-            mb_info,
+            blocks,
             mb_width,
             mb_slice_id,
             slices,
@@ -276,7 +428,7 @@ fn filter_frame_inner(
     } else {
         filter_frame_inner_px::<u8>(
             frame,
-            mb_info,
+            blocks,
             mb_width,
             mb_slice_id,
             slices,
@@ -291,7 +443,7 @@ fn filter_frame_inner(
 #[allow(clippy::needless_range_loop, clippy::too_many_arguments)]
 fn filter_frame_inner_px<P: Pixel>(
     frame: &mut Frame,
-    mb_info: &[MbInfo],
+    blocks: Blocks,
     mb_width: usize,
     mb_slice_id: &[u16],
     slices: &[SliceDeblock],
@@ -301,10 +453,10 @@ fn filter_frame_inner_px<P: Pixel>(
     mbs: core::ops::Range<usize>,
 ) {
     if let Some(mb_field) = interlace.mbaff_field {
-        for m in mbs.start..mbs.end.min(mb_info.len()) {
+        for m in mbs.start..mbs.end.min(blocks.info.len()) {
             filter_mb_mbaff::<P>(
                 frame,
-                mb_info,
+                blocks,
                 mb_width,
                 mb_slice_id,
                 slices,
@@ -318,6 +470,7 @@ fn filter_frame_inner_px<P: Pixel>(
     // Field pictures: intra horizontal MB edges get bS 3 and vertical MV
     // differences are in field units (spec 8.7.2.1)
     let mvy_limit = if interlace.field_pic { 2 } else { 4 };
+    let intra_top = if interlace.field_pic { 3 } else { 4 };
     // The frame is still at its coded size here (cropping happens on output),
     // so a row is mb_width MBs long whatever frame.width says
     let stride_y = mb_width * 16;
@@ -327,44 +480,35 @@ fn filter_frame_inner_px<P: Pixel>(
     let c422 = frame.chroma_format == crate::decoder::ChromaFormat::Yuv422;
     let sy = frame.chroma_format.shift_y() as usize;
 
-    // 4x4 block index layout within an MB (raster scan):
-    //  0  1  4  5
-    //  2  3  6  7
-    //  8  9 12 13
-    // 10 11 14 15
-    // For vertical edges: blocks to the left of edge column
-    // For horizontal edges: blocks above edge row
-
     let cqp = [chroma_qp_index_offset, second_chroma_qp_index_offset];
     // Edge parameters memo: internal edges and equal-QP MB edges share one
     // set, kept across macroblocks.
     let mut qp_memo = QpMemo::default();
 
-    for mb_idx in mbs.start..mbs.end.min(mb_info.len()) {
+    for mb_idx in mbs.start..mbs.end.min(blocks.info.len()) {
         // Compute spatial position and column/row for neighbor checks
         let (mb_col, mb_row) = (mb_idx % mb_width, mb_idx / mb_width);
         let (mb_x, mb_y) = (mb_col * 16, mb_row * 16);
-        let mb_q = &mb_info[mb_idx];
+        let cur = blocks.mb(mb_idx);
+        let left = (mb_col > 0).then(|| blocks.mb(mb_idx - 1));
+        let top = (mb_row > 0).then(|| blocks.mb(mb_idx - mb_width));
+        let mb_q = cur.info;
 
         // With identical flat neighbours every internal and external
         // strength is zero. Slice boundaries may suppress an edge but
         // cannot turn a zero strength into a nonzero one.
-        let flat_q = is_flat(mb_q);
-        if flat_q {
-            let prediction = mb_q.motion.at(0);
-            let same = |other: &MbInfo| {
-                let equal = same_flat_prediction(other, prediction);
-                #[cfg(test)]
-                if equal {
-                    assert_eq!(flat_pair_bs(other, mb_q, mvy_limit), Some([0; 4]));
-                }
-                equal
-            };
-            if (mb_col == 0 || same(&mb_info[mb_idx - 1]))
-                && (mb_row == 0 || same(&mb_info[mb_idx - mb_width]))
+        if cur.is_flat() && [left, top].iter().flatten().all(|p| p.same_flat(&cur)) {
+            #[cfg(test)]
             {
-                continue;
+                let bs = Strengths::new(
+                    &cur,
+                    &left.unwrap_or(cur),
+                    &top.unwrap_or(cur),
+                    mvy_limit,
+                );
+                assert_eq!((bs.coded, bs.moved), ([0; 2], [0; 2]));
             }
+            continue;
         }
 
         // This MB's edges are filtered as its own slice's header says
@@ -385,59 +529,50 @@ fn filter_frame_inner_px<P: Pixel>(
                 && mb_slice_id.get(neighbour).copied().unwrap_or(slice_id) != slice_id
         };
 
-        // All internal strengths vanish together when no coefficient is
-        // present and the entire inter MB shares one motion tuple.
-        let edges = if flat_q { 1 } else { 4 };
-        // -- Vertical edges (left to right) --
-        for edge in 0..edges {
-            let edge_x = mb_x + edge * 4;
-            if edge == 0 && mb_col == 0 {
-                continue;
-            }
+        // A missing neighbour has no edge to filter: any MB stands in for it
+        let strengths = (!is_intra(mb_q)).then(|| {
+            Strengths::new(&cur, &left.unwrap_or(cur), &top.unwrap_or(cur), mvy_limit)
+        });
+        // bS of edge `edge` in direction `dir`, with MB `p` on the other side,
+        // and `outer` between two MBs one of which is intra
+        let edge_bs = |dir: usize, edge: usize, p: &MbInfo, outer: i32| match &strengths {
+            Some(s) if edge > 0 || !is_intra(p) => s.edge(dir, edge),
+            _ => [if edge == 0 { outer } else { 3 }; 4],
+        };
+        // All internal edges share their thresholds
+        let mut inner = None;
 
+        // -- Vertical edges (left to right) --
+        for edge in 0..4 {
+            let edge_x = mb_x + edge * 4;
             let is_mb_edge = edge == 0;
 
             // 8x8 transform: skip internal odd edges (spec 8.7.2.1).
             // Edges 1 and 3 fall inside 8x8 transform blocks, so no filtering.
-            if !is_mb_edge && (edge & 1) != 0 && mb_q.is_8x8dct {
+            if (edge & 1) != 0 && mb_q.is_8x8dct {
                 continue;
             }
-
-            // Left neighbor MB
-            let left_mb_idx = if is_mb_edge { mb_idx - 1 } else { mb_idx };
-            if is_mb_edge && other_slice(left_mb_idx) {
-                continue;
-            }
-            let mb_p = &mb_info[left_mb_idx];
-            // Two flat MBs: all four segments share one bS (1, or 0 which
-            // skips the edge); no per-segment derivation.
-            let flat_bs = if is_mb_edge && flat_q {
-                flat_pair_bs(mb_p, mb_q, mvy_limit)
+            let mb_p = if is_mb_edge {
+                match left {
+                    Some(left) if !other_slice(mb_idx - 1) => left.info,
+                    _ => continue,
+                }
             } else {
-                None
+                mb_q
             };
-            let seg_bs = flat_bs.unwrap_or_else(|| {
-                edge_seg_bs(
-                    mb_p,
-                    mb_q,
-                    !is_mb_edge && mb_q.motion.uniform(),
-                    |seg| {
-                        if is_mb_edge {
-                            BLK_COL[3][seg]
-                        } else {
-                            BLK_COL[edge - 1][seg]
-                        }
-                    },
-                    |seg| BLK_COL[edge][seg],
-                    if is_mb_edge { 4 } else { 3 },
-                    mvy_limit,
-                )
-            });
+            let seg_bs = edge_bs(0, edge, mb_p, 4);
             if seg_bs == [0; 4] {
                 continue;
             }
 
-            let eqp = qp_memo.get::<P>(mb_p.qp_y, mb_q.qp_y, filter_offset_a, filter_offset_b, cqp);
+            let thresholds = |memo: &mut QpMemo| {
+                memo.get::<P>(mb_p.qp_y, mb_q.qp_y, filter_offset_a, filter_offset_b, cqp)
+            };
+            let eqp = if is_mb_edge {
+                thresholds(&mut qp_memo)
+            } else {
+                *inner.get_or_insert_with(|| thresholds(&mut qp_memo))
+            };
             let (index_a, alpha, beta) = eqp.luma;
             let [cb, cr] = eqp.chroma;
 
@@ -512,66 +647,37 @@ fn filter_frame_inner_px<P: Pixel>(
         }
 
         // -- Horizontal edges (top to bottom) --
-        for edge in 0..edges {
+        for edge in 0..4 {
             let edge_y = mb_y + edge * 4;
-
             let is_mb_edge = edge == 0;
-
-            // Check if there's an above neighbor
-            if is_mb_edge && mb_row == 0 {
-                continue;
-            }
 
             // 8x8 transform: skip internal odd edges (spec 8.7.2.1),
             // except for 4:2:2 chroma, whose 4x4 blocks still have edges there
-            let skip_luma = !is_mb_edge && (edge & 1) != 0 && mb_q.is_8x8dct;
+            let skip_luma = (edge & 1) != 0 && mb_q.is_8x8dct;
             if skip_luma && !c422 {
                 continue;
             }
-
-            // Above neighbor MB
-            let above_mb_idx = if is_mb_edge {
-                mb_idx - mb_width
+            let mb_p = if is_mb_edge {
+                match top {
+                    Some(top) if !other_slice(mb_idx - mb_width) => top.info,
+                    _ => continue,
+                }
             } else {
-                mb_idx
+                mb_q
             };
-            if is_mb_edge && other_slice(above_mb_idx) {
-                continue;
-            }
-            let mb_p = &mb_info[above_mb_idx];
-            // Two flat MBs: all four segments share one bS (see above).
-            let flat_bs = if is_mb_edge && flat_q {
-                flat_pair_bs(mb_p, mb_q, mvy_limit)
-            } else {
-                None
-            };
-            let seg_bs = flat_bs.unwrap_or_else(|| {
-                edge_seg_bs(
-                    mb_p,
-                    mb_q,
-                    !is_mb_edge && mb_q.motion.uniform(),
-                    |seg| {
-                        if is_mb_edge {
-                            BLK_COL[seg][3]
-                        } else {
-                            BLK_COL[seg][edge - 1]
-                        }
-                    },
-                    |seg| BLK_COL[seg][edge],
-                    if is_mb_edge && !interlace.field_pic {
-                        4
-                    } else {
-                        3
-                    },
-                    mvy_limit,
-                )
-            });
-
+            let seg_bs = edge_bs(1, edge, mb_p, intra_top);
             if seg_bs == [0; 4] {
                 continue;
             }
 
-            let eqp = qp_memo.get::<P>(mb_p.qp_y, mb_q.qp_y, filter_offset_a, filter_offset_b, cqp);
+            let thresholds = |memo: &mut QpMemo| {
+                memo.get::<P>(mb_p.qp_y, mb_q.qp_y, filter_offset_a, filter_offset_b, cqp)
+            };
+            let eqp = if is_mb_edge {
+                thresholds(&mut qp_memo)
+            } else {
+                *inner.get_or_insert_with(|| thresholds(&mut qp_memo))
+            };
             let (index_a, alpha, beta) = eqp.luma;
             let [cb, cr] = eqp.chroma;
 
@@ -841,22 +947,22 @@ fn filter_h_edge<P: Pixel>(
 /// `mixed` marks a frame/field MB edge, which gets at least 1.
 #[allow(clippy::too_many_arguments)]
 fn edge_bs(
-    p: &MbInfo,
-    q: &MbInfo,
+    p: &Mb,
+    q: &Mb,
     blk_p: impl Fn(usize) -> usize,
     blk_q: impl Fn(usize) -> usize,
     intra_bs: i32,
     mixed: bool,
     mvy_limit: i32,
 ) -> [i32; 4] {
-    if is_intra(p) || is_intra(q) {
+    if is_intra(p.info) || is_intra(q.info) {
         return [intra_bs; 4];
     }
     core::array::from_fn(|seg| {
         let (bp, bq) = (blk_p(seg), blk_q(seg));
-        if p.nnz[bp] || q.nnz[bq] {
+        if p.coded(bp) || q.coded(bq) {
             2
-        } else if mixed || check_mv_diff(p, q, bp, bq, mvy_limit) {
+        } else if mixed || motion_differs(p, q, bp, bq, mvy_limit) {
             1
         } else {
             0
@@ -876,7 +982,7 @@ fn edge_bs(
 #[allow(clippy::too_many_arguments)]
 fn filter_mb_mbaff<P: Pixel>(
     frame: &mut Frame,
-    mb_info: &[MbInfo],
+    blocks: Blocks,
     mb_width: usize,
     mb_slice_id: &[u16],
     slices: &[SliceDeblock],
@@ -891,7 +997,7 @@ fn filter_mb_mbaff<P: Pixel>(
     };
     let sy = frame.chroma_format.shift_y() as usize;
     let g = MbGeom::mbaff(m, mb_width, field, sy);
-    let q = &mb_info[m];
+    let q = &blocks.mb(m);
     let slice_id = mb_slice_id.get(m).copied().unwrap_or(0);
     let slice = slices
         .get(usize::from(slice_id))
@@ -914,7 +1020,7 @@ fn filter_mb_mbaff<P: Pixel>(
     if col > 0 && !other_slice((pair - 1) * 2) {
         let lp = pair - 1;
         if pair_field(lp * 2) == field {
-            let p = &mb_info[lp * 2 + bottom as usize];
+            let p = &blocks.mb(lp * 2 + bottom as usize);
             let bs = edge_bs(
                 p,
                 q,
@@ -929,17 +1035,17 @@ fn filter_mb_mbaff<P: Pixel>(
                 g,
                 0,
                 bs,
-                EdgeQp::new::<P>(p.qp_y, q.qp_y, off_a, off_b, cqp_offset),
+                EdgeQp::new::<P>(p.info.qp_y, q.info.qp_y, off_a, off_b, cqp_offset),
             );
         } else {
             filter_mixed_left_edge::<P>(
-                frame, mb_info, g, q, lp, field, bottom, off_a, off_b, cqp_offset,
+                frame, blocks, g, q, lp, field, bottom, off_a, off_b, cqp_offset,
             );
         }
     }
     // -- Internal vertical edges --
     for edge in 1..4 {
-        if (edge & 1) != 0 && q.is_8x8dct {
+        if (edge & 1) != 0 && q.info.is_8x8dct {
             continue;
         }
         let bs = edge_bs(
@@ -956,7 +1062,7 @@ fn filter_mb_mbaff<P: Pixel>(
             g,
             edge * 4,
             bs,
-            EdgeQp::new::<P>(q.qp_y, q.qp_y, off_a, off_b, cqp_offset),
+            EdgeQp::new::<P>(q.info.qp_y, q.info.qp_y, off_a, off_b, cqp_offset),
         );
     }
 
@@ -978,12 +1084,12 @@ fn filter_mb_mbaff<P: Pixel>(
             // Frame MB below a field pair: filter against each field
             let ap = pm / 2;
             for j in 0..2 {
-                let p = &mb_info[ap * 2 + j];
-                let bs = if is_intra(p) || is_intra(q) {
+                let p = &blocks.mb(ap * 2 + j);
+                let bs = if is_intra(p.info) || is_intra(q.info) {
                     [3; 4]
                 } else {
                     core::array::from_fn(|s| {
-                        1 + (q.nnz[blk_idx(s, 0)] || p.nnz[blk_idx(s, 3)]) as i32
+                        1 + (q.coded(blk_idx(s, 0)) || p.coded(blk_idx(s, 3))) as i32
                     })
                 };
                 let gj = MbGeom {
@@ -999,12 +1105,12 @@ fn filter_mb_mbaff<P: Pixel>(
                     gj,
                     0,
                     bs,
-                    EdgeQp::new::<P>(p.qp_y, q.qp_y, off_a, off_b, cqp_offset),
+                    EdgeQp::new::<P>(p.info.qp_y, q.info.qp_y, off_a, off_b, cqp_offset),
                     true,
                 );
             }
         } else {
-            let p = &mb_info[pm];
+            let p = &blocks.mb(pm);
             let p_field = pair_field(pm);
             let intra_bs = if field || p_field { 3 } else { 4 };
             let bs = edge_bs(
@@ -1021,7 +1127,7 @@ fn filter_mb_mbaff<P: Pixel>(
                 g,
                 0,
                 bs,
-                EdgeQp::new::<P>(p.qp_y, q.qp_y, off_a, off_b, cqp_offset),
+                EdgeQp::new::<P>(p.info.qp_y, q.info.qp_y, off_a, off_b, cqp_offset),
                 true,
             );
         }
@@ -1030,7 +1136,7 @@ fn filter_mb_mbaff<P: Pixel>(
     for edge in 1..4 {
         // Inside an 8x8 transform block: no luma edge, but 4:2:2 chroma
         // still has one
-        let luma = (edge & 1) == 0 || !q.is_8x8dct;
+        let luma = (edge & 1) == 0 || !q.info.is_8x8dct;
         if !luma && sy != 0 {
             continue;
         }
@@ -1048,7 +1154,7 @@ fn filter_mb_mbaff<P: Pixel>(
             g,
             edge * 4,
             bs,
-            EdgeQp::new::<P>(q.qp_y, q.qp_y, off_a, off_b, cqp_offset),
+            EdgeQp::new::<P>(q.info.qp_y, q.info.qp_y, off_a, off_b, cqp_offset),
             luma,
         );
     }
@@ -1063,9 +1169,9 @@ fn filter_mb_mbaff<P: Pixel>(
 #[allow(clippy::too_many_arguments)]
 fn filter_mixed_left_edge<P: Pixel>(
     frame: &mut Frame,
-    mb_info: &[MbInfo],
+    blocks: Blocks,
     g: MbGeom,
-    q: &MbInfo,
+    q: &Mb,
     lp: usize,
     field: bool,
     bottom: bool,
@@ -1073,11 +1179,11 @@ fn filter_mixed_left_edge<P: Pixel>(
     off_b: i32,
     cqp_offset: [i32; 2],
 ) {
-    let left = [&mb_info[lp * 2], &mb_info[lp * 2 + 1]];
+    let left = [blocks.mb(lp * 2), blocks.mb(lp * 2 + 1)];
     // bS per pair of rows (index i), as FFmpeg orders them
     let bs8: [i32; 8] = core::array::from_fn(|i| {
-        let l = left[if field { i >> 2 } else { i & 1 }];
-        if is_intra(q) || is_intra(l) {
+        let l = &left[if field { i >> 2 } else { i & 1 }];
+        if is_intra(q.info) || is_intra(l.info) {
             return 4;
         }
         let l_row = if field {
@@ -1085,9 +1191,9 @@ fn filter_mixed_left_edge<P: Pixel>(
         } else {
             (i >> 2) + if bottom { 2 } else { 0 }
         };
-        1 + (q.nnz[blk_idx(0, i >> 1)] || l.nnz[blk_idx(3, l_row)]) as i32
+        1 + (q.coded(blk_idx(0, i >> 1)) || l.coded(blk_idx(3, l_row))) as i32
     });
-    let qps = left.map(|l| EdgeQp::new::<P>(l.qp_y, q.qp_y, off_a, off_b, cqp_offset));
+    let qps = left.map(|l| EdgeQp::new::<P>(l.info.qp_y, q.info.qp_y, off_a, off_b, cqp_offset));
     for r in 0..16 {
         let (i, j) = if field {
             (r >> 1, r >> 3)
@@ -1136,28 +1242,6 @@ fn filter_mixed_left_edge<P: Pixel>(
     }
 }
 
-/// Flat macroblock: one motion for the whole inter MB and no coefficient,
-/// so none of its internal edges has a non-zero bS.
-#[inline]
-fn is_flat(m: &MbInfo) -> bool {
-    m.motion.uniform() && !is_intra(m) && m.nnz == [false; 16]
-}
-
-#[inline]
-fn same_flat_prediction(mb: &MbInfo, prediction: &Prediction) -> bool {
-    is_flat(mb) && mb.motion.at(0) == prediction
-}
-
-/// bS of an MB edge between two flat MBs: every segment compares block 0
-/// of one with block 0 of the other (all their blocks are alike), so the
-/// four strengths are equal: 1 when the motion differs, else 0 (never 2:
-/// no coefficients; never intra). `None` unless both MBs are flat.
-#[inline]
-fn flat_pair_bs(mb_p: &MbInfo, mb_q: &MbInfo, mvy_limit: i32) -> Option<[i32; 4]> {
-    (is_flat(mb_p) && is_flat(mb_q))
-        .then(|| [i32::from(check_mv_diff(mb_p, mb_q, 0, 0, mvy_limit)); 4])
-}
-
 /// Four-entry direct-mapped memo of `EdgeQp::new` for equal P and Q QP
 /// (internal edges and MB edges between equal-QP MBs, the usual case).
 /// The result depends only on the arguments, so a hit is exact. `cqp` and
@@ -1198,61 +1282,6 @@ impl QpMemo {
     }
 }
 
-/// `BLK_COL[col][row]` = `blk_idx(col, row)`, as a table.
-const BLK_COL: [[usize; 4]; 4] = {
-    let mut t = [[0usize; 4]; 4];
-    let mut c = 0;
-    while c < 4 {
-        let mut r = 0;
-        while r < 4 {
-            t[c][r] = blk_idx(c, r);
-            r += 1;
-        }
-        c += 1;
-    }
-    t
-};
-
-/// bS of the four segments of an edge of `mb_q` (frame-picture path).
-/// Same values as calling `derive_bs` (or `derive_bs_same_motion` when
-/// `same_motion`, an internal edge of an MB with one motion) per segment,
-/// but the intra test is made once for the whole edge.
-#[inline(always)]
-fn edge_seg_bs(
-    mb_p: &MbInfo,
-    mb_q: &MbInfo,
-    same_motion: bool,
-    blk_p: impl Fn(usize) -> usize,
-    blk_q: impl Fn(usize) -> usize,
-    intra_bs: i32,
-    mvy_limit: i32,
-) -> [i32; 4] {
-    if is_intra(mb_p) || is_intra(mb_q) {
-        return [intra_bs; 4];
-    }
-    // Two uniform predictors need just one motion test, even with residuals.
-    if same_motion || (mb_p.motion.uniform() && mb_q.motion.uniform()) {
-        let diff = i32::from(!same_motion && check_mv_diff(mb_p, mb_q, 0, 0, mvy_limit));
-        return core::array::from_fn(|seg| {
-            if mb_p.nnz[blk_p(seg)] | mb_q.nnz[blk_q(seg)] {
-                2
-            } else {
-                diff
-            }
-        });
-    }
-    core::array::from_fn(|seg| {
-        let (bp, bq) = (blk_p(seg), blk_q(seg));
-        if mb_p.nnz[bp] || mb_q.nnz[bq] {
-            2
-        } else if check_mv_diff(mb_p, mb_q, bp, bq, mvy_limit) {
-            1
-        } else {
-            0
-        }
-    })
-}
-
 /// Convert (column, row) in 4x4-block units to raster-scan 4x4 block index.
 /// Layout: col 0-1 = left 8x8, col 2-3 = right 8x8; row 0-1 = top 8x8, row 2-3 = bottom.
 /// Raster: 0,1,4,5 / 2,3,6,7 / 8,9,12,13 / 10,11,14,15
@@ -1264,127 +1293,17 @@ const fn blk_idx(col: usize, row: usize) -> usize {
     (y8 * 2 + x8) * 4 + y4 * 2 + x4
 }
 
-/// Derive boundary strength for an edge between two 4x4 blocks (spec 8.7.2.1).
-///
-/// `mb_p`/`mb_q`: macroblock info for each side of the edge.
-/// `blk_p`/`blk_q`: 4x4 block index (0-15 raster) within each MB.
-/// `intra_bs`: bS when either MB is intra (4 on most MB edges, else 3).
-/// `mvy_limit`: vertical MV difference that counts as different motion, 4
-/// quarter samples, or 2 for field MBs whose MVs are in field units.
-#[cfg(test)]
-fn derive_bs(
-    mb_p: &MbInfo,
-    mb_q: &MbInfo,
-    blk_p: usize,
-    blk_q: usize,
-    intra_bs: i32,
-    mvy_limit: i32,
-) -> i32 {
-    if is_intra(mb_p) || is_intra(mb_q) {
-        return intra_bs;
-    }
-
-    // bS=2: either side has non-zero coded coefficients
-    if mb_p.nnz[blk_p] || mb_q.nnz[blk_q] {
-        return 2;
-    }
-
-    // bS=1 or 0: check reference indices and motion vectors
-    if check_mv_diff(mb_p, mb_q, blk_p, blk_q, mvy_limit) {
-        return 1;
-    }
-
-    0
-}
-
-/// bS of an internal edge of `mb`, whose blocks all share one motion: the
-/// motion test can't give 1, leaving intra (`intra_bs`) and coefficients.
-#[inline]
-#[cfg(test)]
-fn derive_bs_same_motion(mb: &MbInfo, blk_p: usize, blk_q: usize, intra_bs: i32) -> i32 {
-    if is_intra(mb) {
-        intra_bs
-    } else if mb.nnz[blk_p] || mb.nnz[blk_q] {
-        2
-    } else {
-        0
-    }
-}
-
-/// Check if two 4x4 blocks have different motion (spec 8.7.2.1 conditions for bS=1).
-/// Returns true if reference pictures differ or the MVs differ by 4 or more
-/// horizontally or `mvy_limit` or more vertically.
-fn check_mv_diff(mb_p: &MbInfo, mb_q: &MbInfo, blk_p: usize, blk_q: usize, mvy_limit: i32) -> bool {
-    let list_count = mb_p.list_count.max(mb_q.list_count);
-    let p = mb_p.motion.at(blk_p);
-    let q = mb_q.motion.at(blk_q);
-
-    if list_count <= 1 {
-        // P-slice: single list comparison by picture identity (POC).
-        // With ref_pic_list_modification, different ref_idx values can map
-        // to the same reference picture (e.g., [POC4, POC4, POC0]).
-        let rp = p.refs[0];
-        let rq = q.refs[0];
-        if rp < 0 && rq < 0 {
-            return false; // both unused
-        }
-        if (rp < 0) != (rq < 0) {
-            return true; // one used, one not
-        }
-        if p.poc[0] != q.poc[0] {
-            return true;
-        }
-        if mv_differs(p.mv[0], q.mv[0], mvy_limit) {
-            return true;
-        }
-        return false;
-    }
-
-    // B-slice: two-list comparison by actual picture identity (POC).
-    // Spec 8.7.2.1: compare reference pictures (not list indices) and MVs.
-    // First check straight (p_L0 vs q_L0, p_L1 vs q_L1).
-    // If not, check swapped (p_L0 vs q_L1, p_L1 vs q_L0).
-    let straight_match = refs_and_mvs_match(
-        p.refs[0], p.poc[0], p.mv[0], q.refs[0], q.poc[0], q.mv[0], mvy_limit,
-    ) && refs_and_mvs_match(
-        p.refs[1], p.poc[1], p.mv[1], q.refs[1], q.poc[1], q.mv[1], mvy_limit,
-    );
-
-    if straight_match {
-        return false;
-    }
-
-    // Try swapped: p_L0 vs q_L1 and p_L1 vs q_L0
-    let swapped_match = refs_and_mvs_match(
-        p.refs[0], p.poc[0], p.mv[0], q.refs[1], q.poc[1], q.mv[1], mvy_limit,
-    ) && refs_and_mvs_match(
-        p.refs[1], p.poc[1], p.mv[1], q.refs[0], q.poc[0], q.mv[0], mvy_limit,
-    );
-
-    !swapped_match
-}
-
-/// Check if reference picture and MV match between two blocks.
-/// Compares by POC (picture identity) rather than list index.
-fn refs_and_mvs_match(
-    ref_a: i8,
-    poc_a: i32,
-    mv_a: [i16; 2],
-    ref_b: i8,
-    poc_b: i32,
-    mv_b: [i16; 2],
-    mvy_limit: i32,
-) -> bool {
-    if ref_a < 0 && ref_b < 0 {
-        return true; // both unused
-    }
-    if ref_a < 0 || ref_b < 0 {
-        return false; // one used, one not
-    }
-    if poc_a != poc_b {
-        return false; // different pictures
-    }
-    !mv_differs(mv_a, mv_b, mvy_limit)
+/// Whether two 4x4 blocks have different motion: the conditions of
+/// [`moved_edges`], for block `blk_p` of `p` and block `blk_q` of `q` (in
+/// block order).
+fn motion_differs(p: &Mb, q: &Mb, blk_p: usize, blk_q: usize, mvy_limit: i32) -> bool {
+    let same = |a: usize, b: usize| {
+        let (key_p, key_q) = (p.info.refs[a][blk_p / 4], q.info.refs[b][blk_q / 4]);
+        key_p == key_q
+            && (key_p == RefKey::UNUSED
+                || !mv_differs(p.mv[a][blk_p], q.mv[b][blk_q], mvy_limit))
+    };
+    !(same(0, 0) && same(1, 1) || same(0, 1) && same(1, 0))
 }
 
 /// Returns true if the MVs differ by 4 or more horizontally or `mvy_limit`
@@ -2391,11 +2310,14 @@ mod tests {
             qp_y: 40,
             ..Default::default()
         };
-        let mbs = [mb.clone(), mb];
+        let mbs = Blocks {
+            info: &[mb, mb],
+            mv: [&[[0; 2]; 32]; 2],
+        };
         let mut whole = two_mb_frame(32);
         let mut cropped = two_mb_frame(22);
-        filter_frame_params(&mut whole, &mbs, 2, 0, 0, 0, 0);
-        filter_frame_params(&mut cropped, &mbs, 2, 0, 0, 0, 0);
+        filter_frame_params(&mut whole, mbs, 2, 0, 0, 0, 0);
+        filter_frame_params(&mut cropped, mbs, 2, 0, 0, 0, 0);
         assert_ne!(
             whole.y,
             two_mb_frame(32).y,
@@ -2430,7 +2352,10 @@ mod tests {
         let mut frame = two_mb_steps();
         filter_frame_mbaff(
             &mut frame,
-            &[intra(40), intra(40)],
+            Blocks {
+                info: &[intra(40), intra(40)],
+                mv: [&[[0; 2]; 32]; 2],
+            },
             2,
             &slice_ids,
             slices,
@@ -2514,40 +2439,149 @@ mod tests {
     }
 }
 
+/// The strengths of a whole MB equal those of each pair of blocks as the
+/// specification derives them (8.7.2.1), over references, POCs, lists, MVs
+/// around both limits, coefficients and uniform or split motion.
 #[test]
-fn sillage_edge_segments_match_individual_strengths() {
-    let mut p = MbInfo::default();
-    let mut q = MbInfo::default();
-    for bits in 0u32..256 {
-        p.mb_type = if bits & 1 == 0 {
-            MbType::Inter
-        } else {
-            MbType::Intra
-        };
-        q.mb_type = MbType::Inter;
-        p.list_count = 1;
-        q.list_count = 1;
-        let mut parts = [Prediction::default(); 16];
-        for i in 0..16 {
-            p.nnz[i] = bits & (1 << (i % 8)) != 0;
-            q.nnz[i] = bits & (1 << ((i + 3) % 8)) != 0;
-            parts[i].mv[0][0] = ((bits + i as u32) % 7) as i16;
-        }
-        q.motion = BlockMotion::Split(Box::new(parts));
-        for e in 0..4 {
-            let a = |i| blk_idx((e + 3) % 4, i);
-            let b = |i| blk_idx(e, i);
-            for limit in [2, 4] {
-                assert_eq!(
-                    edge_seg_bs(&p, &q, false, a, b, 4, limit),
-                    core::array::from_fn(|i| derive_bs(&p, &q, a(i), b(i), 4, limit))
-                );
-                assert_eq!(
-                    edge_seg_bs(&p, &p, true, a, b, 3, limit),
-                    core::array::from_fn(|i| derive_bs_same_motion(&p, a(i), b(i), 3))
-                );
+fn sillage_mb_strengths_match_the_specification() {
+    let mut seed = 0x5111_A6E8_0D07_4C41u64;
+    let mut next = |n: usize| {
+        seed ^= seed << 13;
+        seed ^= seed >> 7;
+        seed ^= seed << 17;
+        (seed >> 9) as usize % n
+    };
+    // POC of a list's reference index: some pictures are in both lists, one
+    // twice, and one has the POC given to missing pictures.
+    let pocs = [[8, -1, 8, i32::MIN], [-1, 8, 40, 0]];
+    let mut seen = [0usize; 3];
+    for round in 0..6000 {
+        let two_lists = round % 3 != 0;
+        let spread = [1, 2, 5][next(3)];
+        let mut refs = [[[-1i32; 4]; 2]; 3];
+        let mut mv = [[[[0i16; 2]; 16]; 2]; 3];
+        let mut info = [MbInfo::default(); 3];
+        for mb in 0..3 {
+            let split = next(4) != 0;
+            for list in 0..2 {
+                for quadrant in 0..4 {
+                    refs[mb][list][quadrant] = if quadrant > 0 && !split {
+                        refs[mb][list][0]
+                    } else if list == 1 && !two_lists {
+                        -1
+                    } else {
+                        next(1 + spread) as i32 - 1
+                    };
+                }
+                for block in 0..16 {
+                    mv[mb][list][block] = if block > 0 && !split {
+                        mv[mb][list][0]
+                    } else {
+                        // Unused lists have any vector as well
+                        [next(spread) as i16 * 3 - 5, next(spread) as i16 - 2]
+                    };
+                }
+            }
+            for quadrant in 0..4 {
+                // One of the two lists at least
+                if refs[mb][0][quadrant] < 0 && refs[mb][1][quadrant] < 0 {
+                    refs[mb][0][quadrant] = 0;
+                }
+            }
+            let counts: [u8; 16] = core::array::from_fn(|_| (next(6) == 0) as u8 * 16);
+            info[mb] = MbInfo {
+                mb_type: MbType::Inter,
+                coded: coded_blocks(&counts, false),
+                uniform: false,
+                refs: core::array::from_fn(|list| {
+                    refs[mb][list].map(|r| match usize::try_from(r) {
+                        Ok(r) => RefKey::of(pocs[list].get(r).copied().unwrap_or(77)),
+                        Err(_) => RefKey::UNUSED,
+                    })
+                }),
+                ..Default::default()
+            };
+            for block in 0..16 {
+                let coded = info[mb].coded >> RASTER[block] & 1 != 0;
+                assert_eq!(coded, counts[block] != 0);
             }
         }
+        let mbs: [Mb; 3] = core::array::from_fn(|mb| Mb {
+            info: &info[mb],
+            mv: [&mv[mb][0], &mv[mb][1]],
+        });
+        let bs = |p: usize, blk_p: usize, blk_q: usize, limit: i32| {
+            if mbs[p].coded(blk_p) || mbs[0].coded(blk_q) {
+                return 2;
+            }
+            // The pictures and vectors of a block, as a set
+            let motion = |mb: usize, blk: usize| {
+                [0, 1].map(|list| {
+                    let r = usize::try_from(refs[mb][list][blk / 4]).ok()?;
+                    let poc = pocs[list].get(r).copied().unwrap_or(77);
+                    Some((poc, mv[mb][list][blk]))
+                })
+            };
+            let same = |a: Option<(i32, [i16; 2])>, b: Option<(i32, [i16; 2])>| match (a, b) {
+                (None, None) => true,
+                (Some((pa, a)), Some((pb, b))) => pa == pb && !mv_differs(a, b, limit),
+                _ => false,
+            };
+            let ([p0, p1], [q0, q1]) = (motion(p, blk_p), motion(0, blk_q));
+            let differs = !(same(p0, q0) && same(p1, q1) || same(p0, q1) && same(p1, q0));
+            assert_eq!(
+                motion_differs(&mbs[p], &mbs[0], blk_p, blk_q, limit),
+                differs
+            );
+            i32::from(differs)
+        };
+        for limit in [2, 4] {
+            let got = Strengths::new(&mbs[0], &mbs[1], &mbs[2], limit as u16);
+            for edge in 0..4 {
+                let (p, side) = if edge == 0 { ([1, 2], 3) } else { ([0, 0], edge - 1) };
+                let beside =
+                    core::array::from_fn(|s| bs(p[0], blk_idx(side, s), blk_idx(edge, s), limit));
+                let above =
+                    core::array::from_fn(|s| bs(p[1], blk_idx(s, side), blk_idx(s, edge), limit));
+                assert_eq!(got.edge(0, edge), beside, "round {round} vertical {edge}");
+                assert_eq!(got.edge(1, edge), above, "round {round} horizontal {edge}");
+                beside.iter().chain(&above).for_each(|&b| seen[b as usize] += 1);
+            }
+        }
+    }
+    assert!(seen.iter().all(|&n| n > 10_000), "{seen:?}");
+}
+
+#[test]
+fn coded_blocks_follow_the_transform_size() {
+    let mut seed = 0x2545_F491_4F6C_DD1Du64;
+    for _ in 0..5000 {
+        seed ^= seed << 13;
+        seed ^= seed >> 7;
+        seed ^= seed << 17;
+        let counts: [u8; 16] = core::array::from_fn(|i| match seed >> (3 * i) & 7 {
+            0 => 255,
+            1 => 1,
+            2 => 128,
+            3 => 16,
+            _ => 0,
+        });
+        for dct8 in [false, true] {
+            let mask = coded_blocks(&counts, dct8);
+            for (blk, &raster) in RASTER.iter().enumerate() {
+                let quadrant = &counts[blk / 4 * 4..][..4];
+                let coded = if dct8 {
+                    quadrant.iter().any(|&n| n != 0)
+                } else {
+                    counts[blk] != 0
+                };
+                assert_eq!(mask >> raster & 1 != 0, coded);
+            }
+        }
+    }
+    for blk in 0..16 {
+        let (col, row) = (RASTER[blk] % 4, RASTER[blk] / 4);
+        assert_eq!(blk_idx(col, row), blk);
     }
 }
 
@@ -2572,62 +2606,6 @@ fn sillage_segment_params_match_per_line_thresholds() {
     check::<u8, 4>();
     check::<u16, 2>();
     check::<u16, 4>();
-}
-
-/// Differential test: `flat_pair_bs` equals the per-segment derivation for
-/// flat MBs (same motion in all 16 blocks), over lists, references, POCs,
-/// motion differences around both thresholds, and frame/field limits.
-#[test]
-fn sillage_flat_pair_bs_matches_segment_derivation() {
-    let mk = |list_count: u8, refs: [i8; 2], pocs: [i32; 2], mv0: [i16; 2], mv1: [i16; 2]| MbInfo {
-        mb_type: MbType::Inter,
-        list_count,
-        motion: BlockMotion::Uniform(Prediction {
-            refs,
-            poc: pocs,
-            mv: [mv0, mv1],
-        }),
-        ..Default::default()
-    };
-    let mvs: [[i16; 2]; 5] = [[0, 0], [3, 3], [4, 0], [0, 4], [-4, 2]];
-    let mut n = 0;
-    for lc in [1u8, 2] {
-        for refs in [[0i8, -1], [0, 0], [-1, 0], [1, 0]] {
-            for pocs in [[0, 8], [8, 0], [4, 4]] {
-                for (a, b) in [(0, 0), (0, 1), (1, 1), (2, 3), (3, 4), (4, 0)] {
-                    let p = mk(lc, refs, pocs, mvs[a], mvs[b]);
-                    let q = mk(lc, [refs[1].max(0), refs[0].max(0)], pocs, mvs[b], mvs[a]);
-                    for (x, y) in [(&p, &p), (&p, &q), (&q, &p)] {
-                        for limit in [2, 4] {
-                            for e in 0..4 {
-                                let (ba, bb) = (|i| blk_idx((e + 3) % 4, i), |i| blk_idx(e, i));
-                                let want = edge_seg_bs(x, y, false, ba, bb, 4, limit);
-                                let got = flat_pair_bs(x, y, limit).expect("both flat");
-                                assert_eq!(got, want);
-                                if same_flat_prediction(x, y.motion.at(0)) {
-                                    assert_eq!(want, [0; 4]);
-                                }
-                                n += 1;
-                            }
-                        }
-                    }
-                }
-            }
-        }
-    }
-    assert!(n > 0);
-    // Not flat: coefficients, intra, or non-uniform motion give `None`.
-    let flat = mk(1, [0, -1], [0, 0], [0, 0], [0, 0]);
-    let mut coded = flat.clone();
-    coded.nnz[5] = true;
-    let mut nonuni = flat.clone();
-    nonuni.motion = BlockMotion::Split(Box::new([Prediction::default(); 16]));
-    let mut intra = flat.clone();
-    intra.mb_type = MbType::Intra;
-    for other in [&coded, &nonuni, &intra] {
-        assert!(flat_pair_bs(&flat, other, 4).is_none());
-        assert!(flat_pair_bs(other, &flat, 4).is_none());
-    }
 }
 
 /// Differential test: `QpMemo` returns exactly `EdgeQp::new`, for hits,
@@ -2657,23 +2635,15 @@ fn sillage_qp_memo_matches_fresh_edge_qp() {
 }
 
 #[test]
-fn sillage_motion_storage_preserves_both_poc_lists() {
-    let parts: [Prediction; 16] = core::array::from_fn(|i| Prediction {
-        refs: [i as i8, -1],
-        poc: [i as i32 * 2, 4 - i as i32],
-        mv: [[i as i16, -12], [-4, i as i16]],
-    });
-    let mut l0 = [-1; 16];
-    let mut l1 = [-1; 16];
-    for motion in [
-        BlockMotion::Uniform(parts[3]),
-        BlockMotion::Split(Box::new(parts)),
-    ] {
-        motion.write_pocs(&mut l0, &mut l1);
-        for i in 0..16 {
-            let expected = if motion.uniform() { parts[3] } else { parts[i] };
-            assert_eq!(*motion.at(i), expected);
-            assert_eq!([l0[i], l1[i]], expected.poc);
+fn reference_keys_tell_pocs_and_unused_lists_apart() {
+    let pocs = [0, -1, 1, i32::MIN, i32::MAX];
+    for a in pocs {
+        assert_eq!(RefKey::of(a).poc(), a);
+        assert_ne!(RefKey::of(a), RefKey::UNUSED);
+        for b in pocs {
+            assert_eq!(RefKey::of(a) == RefKey::of(b), a == b);
         }
     }
+    assert_eq!(RefKey::UNUSED.poc(), -1);
+    assert_eq!(RefKey::default(), RefKey::UNUSED);
 }

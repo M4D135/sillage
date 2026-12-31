@@ -504,6 +504,39 @@ mod tests {
     /// The normal filter works on bytes: it matches `scalar` for every pair of
     /// differences q0 - p0 and p1 - q1, with the largest tC there is.
     #[test]
+    fn motion_vector_edges_match_scalar() {
+        let mut seed = 0x51_11A6_E31Du64;
+        let mut any = 0;
+        for round in 0..4000 {
+            // Vectors around both limits, or any value to overflow i16
+            let mbs: [[[i16; 2]; 16]; 4] = core::array::from_fn(|_| {
+                let bytes = random_bytes(&mut seed, 64);
+                core::array::from_fn(|i| {
+                    [0, 1].map(|c| {
+                        let v =
+                            i16::from_le_bytes([bytes[4 * i + 2 * c], bytes[4 * i + 2 * c + 1]]);
+                        match round % 4 {
+                            0 => v,
+                            1 => v % 2,
+                            _ => (v >> 4) % 5 * i16::from(i % 3 != 1),
+                        }
+                    })
+                })
+            });
+            let [cur, across, left, top] = &mbs;
+            for limit_y in [2, 4] {
+                for across in [cur, across] {
+                    let edges = super::mv_edges(cur, across, left, top, limit_y);
+                    let want = super::scalar::mv_edges(cur, across, left, top, limit_y);
+                    assert_eq!(edges, want, "round {round} limit {limit_y} {mbs:?}");
+                    any |= edges[0] | !edges[1];
+                }
+            }
+        }
+        assert_eq!(any, u16::MAX);
+    }
+
+    #[test]
     fn byte_filter_matches_scalar_for_all_differences() {
         let every_line = |v: u8| u128::from_ne_bytes([v; 16]);
         let params = (every_line(3), every_line(25));

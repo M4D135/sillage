@@ -2031,78 +2031,80 @@ impl<P: Pixel> SliceContext<'_, P> {
         last_mb: usize,
         sp: &SliceParams,
     ) {
-        let list_count = if sp.is_b_slice {
-            2u8
-        } else if sp.is_p_slice {
-            1
-        } else {
-            0
+        use crate::deblock::{coded_blocks, RefKey};
+        /// Key of each reference index of a list, the unused one (-1) first.
+        type Keys = [RefKey; 65];
+        let key_table = |list: &[Arc<DecodedPicture>], key: &dyn Fn(usize) -> Option<i32>| {
+            let mut keys: Keys = [RefKey::of(-1); 65];
+            keys[0] = RefKey::UNUSED;
+            for (i, slot) in keys[1..].iter_mut().enumerate().take(2 * list.len()) {
+                if let Some(poc) = key(i) {
+                    *slot = RefKey::of(poc);
+                }
+            }
+            keys
         };
-        let l0_list = if sp.is_p_slice {
-            sp.ref_pic_list
-        } else {
-            sp.ref_pic_list_l0
+        // Identity of the referenced picture for the deblocking bS
+        let frame_keys = |list: &[Arc<DecodedPicture>]| {
+            key_table(list, &|i| {
+                let pic = list.get(i)?;
+                Some(if self.field_pic_flag {
+                    // Both fields of a frame can share a POC
+                    crate::mv_pred::field_ref_key(pic)
+                } else {
+                    pic.pic_order_cnt
+                })
+            })
         };
-        let ref_pic_list_l1 = sp.ref_pic_list_l1;
+        // An MBAFF field MB references fields: ref_idx k is the field of
+        // parity (MB parity) ^ (k & 1) of frame entry k / 2, told apart by
+        // its field POC and parity.
+        let field_keys = |list: &[Arc<DecodedPicture>], mb_parity: usize| {
+            key_table(list, &|i| {
+                let pic = list.get(i / 2)?;
+                let parity = mb_parity ^ (i & 1);
+                let poc = pic.field_poc[parity].wrapping_mul(2);
+                Some(poc.wrapping_add(parity as i32))
+            })
+        };
+        // An unused list is empty: all its indices are -1
+        let none: &[Arc<DecodedPicture>] = &[];
+        let lists = match (sp.is_p_slice, sp.is_b_slice) {
+            (true, _) => [sp.ref_pic_list, none],
+            (_, true) => [sp.ref_pic_list_l0, sp.ref_pic_list_l1],
+            _ => [none, none],
+        };
+        let frame_keys = lists.map(frame_keys);
+        let field_keys = self
+            .mbaff
+            .then(|| [0, 1].map(|parity| lists.map(|list| field_keys(list, parity))));
 
-        #[allow(clippy::needless_range_loop)]
         for mi in first_mb..last_mb {
             let info = &mut self.mb_info[mi];
-            let base = mi * 16;
-            info.list_count = list_count;
             info.is_8x8dct = self.mb_is_8x8dct[mi];
-            // Identity of the referenced picture for the deblocking bS. An
-            // MBAFF field MB references fields: ref_idx k is the field of
-            // parity (MB parity) ^ (k & 1) of frame entry k / 2, told apart
-            // by its field POC and parity.
-            let field_parity = (self.mbaff && self.mb_field_decoding[mi / 2]).then_some(mi % 2);
-            let ref_id = |list: &[Arc<DecodedPicture>], ri: i8| -> i32 {
-                if ri < 0 {
-                    return -1;
-                }
-                let ri = ri as usize;
-                match field_parity {
-                    Some(p) => list.get(ri / 2).map_or(-1, |pic| {
-                        let parity = p ^ (ri & 1);
-                        pic.field_poc[parity]
-                            .wrapping_mul(2)
-                            .wrapping_add(parity as i32)
-                    }),
-                    // Field pictures: both fields of a frame can share a POC
-                    None if self.field_pic_flag => list
-                        .get(ri)
-                        .map_or(-1, |pic| crate::mv_pred::field_ref_key(pic)),
-                    None => list.get(ri).map_or(-1, |pic| pic.pic_order_cnt),
-                }
-            };
-            use crate::deblock::{BlockMotion, Prediction};
-            let blocks = base..base + 16;
-            let mv0 = &self.mv_store_l0[blocks.clone()];
-            let mv1 = &self.mv_store_l1[blocks.clone()];
-            let refs0 = &self.ref_idx_store_l0[blocks.clone()];
-            let refs1 = &self.ref_idx_store_l1[blocks.clone()];
-            for (dst, &v) in info.nnz.iter_mut().zip(&self.nc_luma[blocks]) {
-                *dst = v != 0;
+            if info.mb_type != crate::deblock::MbType::Inter {
+                // Its strengths depend on nothing else
+                (info.uniform, info.coded, info.refs) = Default::default();
+                continue;
             }
-            // Equal indices imply equal POCs within this MB (same field parity).
-            let prediction = |i: usize| Prediction {
-                mv: [mv0[i], mv1[i]],
-                refs: [refs0[i], refs1[i]],
-                poc: [ref_id(l0_list, refs0[i]), ref_id(ref_pic_list_l1, refs1[i])],
+            let keys = match &field_keys {
+                Some(keys) if self.mb_field_decoding[mi / 2] => &keys[mi % 2],
+                _ => &frame_keys,
             };
-            info.motion = if one_ref(refs0) && one_ref(refs1) && one_mv(mv0) && one_mv(mv1) {
-                BlockMotion::Uniform(prediction(0))
-            } else {
-                BlockMotion::Split(alloc::boxed::Box::new(core::array::from_fn(prediction)))
-            };
-            // An 8x8 transform block has coefficients if any of its 4x4
-            // blocks does (CAVLC codes it as four interleaved 4x4 parts).
-            if info.is_8x8dct {
-                for q in info.nnz.as_chunks_mut::<4>().0 {
-                    let any = q.iter().any(|&n| n);
-                    q.fill(any);
-                }
+            let indices = [&*self.ref_idx_store_l0, &*self.ref_idx_store_l1];
+            for (refs, (keys, indices)) in info.refs.iter_mut().zip(keys.iter().zip(indices)) {
+                // All four blocks of a quadrant have the same reference
+                let indices = &indices.as_chunks::<16>().0[mi];
+                *refs = [0, 4, 8, 12].map(|b| {
+                    let slot = usize::try_from(i32::from(indices[b]) + 1).unwrap_or(0);
+                    keys[slot.min(keys.len() - 1)]
+                });
             }
+            let same = |refs: &[RefKey; 4]| refs.iter().all(|&r| r == refs[0]);
+            info.uniform = info.refs.iter().all(same)
+                && one_mv(&self.mv_store_l0.as_chunks::<16>().0[mi])
+                && one_mv(&self.mv_store_l1.as_chunks::<16>().0[mi]);
+            info.coded = coded_blocks(&self.nc_luma.as_chunks::<16>().0[mi], info.is_8x8dct);
         }
     }
 
@@ -2117,15 +2119,20 @@ impl<P: Pixel> SliceContext<'_, P> {
             sp.ref_pic_list_l0
         };
         let to = to.min(self.ref_poc_store_l0.len() / 16);
+        if to <= from {
+            return;
+        }
         if !self.mbaff {
             // Without MBAFF parity remapping, the filter already computed
             // exactly these reference identities, including field pictures.
-            for mb in from..to {
-                let blocks = mb * 16..mb * 16 + 16;
-                self.mb_info[mb].motion.write_pocs(
-                    &mut self.ref_poc_store_l0[blocks.clone()],
-                    &mut self.ref_poc_store_l1[blocks],
-                );
+            let stores = [&mut *self.ref_poc_store_l0, &mut *self.ref_poc_store_l1];
+            for (list, store) in stores.into_iter().enumerate() {
+                let mbs = &mut store.as_chunks_mut::<16>().0[from..to];
+                for (pocs, info) in mbs.iter_mut().zip(&self.mb_info[from..to]) {
+                    for (quadrant, key) in pocs.chunks_exact_mut(4).zip(info.refs[list]) {
+                        quadrant.fill(key.poc());
+                    }
+                }
             }
             return;
         }

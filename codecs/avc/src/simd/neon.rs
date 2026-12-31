@@ -16,6 +16,62 @@ use crate::inter_pred::{avg, clip_u8, fir6};
 
 use super::scalar::hv_sample;
 
+/// Blocks of an MB whose motion vector differs from that of the block on
+/// their left (first mask) or above them (second one): by 4 or more
+/// horizontally, or by `limit_y` or more vertically. One bit per 4x4 block,
+/// in raster order.
+///
+/// Each array holds the 16 vectors of an MB in block order. Those of `cur`
+/// are compared with those of `across` inside the MB, and with those of
+/// `left` and `top` beyond its edges.
+#[inline]
+pub fn mv_edges(
+    cur: &[[i16; 2]; 16],
+    across: &[[i16; 2]; 16],
+    left: &[[i16; 2]; 16],
+    top: &[[i16; 2]; 16],
+    limit_y: u16,
+) -> [u16; 2] {
+    // SAFETY: NEON is part of this target. Each `vld2q_s64` reads 32 bytes of
+    // one half of a 64-byte array.
+    unsafe {
+        // Two rows of blocks: vectors 0 1 4 5, then 2 3 6 7
+        let half = |mb: &[[i16; 2]; 16], i: usize| {
+            let rows = vld2q_s64(mb.as_ptr().add(8 * i).cast());
+            [rows.0, rows.1].map(|row| vreinterpretq_s16_s64(row))
+        };
+        let rows = |mb| {
+            let ([a, b], [c, d]) = (half(mb, 0), half(mb, 1));
+            [a, b, c, d]
+        };
+        let limit = vreinterpretq_u16_u32(vdupq_n_u32(u32::from(limit_y) << 16 | 4));
+        // Components too far apart. The difference is exact as a u16.
+        let far = |a, b| vcgeq_u16(vreinterpretq_u16_s16(vabdq_s16(a, b)), limit);
+        // One byte per block, 0xff if either component is too far, keeping
+        // the bit of the block in each half
+        let bits = vreinterpretq_u8_u64(vdupq_n_u64(0x8040_2010_0804_0201));
+        let blocks = |rows: [uint16x8_t; 4]| {
+            let [a, b] = [vpmaxq_u16(rows[0], rows[1]), vpmaxq_u16(rows[2], rows[3])];
+            let bytes = vuzp1q_u8(vreinterpretq_u8_u16(a), vreinterpretq_u8_u16(b));
+            vandq_u8(bytes, bits)
+        };
+
+        let (q, p, l) = (rows(cur), rows(across), rows(left));
+        let [_, t] = half(top, 1);
+        let beside = blocks([0, 1, 2, 3].map(|r| far(q[r], vextq_s16::<6>(l[r], p[r]))));
+        let above = blocks([
+            far(q[0], t),
+            far(q[1], p[0]),
+            far(q[2], p[1]),
+            far(q[3], p[2]),
+        ]);
+        let sums = vpaddq_u8(beside, above);
+        let sums = vpaddq_u8(sums, sums);
+        let masks = vreinterpretq_u16_u8(vpaddq_u8(sums, sums));
+        [vgetq_lane_u16::<0>(masks), vgetq_lane_u16::<1>(masks)]
+    }
+}
+
 /// Apply explicit weighted prediction in place (spec 8.4.2.3.1).
 #[inline]
 pub fn weighted_uni(pred: &mut [u8], denom: u32, weight: i32, offset: i32) {

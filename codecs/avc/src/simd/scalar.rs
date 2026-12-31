@@ -630,3 +630,39 @@ pub fn deblock_chroma_pair<const VERTICAL: bool>(
         }
     }
 }
+
+/// Blocks of an MB whose motion vector differs from that of the block on
+/// their left (first mask) or above them (second one): by 4 or more
+/// horizontally, or by `limit_y` or more vertically. One bit per 4x4 block,
+/// in raster order.
+///
+/// Each array holds the 16 vectors of an MB in block order. Those of `cur`
+/// are compared with those of `across` inside the MB, and with those of
+/// `left` and `top` beyond its edges.
+pub fn mv_edges(
+    cur: &[[i16; 2]; 16],
+    across: &[[i16; 2]; 16],
+    left: &[[i16; 2]; 16],
+    top: &[[i16; 2]; 16],
+    limit_y: u16,
+) -> [u16; 2] {
+    use crate::residual::OFFSET_TO_BLOCK as BLOCK;
+    let mut edges = [0; 2];
+    for (row, blocks) in BLOCK.iter().enumerate() {
+        for (col, &block) in blocks.iter().enumerate() {
+            let beside = match col {
+                0 => left[blocks[3]],
+                _ => across[blocks[col - 1]],
+            };
+            let above = match row {
+                0 => top[BLOCK[3][col]],
+                _ => across[BLOCK[row - 1][col]],
+            };
+            for (mask, other) in edges.iter_mut().zip([beside, above]) {
+                let [dx, dy] = [0, 1].map(|i| cur[block][i].abs_diff(other[i]));
+                *mask |= u16::from(dx >= 4 || dy >= limit_y) << (row * 4 + col);
+            }
+        }
+    }
+    edges
+}

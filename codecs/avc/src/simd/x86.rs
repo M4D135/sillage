@@ -1719,6 +1719,73 @@ pub fn deblock_chroma_lines(
     }
 }
 
+/// Blocks of an MB whose motion vector differs from that of the block on
+/// their left (first mask) or above them (second one): by 4 or more
+/// horizontally, or by `limit_y` or more vertically. One bit per 4x4 block,
+/// in raster order.
+///
+/// Each array holds the 16 vectors of an MB in block order. Those of `cur`
+/// are compared with those of `across` inside the MB, and with those of
+/// `left` and `top` beyond its edges.
+#[inline]
+pub fn mv_edges(
+    cur: &[[i16; 2]; 16],
+    across: &[[i16; 2]; 16],
+    left: &[[i16; 2]; 16],
+    top: &[[i16; 2]; 16],
+    limit_y: u16,
+) -> [u16; 2] {
+    // SAFETY: SSE2 is part of x86-64. Each load reads 16 bytes (four vectors)
+    // or 4 bytes (one) of a 64-byte array.
+    unsafe {
+        let load = |mb: &[[i16; 2]; 16], i: usize| _mm_loadu_si128(mb.as_ptr().add(4 * i).cast());
+        // Two rows of blocks: vectors 0 1 4 5, then 2 3 6 7
+        let half = |mb: &[[i16; 2]; 16], i: usize| {
+            let (a, b) = (load(mb, 2 * i), load(mb, 2 * i + 1));
+            [_mm_unpacklo_epi64(a, b), _mm_unpackhi_epi64(a, b)]
+        };
+        let rows = |mb| {
+            let ([a, b], [c, d]) = (half(mb, 0), half(mb, 1));
+            [a, b, c, d]
+        };
+        // |d| <= r if d + r is in 0..=2r. Saturated differences are far too.
+        let reach = _mm_set1_epi32(i32::from(limit_y - 1) << 16 | 3);
+        let span = _mm_add_epi16(reach, reach);
+        // All ones if both components are close
+        let close = |a, b| {
+            let far = _mm_subs_epu16(_mm_add_epi16(_mm_subs_epi16(a, b), reach), span);
+            _mm_cmpeq_epi32(far, _mm_setzero_si128())
+        };
+        let far_blocks = |close: [__m128i; 4]| {
+            let a = _mm_packs_epi32(close[0], close[1]);
+            let b = _mm_packs_epi32(close[2], close[3]);
+            !(_mm_movemask_epi8(_mm_packs_epi16(a, b)) as u16)
+        };
+
+        let (q, p) = (rows(cur), rows(across));
+        let [_, t] = half(top, 1);
+        // The last vector of the row on the left, then the first three
+        let beside = |r: usize, last: usize| {
+            let last = _mm_loadu_si32(left.as_ptr().add(last).cast());
+            _mm_or_si128(_mm_slli_si128::<4>(p[r]), last)
+        };
+        [
+            far_blocks([
+                close(q[0], beside(0, 5)),
+                close(q[1], beside(1, 7)),
+                close(q[2], beside(2, 13)),
+                close(q[3], beside(3, 15)),
+            ]),
+            far_blocks([
+                close(q[0], t),
+                close(q[1], p[0]),
+                close(q[2], p[1]),
+                close(q[3], p[2]),
+            ]),
+        ]
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -2420,7 +2487,7 @@ mod tests {
     /// call the SSE2 kernel, and gives the samples of the scalar path.
     #[test]
     fn sse2_pictures_match_on_both_paths() {
-        use crate::deblock::{filter_frame_params, BlockMotion, MbInfo, MbType, Prediction};
+        use crate::deblock::{filter_frame_params, Blocks, MbInfo, MbType};
         use crate::decoder::Frame;
 
         const COLS: usize = 5;
@@ -2437,15 +2504,19 @@ mod tests {
                         MbType::Inter
                     },
                     qp_y,
-                    motion: BlockMotion::Uniform(Prediction {
-                        mv: [[(rng.next_u32() % 2 * 8) as i16, 0]; 2],
-                        ..Default::default()
-                    }),
-                    nnz: core::array::from_fn(|_| rng.next_u32() % 3 == 0),
-                    list_count: 1,
+                    coded: (rng.next_u32() & rng.next_u32()) as u16,
                     is_8x8dct: rng.next_u32() % 2 == 0,
+                    ..Default::default()
                 })
                 .collect();
+            let mut mvs = vec![[0; 2]; 16 * COLS * ROWS];
+            for mb in mvs.chunks_exact_mut(16) {
+                mb.fill([(rng.next_u32() % 2 * 8) as i16, 0]);
+            }
+            let blocks = Blocks {
+                info: &mbs,
+                mv: [&mvs, &mvs],
+            };
             let mut samples = |n: usize| -> Vec<u8> {
                 (0..n).map(|_| (100 + rng.next_u32() % 10) as u8).collect()
             };
@@ -2463,7 +2534,7 @@ mod tests {
                     chroma_format: Default::default(),
                     bit_depth: 8,
                 };
-                filter_frame_params(&mut frame, &mbs, COLS, 0, 0, 0, 0);
+                filter_frame_params(&mut frame, blocks, COLS, 0, 0, 0, 0);
                 let after = SSE2_EDGES.get();
                 let edges = [after[0] - before[0], after[1] - before[1]];
                 ([frame.y, frame.u, frame.v], edges)

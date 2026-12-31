@@ -156,7 +156,7 @@ pub(crate) struct MbRows {
 
 impl MbRows {
     /// No rows yet, with room for the `total_mbs` of the picture.
-    fn new(total_mbs: usize, ref_pocs: bool) -> Self {
+    pub(crate) fn new(total_mbs: usize, ref_pocs: bool) -> Self {
         let blocks = total_mbs * 16;
         let poc_blocks = if ref_pocs { blocks } else { 0 };
         Self {
@@ -178,9 +178,17 @@ impl MbRows {
         }
     }
 
+    /// What deblocking reads.
+    fn blocks(&self) -> deblock::Blocks<'_> {
+        deblock::Blocks {
+            info: &self.mb_info,
+            mv: [&self.mv_store_l0, &self.mv_store_l1],
+        }
+    }
+
     /// Cover MBs `0..mbs`, the new ones with the defaults of MBs that are
     /// not decoded yet. Never shrinks.
-    fn grow(&mut self, mbs: usize) {
+    pub(crate) fn grow(&mut self, mbs: usize) {
         if mbs <= self.mb_info.len() {
             return;
         }
@@ -1265,7 +1273,7 @@ fn run_slice_px<P: Pixel>(
                 sync.advance(
                     ready,
                     &mut frame,
-                    &rows.mb_info,
+                    &rows,
                     mb_width as usize,
                     deblock::Interlace {
                         mbaff_field: mbaff.then_some(&_mb_field_decoding[..]),
@@ -1472,7 +1480,7 @@ fn run_slice_px<P: Pixel>(
         sync.advance(
             ready,
             &mut frame,
-            &rows.mb_info,
+            &rows,
             mb_width as usize,
             deblock::Interlace {
                 mbaff_field: mbaff.then_some(&_mb_field_decoding[..]),
@@ -1531,7 +1539,7 @@ pub(crate) fn deblock_picture(ps: &mut PictureState) {
     let _profile_timer = crate::profile::PhaseTimer::start(crate::profile::Phase::Deblock);
     deblock::filter_frame_mbaff(
         &mut ps.frame,
-        &ps.rows.mb_info,
+        ps.rows.blocks(),
         ps.mb_width as usize,
         &ps.mb_slice_id,
         &ps.slice_deblock,
@@ -1645,7 +1653,7 @@ impl RowSync {
         &mut self,
         ready_mb: usize,
         frame: &mut Frame,
-        mb_info: &[MbInfo],
+        rows: &MbRows,
         mb_width: usize,
         interlace: deblock::Interlace,
         mb_slice_id: &[u16],
@@ -1669,7 +1677,7 @@ impl RowSync {
             let start = self.next_unit * unit_len;
             deblock::filter_mb_range(
                 frame,
-                mb_info,
+                rows.blocks(),
                 mb_width,
                 mb_slice_id,
                 slice_deblock,
@@ -1683,7 +1691,7 @@ impl RowSync {
         let rows_per_unit = if mbaff { 2 } else { 1 };
         let final_rows = (self.next_unit - 1) * rows_per_unit;
         if let Some(writer) = &mut self.writer {
-            writer.spatial_flags(mb_info, final_rows as u32);
+            writer.spatial_flags(rows, final_rows as u32);
             writer.publish(&frame.y, &frame.u, &frame.v, final_rows as u32);
         }
     }
@@ -1700,7 +1708,7 @@ impl RowSync {
             let _profile_timer = crate::profile::PhaseTimer::start(crate::profile::Phase::Deblock);
             deblock::filter_mb_range(
                 &mut ps.frame,
-                &ps.rows.mb_info,
+                ps.rows.blocks(),
                 ps.mb_width as usize,
                 &ps.mb_slice_id,
                 &ps.slice_deblock,

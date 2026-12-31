@@ -473,20 +473,36 @@ pub(crate) struct PictureWriter {
 #[cfg_attr(not(feature = "std"), allow(dead_code))]
 impl PictureWriter {
     /// Called by the sole writer before advancing the pixel watermark.
-    pub(crate) fn spatial_flags(&self, info: &[crate::deblock::MbInfo], upto: u32) {
+    pub(crate) fn spatial_flags(&self, mbs: &crate::decoder::MbRows, upto: u32) {
         if self.pic.spatial_rows.is_empty() {
             return;
         }
         let width = self.pic.mb_width as usize;
+        // Spatial direct with direct_8x8_inference_flag uses the four outside
+        // corners in block order. A nonnegative L0 index always takes
+        // priority.
+        let lists = [
+            (&mbs.ref_idx_store_l0, &mbs.mv_store_l0),
+            (&mbs.ref_idx_store_l1, &mbs.mv_store_l1),
+        ];
+        let still = |block: usize| {
+            let (refs, mvs) = lists[usize::from(lists[0].0[block] < 0)];
+            refs[block] == 0 && mvs[block].iter().all(|v| v.unsigned_abs() <= 1)
+        };
+        let zero_mask = |mb: usize| {
+            [0, 5, 10, 15]
+                .iter()
+                .enumerate()
+                .fold(0, |mask, (i, corner)| {
+                    mask | u8::from(still(mb * 16 + corner)) << i
+                })
+        };
         for row in self.rows..upto.min(self.pic.progress.total()) {
             let start = row as usize * width;
-            let Some(line) = info.get(start..start + width) else {
+            if (start + width) * 16 > mbs.mv_store_l1.len() {
                 break;
-            };
-            let flags = line
-                .iter()
-                .map(|mb| mb.motion.spatial_zero_mask())
-                .collect();
+            }
+            let flags = (start..start + width).map(zero_mask).collect();
             let _ = self.pic.spatial_rows[row as usize].set(flags);
         }
     }
@@ -1570,7 +1586,7 @@ mod tests {
 
     #[test]
     fn spatial_mask_matches_complete_motion_at_each_inference_corner() {
-        use crate::deblock::{BlockMotion, MbInfo, Prediction};
+        use crate::decoder::MbRows;
         use crate::mv_pred::{apply_spatial_direct_col_zero, MbaffCtx};
         let meta = PictureMeta {
             width: 32,
@@ -1586,7 +1602,8 @@ mod tests {
         };
         let (pic, mut writer) = DecodedPicture::new_in_progress(meta, true);
         let mut motion = Motion::unavailable(6);
-        let mut blocks = [Prediction::default(); 16];
+        let mut mbs = MbRows::new(6, false);
+        mbs.grow(6);
         // L0 wins if present, including a nonzero reference. L1 is only
         // selected when L0 is unavailable. Interior blocks must not leak.
         for (i, refs, mv) in [
@@ -1595,20 +1612,26 @@ mod tests {
             (10, [-1, 0], [[0, 0], [1, -1]]),
             (15, [0, 0], [[0, 2], [0, 0]]),
         ] {
-            blocks[i].refs = refs;
-            blocks[i].mv = mv;
+            mbs.ref_idx_store_l0[i] = refs[0];
+            mbs.ref_idx_store_l1[i] = refs[1];
+            mbs.mv_store_l0[i] = mv[0];
+            mbs.mv_store_l1[i] = mv[1];
+            if i == 10 {
+                // The same motion in the whole next MB
+                mbs.ref_idx_store_l0[16..32].fill(refs[0]);
+                mbs.ref_idx_store_l1[16..32].fill(refs[1]);
+                mbs.mv_store_l0[16..32].fill(mv[0]);
+                mbs.mv_store_l1[16..32].fill(mv[1]);
+            }
             motion.ref_idx_l0[i] = refs[0];
             motion.ref_idx_l1[i] = refs[1];
             motion.mv_l0[i] = mv[0];
             motion.mv_l1[i] = mv[1];
         }
-        let mut info = vec![MbInfo::default(); 6];
-        info[0].motion = BlockMotion::Split(alloc::boxed::Box::new(blocks));
-        info[1].motion = BlockMotion::Uniform(blocks[10]);
         let y = vec![0; 32 * 48];
         let c = vec![0; 16 * 24];
         let full = DecodedPicture::new_complete(meta, y.clone(), c.clone(), c.clone(), motion);
-        writer.spatial_flags(&info, 1);
+        writer.spatial_flags(&mbs, 1);
         writer.publish(&y, &c, &c, 1);
         assert!(pic.motion.get().is_none());
         assert_eq!(pic.spatial_mask(0), Some(0b0101));
