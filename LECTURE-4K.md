@@ -1,5 +1,74 @@
 # Lecture 4K sur Mac M5
 
+## Série 26
+
+Le 2026-12-31, le MacBook Air M5 a lu les mêmes extraits de huit secondes à 25 images/s dans Sillage `538cb9a` et libVLC 3.0.24 arm64. Les deux décodent en logiciel. Le profil de compilation de Sillage vient de passages distincts des mêmes deux sources. Les deux lecteurs ont alterné sur chaque film, avec la session ouverte. [Versions, bibliothèques liées et empreintes](mesures/provenance-26.json)
+
+La charge a fortement varié entre les modes. Les essais en mémoire ont coïncidé avec d’autres compilations sur batterie. Le délai a dépassé 40 ms sur 416 des 600 images HEVC 4K, dont 182 sur la dernière lecture. Les trois lectures AVC 4K ont tenu les échéances. Toutes les mesures sont conservées.
+
+### CPU par passage
+
+Les valeurs sont les secondes de calcul du processus, tous cœurs confondus. Chaque case donne Sillage puis VLC. Le résultat par film compare les médianes de trois lectures. Le score sur douze compare chaque paire séparément. La durée complète inclut la préparation et la fermeture.
+
+| Sortie | Film | Passage 1 | Passage 2 | Passage 3 | CPU stabilisé de Sillage par rapport à VLC |
+|---|---|---:|---:|---:|---:|
+| [Mémoire](mesures/perf-26.jsonl) | H.264 1080p | 1,63 / 1,30 | 1,96 / 1,57 | 2,02 / 1,64 | 24,8 % de plus |
+| [Mémoire](mesures/perf-26.jsonl) | H.264 4K | 8,95 / 6,89 | 7,47 / 7,35 | 7,88 / 8,65 | 7,2 % de plus |
+| [Mémoire](mesures/perf-26.jsonl) | HEVC 1080p | 1,71 / 1,65 | 2,10 / 1,43 | 1,33 / 1,38 | 19,6 % de plus |
+| [Mémoire](mesures/perf-26.jsonl) | HEVC 4K | 10,86 / 7,40 | 10,06 / 7,80 | 10,05 / 6,83 | 35,9 % de plus |
+| [Fenêtre et son](mesures/fenetre-26.jsonl) | H.264 1080p | 1,12 / 1,35 | 1,18 / 1,29 | 1,16 / 1,27 | 10,1 % de moins |
+| [Fenêtre et son](mesures/fenetre-26.jsonl) | H.264 4K | 3,85 / 5,46 | 3,53 / 3,81 | 5,64 / 4,43 | 13,1 % de moins |
+| [Fenêtre et son](mesures/fenetre-26.jsonl) | HEVC 1080p | 1,01 / 1,14 | 1,10 / 1,29 | 0,90 / 1,36 | 21,7 % de moins |
+| [Fenêtre et son](mesures/fenetre-26.jsonl) | HEVC 4K | 4,03 / 3,98 | 4,24 / 4,00 | 3,55 / 4,01 | 0,8 % de plus |
+
+- Mémoire, **2/12** en CPU stabilisé. Le CPU cumulé de Sillage est de 22,5 % de plus en régime établi et de 19,7 % de moins sur la lecture complète.
+
+- Fenêtre et son, **9/12** en CPU stabilisé. Le CPU cumulé de Sillage est de 6,2 % de moins en régime établi et de 33,2 % de moins sur la lecture complète.
+
+La mesure en mémoire va du dixième au 185ᵉ rappel RV32, sans son. En fenêtre, elle va de 0,6 à 7,4 s après le démarrage de la lecture avec son stéréo, sur l’écran et les haut-parleurs internes. Les deux lecteurs peuvent avoir des quantités de vidéo différentes déjà décodées à ces bornes. Le CPU total reste donc indispensable. Le Mac faisait tourner d’autres tâches et la charge figure dans les relevés. Trois essais par cas ne garantissent pas le même classement à chaque exécution.
+
+### Incidents pendant les mesures CPU
+
+Ces relevés utilisent le compteur du lecteur Rust. Pour comparer le retard des deux lecteurs avec la même méthode, voir plus bas les 48 lectures instrumentées, effectuées séparément. La charge du système est la moyenne sur une minute observée au lancement du processus.
+
+| Film | Charge au départ des deux lecteurs en mémoire | Retards Rust ≥ 40 ms en mémoire | Pire retard Rust en mémoire | Sauts Rust en fenêtre | Sous-alimentations audio Rust |
+|---|---:|---:|---:|---:|---:|
+| H.264 1080p | 7,55 à 19,84 | 0 / 600 | 30,596 ms | 0 | 0 |
+| H.264 4K | 12,18 à 16,81 | 0 / 600 | 19,973 ms | 0 | 0 |
+| HEVC 1080p | 17,34 à 21,41 | 0 / 600 | 31,184 ms | 0 | 0 |
+| HEVC 4K | 15,03 à 18,12 | 416 / 600 | 1898,747 ms | 0 | 0 |
+
+### Travail sur le H.264
+
+- Le décodeur recherche ensemble les deux composantes des écarts de mouvement pour les contextes CABAC. Il conserve deux octets par bloc et par liste au lieu de quatre. Même après division par deux en vidéo entrelacée, une valeur saturée reste au-dessus du seuil maximal de 32. Le calcul du vecteur et des pixels conserve toute sa précision.
+- Le filtre de déblocage NEON évite de calculer le filtrage fort des arêtes de luminance quand aucune ligne ne le demande.
+- La prédiction chroma 8 × 8 peut utiliser les lignes déjà disponibles. Le chemin général reste actif aux bords et si la fenêtre de référence est incomplète.
+- Le lecteur peut transmettre deux images à la fois sur un fichier AVC UHD local. Il repasse à une image quand la réserve baisse. Le décodeur tient compte de la réserve avant de démarrer ses fils supplémentaires. Les dates, les contrôles de format et la cadence restent les mêmes.
+
+### Images, son et régularité
+
+Le [journal des 48 lectures instrumentées](mesures/retards-26.jsonl) sépare les images manquantes, les présentations en double et les retards d’au moins 40 ms. L’écart absolu est mesuré depuis la première présentation sur une grille fixe de 40 ms, dans les deux sens. La mesure s’arrête à la remise au rendu. Les [contrôles des 1 472 images](mesures/controle-26.jsonl) comparent les trois plans YUV des deux décodeurs à FFmpeg avant conversion. [Protocole reproductible](tools/retards/README.md)
+
+| Sortie | Lecteur | Images distinctes | Absentes | Répétées | Retards ≥ 40 ms | Pire retard | P95 absolu à 25 i/s | Pire écart absolu à 25 i/s |
+|---|---|---:|---:|---:|---:|---:|---:|---:|
+| Mémoire | Rust | 2400 | 0 | 0 | 0 | 10,413 ms | 2,918 ms | 10,413 ms |
+| Mémoire | VLC | 2396 | 4 | 0 | 0 | 18,322 ms | 13,292 ms | 18,739 ms |
+| Fenêtre et son | Rust | 2400 | 0 | 0 | 0 | 9,668 ms | 9,220 ms | 9,659 ms |
+| Fenêtre et son | VLC | 2400 | 0 | 11 | 0 | 18,354 ms | 13,126 ms | 18,690 ms |
+
+### Charge de la série 26
+
+Le témoin A est Sillage `2491d1b`. B désigne le lecteur de cette série. Ces essais complémentaires comparent deux versions de Sillage, hors du classement face à VLC. Chaque tâche de fond décode en boucle le H.264 1080p. L’ordre A, B, B, A donne deux lectures H.264 4K par version. Le CPU stabilisé est cumulé. Le démarrage et le pic mémoire sont les médianes.
+
+| Décodages de fond | Version | Images | Retards ≥ 40 ms | Pire retard | CPU stabilisé | Démarrage | Pic mémoire | Charge au départ |
+|---|---|---:|---:|---:|---:|---:|---:|---:|
+| [2](mesures/charge-26.jsonl) | A · témoin | 400 | 98 | 822,269 ms | 18,81 s | 1,037 s | 643,3 Mio | 5,36 à 7,14 |
+| [2](mesures/charge-26.jsonl) | B · Sillage 26 | 400 | 0 | 14,935 ms | 17,31 s | 0,835 s | 620,5 Mio | 6,40 à 6,66 |
+| [4](mesures/charge-forte-26.jsonl) | A · témoin | 400 | 0 | 37,891 ms | 18,28 s | 2,352 s | 915,4 Mio | 9,87 à 18,67 |
+| [4](mesures/charge-forte-26.jsonl) | B · Sillage 26 | 400 | 1 | 53,860 ms | 15,62 s | 3,727 s | 1096,6 Mio | 10,90 à 20,43 |
+| [6](mesures/charge-six-26.jsonl) | A · témoin | 400 | 365 | 4848,274 ms | 22,14 s | 2,417 s | 524,3 Mio | 20,47 à 25,74 |
+| [6](mesures/charge-six-26.jsonl) | B · Sillage 26 | 400 | 382 | 5116,082 ms | 22,12 s | 3,130 s | 491,1 Mio | 23,68 à 25,47 |
+
 ## Série 25
 
 Le 30 décembre 2026 sur MacBook Air M5, Sillage `73c6d34` et VLC 3.0.24 décodent en logiciel les mêmes extraits de huit secondes à 25 images/s. Le profil de compilation M5 a été régénéré sur d’autres passages des mêmes sources. On alterne l’ordre des lecteurs entre les duels. Tous les passages de la campagne finale sont inclus. Le tableau principal utilise la session ouverte pour les deux modes. Les mesures en fenêtre utilisent l’écran et les haut-parleurs internes. [Environnement, exécutables et empreintes](mesures/provenance-25.json)
