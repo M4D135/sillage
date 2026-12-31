@@ -486,12 +486,18 @@ pub fn chroma_bilinear_block(
     c10: u8,
     c11: u8,
 ) {
-    if level() >= SimdLevel::Ssse3 {
-        debug_assert!(output.len() >= block_w * block_h);
-        debug_assert!(ref_plane.len() > top_off + block_h * ref_width + block_w);
-        // SAFETY: SSSE3 was detected; the caller guarantees block_h + 1 rows
-        // of block_w + 1 bytes are readable from top_off (checked above in
-        // debug builds).
+    if block_w == 0 || block_h == 0 {
+        return;
+    }
+    if level() >= SimdLevel::Ssse3 && matches!(block_w, 4 | 8) {
+        let span = block_h
+            .checked_mul(ref_width)
+            .and_then(|n| n.checked_add(block_w))
+            .expect("chroma span");
+        assert!(top_off < ref_plane.len() && span < ref_plane.len() - top_off);
+        assert!(block_h <= output.len() / block_w);
+        // SAFETY: SSSE3 is available, all rows include the final neighbour,
+        // and the destination has block_h complete rows.
         unsafe {
             ssse3_chroma_bilinear_block(
                 ref_plane, top_off, ref_width, block_w, block_h, output, c00, c01, c10, c11,
@@ -522,33 +528,35 @@ unsafe fn ssse3_chroma_bilinear_block(
     // Weight vectors as u8 pairs for maddubs: [c00, c01] and [c10, c11].
     let wa = _mm_set1_epi16(((c01 as i16) << 8) | c00 as i16);
     let wb = _mm_set1_epi16(((c11 as i16) << 8) | c10 as i16);
+    // Retain the overlapping row of source pairs. Only one new row is
+    // needed for each output row, even when both axes are fractional.
+    let pairs = |p: *const u8| {
+        let load = |p: *const u8| {
+            if block_w == 8 {
+                _mm_loadl_epi64(p.cast())
+            } else {
+                _mm_cvtsi32_si128(p.cast::<i32>().read_unaligned())
+            }
+        };
+        _mm_unpacklo_epi8(load(p), load(p.add(1)))
+    };
+    let base = ref_plane.as_ptr().add(top_off);
+    let mut above = pairs(base);
+    let bias = _mm_set1_epi16(32);
     for row in 0..block_h {
-        let top_p = ref_plane.as_ptr().add(top_off + row * ref_width);
-        let bot_p = top_p.add(ref_width);
-        let out_p = output.as_mut_ptr().add(row * block_w);
-        let mut i = 0;
-        while i + 8 <= block_w {
-            // Interleave (top[i], top[i+1]) pairs so lane k holds pixel i+k.
-            let t = _mm_loadl_epi64(top_p.add(i) as *const __m128i);
-            let t1 = _mm_loadl_epi64(top_p.add(i + 1) as *const __m128i);
-            let ta = _mm_unpacklo_epi8(t, t1);
-            let b = _mm_loadl_epi64(bot_p.add(i) as *const __m128i);
-            let b1 = _mm_loadl_epi64(bot_p.add(i + 1) as *const __m128i);
-            let bb = _mm_unpacklo_epi8(b, b1);
-            // (c00·t + c01·t1) + (c10·b + c11·b1), max 64·255 = 16320 (i16-safe)
-            let acc = _mm_add_epi16(_mm_maddubs_epi16(ta, wa), _mm_maddubs_epi16(bb, wb));
-            let res = _mm_srai_epi16(_mm_add_epi16(acc, _mm_set1_epi16(32)), 6);
-            _mm_storel_epi64(out_p.add(i) as *mut __m128i, _mm_packus_epi16(res, res));
-            i += 8;
+        let below = pairs(base.add((row + 1) * ref_width));
+        let a = _mm_maddubs_epi16(above, wa);
+        let b = _mm_maddubs_epi16(below, wb);
+        let sum = _mm_add_epi16(_mm_add_epi16(a, b), bias);
+        let word = _mm_srli_epi16::<6>(sum);
+        let bytes = _mm_packus_epi16(word, word);
+        let dst = output.as_mut_ptr().add(row * block_w);
+        if block_w == 8 {
+            _mm_storel_epi64(dst.cast(), bytes);
+        } else {
+            dst.cast::<i32>().write_unaligned(_mm_cvtsi128_si32(bytes));
         }
-        while i < block_w {
-            let val = c00 as i32 * *top_p.add(i) as i32
-                + c01 as i32 * *top_p.add(i + 1) as i32
-                + c10 as i32 * *bot_p.add(i) as i32
-                + c11 as i32 * *bot_p.add(i + 1) as i32;
-            *out_p.add(i) = ((val + 32) >> 6) as u8;
-            i += 1;
-        }
+        above = below;
     }
 }
 
@@ -655,6 +663,72 @@ pub fn luma_mc_block(
             row(dy_base + 3, dx, len),
         ]
     };
+
+    // Handle every axial row inside the block. The six taps use three
+    // adjacent pairs, with signed coefficients and unsigned pixels.
+    #[cfg(target_feature = "ssse3")]
+    if matches!(w, 8 | 16) && matches!((frac_x, frac_y), (0, 1..=3) | (1..=3, 0)) {
+        let vertical = frac_x == 0;
+        let frac = frac_x + frac_y;
+        let step = if vertical { src_stride } else { 1 };
+        let span = step.checked_mul(5).and_then(|n| n.checked_add(w)).unwrap();
+        for r in 0..h {
+            let input = if vertical {
+                row(r as isize - 2, 0, span)
+            } else {
+                row(r as isize, -2, span)
+            };
+            let off = dst_off + r * dst_stride;
+            let out = &mut dst[off..off + w];
+            // SAFETY: the exact span above covers six reads of w bytes.
+            // SSSE3 is enabled at compile time. No tap pair can saturate
+            // (the largest product sum is 40 * 255), and the combined
+            // signed sum, including the rounding term, fits i16.
+            unsafe {
+                let read = |k: usize| {
+                    let p = input.as_ptr().add(k * step).cast();
+                    if w == 8 {
+                        _mm_loadl_epi64(p)
+                    } else {
+                        _mm_loadu_si128(p)
+                    }
+                };
+                let taps = [read(0), read(1), read(2), read(3), read(4), read(5)];
+                let filter = |upper: bool| {
+                    let pair = |i: usize, k: [i8; 2]| {
+                        let (a, b) = (taps[i], taps[i + 1]);
+                        let x = if upper {
+                            _mm_unpackhi_epi8(a, b)
+                        } else {
+                            _mm_unpacklo_epi8(a, b)
+                        };
+                        let weights = i16::from_le_bytes(k.map(|v| v as u8));
+                        _mm_maddubs_epi16(x, _mm_set1_epi16(weights))
+                    };
+                    _mm_add_epi16(
+                        pair(2, [20, 20]),
+                        _mm_add_epi16(pair(0, [1, -5]), pair(4, [-5, 1])),
+                    )
+                };
+                let half = if w == 8 {
+                    round_pack5(filter(false))
+                } else {
+                    round_pack5_x2(filter(false), filter(true))
+                };
+                let value = match frac {
+                    2 => half,
+                    1 => _mm_avg_epu8(half, taps[2]),
+                    _ => _mm_avg_epu8(half, taps[3]),
+                };
+                if w == 8 {
+                    store8(out, 0, value);
+                } else {
+                    store16(out, 0, value);
+                }
+            }
+        }
+        return;
+    }
 
     // Diagonal half-pel is shared by five fractional positions. Advancing
     // one output row only changes one of the six horizontal filter sums.
@@ -973,20 +1047,25 @@ mod tests {
                 let c01 = (frac_x * (8 - frac_y)) as u8;
                 let c10 = ((8 - frac_x) * frac_y) as u8;
                 let c11 = (frac_x * frac_y) as u8;
-                let (bw, bh, w) = (8usize, 8usize, 64usize);
-                let plane: Vec<u8> = (0..(bh + 2) * w).map(|_| rng.byte()).collect();
-                let top_off = w + 3; // deliberately not row-aligned
-                let (a, b) = with_both_paths(|| {
-                    let mut out = vec![0u8; bw * bh];
-                    chroma_bilinear_block(&plane, top_off, w, bw, bh, &mut out, c00, c01, c10, c11);
-                    out
-                });
-                cmp(
-                    "chroma_bilinear_block",
-                    frac_x as usize * 8 + frac_y as usize,
-                    &a,
-                    &b,
-                );
+                for (bw, bh) in [(2, 4), (4, 2), (4, 4), (4, 8), (8, 4), (8, 8), (8, 16)] {
+                    let w = bw + 3;
+                    let top_off = 3;
+                    let plane: Vec<u8> =
+                        (0..top_off + bh * w + bw + 1).map(|_| rng.byte()).collect();
+                    let (a, b) = with_both_paths(|| {
+                        let mut out = vec![0u8; bw * bh];
+                        chroma_bilinear_block(
+                            &plane, top_off, w, bw, bh, &mut out, c00, c01, c10, c11,
+                        );
+                        out
+                    });
+                    cmp(
+                        "chroma_bilinear_block",
+                        frac_x as usize * 8 + frac_y as usize,
+                        &a,
+                        &b,
+                    );
+                }
             }
         }
     }

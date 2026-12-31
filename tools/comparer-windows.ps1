@@ -26,6 +26,13 @@ function Mesurer-Lecture($nom,$exe,$film,$essai,$sha) {
     $times=@{}
     $cpu=@{}
     $peak=0L
+    # Charge du PC avant le lancement, en dehors du temps du lecteur.
+    # Le compteur peut manquer sur certaines editions de Windows.
+    try {
+        $charge = Get-CimInstance -ClassName Win32_Processor -Property LoadPercentage -ErrorAction Stop |
+            Measure-Object -Property LoadPercentage -Average
+        if ($charge.Count -gt 0) { $d.load_start_pct = $charge.Average }
+    } catch { $d.load_start_pct = $null }
     $clock=[Diagnostics.Stopwatch]::StartNew()
     try {
         if (!$p.Start()) { throw "Echec $nom" }

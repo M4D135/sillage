@@ -67,7 +67,14 @@ fn rows(y: &[u8], next: &[u8], cb: &[u8], cr: &[u8], top: &mut [u32], bot: &mut 
             cr[..n / 2].as_chunks::<8>().0,
         );
         for i in 0..n / 16 {
-            [a[i], b[i]] = block_rgb([l[i], r[i]], u[i], v[i]);
+            #[cfg(all(target_arch = "x86_64", target_feature = "avx2"))]
+            {
+                [a[i], b[i]] = rgb_pair([l[i], r[i]], u[i], v[i]);
+            }
+            #[cfg(not(all(target_arch = "x86_64", target_feature = "avx2")))]
+            {
+                [a[i], b[i]] = block_rgb([l[i], r[i]], u[i], v[i]);
+            }
         }
         if n < y.len() {
             row(&y[n..], &cb[n / 2..], &cr[n / 2..], &mut top[n..]);
@@ -158,6 +165,67 @@ fn rgb16<const N: usize>(lines: [[u8; 16]; N], u: [u8; 8], v: [u8; 8]) -> [[u32;
             vzip2q_u32(b, d),
         ])
     })
+}
+
+// Les deux moitiés d’un registre AVX2 traitent chacune une ligne de 16
+// pixels. Même chroma et arrondis que le chemin SSE2 pour les deux lignes.
+#[cfg(all(target_arch = "x86_64", target_feature = "avx2"))]
+#[inline(always)]
+fn rgb_pair(y: [[u8; 16]; 2], u: [u8; 8], v: [u8; 8]) -> [[u32; 16]; 2] {
+    use core::arch::x86_64::*;
+    // SAFETY: AVX2 est garanti à la compilation. Les trois lectures
+    // couvrent exactement leurs tableaux respectifs. Les 4 écritures
+    // de chaque ligne sont disjointes et couvrent 16 pixels au total.
+    #[allow(unsafe_code)]
+    unsafe {
+        let k = |x| _mm256_set1_epi16(x);
+        let center = |p: [u8; 8]| {
+            let bytes = _mm_loadl_epi64(p.as_ptr().cast());
+            let words = _mm_cvtepu8_epi16(bytes);
+            _mm256_sub_epi16(_mm256_broadcastsi128_si256(words), k(128))
+        };
+        let (u, v) = (center(u), center(v));
+        const BIAS: i16 = 5504;
+        let offset = k(BIAS + 64 - 149 * 16);
+        let mul_add = |base, x, scale| _mm256_add_epi16(base, _mm256_mullo_epi16(x, k(scale)));
+        let r = mul_add(_mm256_add_epi16(offset, _mm256_srai_epi16::<1>(v)), v, 204);
+        let g = mul_add(mul_add(offset, u, -50), v, -104);
+        let hi = _mm256_slli_epi16::<8>(u);
+        let lo = mul_add(offset, u, 2);
+        let channels = |y| {
+            let c = mul_add(k(-BIAS), y, 149);
+            let pack = |x, term| _mm256_srai_epi16::<7>(_mm256_adds_epi16(x, term));
+            [pack(_mm256_adds_epi16(c, hi), lo), pack(c, g), pack(c, r)]
+        };
+        let y = _mm256_loadu_si256(y.as_ptr().cast());
+        let even = channels(_mm256_and_si256(y, k(255)));
+        let odd = channels(_mm256_srli_epi16::<8>(y));
+        let perm = _mm256_broadcastsi128_si256(_mm_setr_epi8(
+            0, 8, 1, 9, 2, 10, 3, 11, 4, 12, 5, 13, 6, 14, 7, 15,
+        ));
+        let join = |i: usize| _mm256_shuffle_epi8(_mm256_packus_epi16(even[i], odd[i]), perm);
+        let (b, g, r) = (join(0), join(1), join(2));
+        let mut out = [[0u32; 16]; 2];
+        let mut store = |i: usize, px| {
+            _mm_storeu_si128(
+                out[0].as_mut_ptr().add(i).cast(),
+                _mm256_castsi256_si128(px),
+            );
+            _mm_storeu_si128(
+                out[1].as_mut_ptr().add(i).cast(),
+                _mm256_extracti128_si256::<1>(px),
+            );
+        };
+        let z = _mm256_setzero_si256();
+        for (i, bg, ra) in [
+            (0, _mm256_unpacklo_epi8(b, g), _mm256_unpacklo_epi8(r, z)),
+            (8, _mm256_unpackhi_epi8(b, g), _mm256_unpackhi_epi8(r, z)),
+        ] {
+            store(i, _mm256_unpacklo_epi16(bg, ra));
+            store(i + 4, _mm256_unpackhi_epi16(bg, ra));
+        }
+        out
+    }
 }
 
 // x86-64 garantit SSE2. Chaque paire horizontale reçoit la même chroma.
@@ -1050,6 +1118,22 @@ mod tests {
                 let frame = convert(0, 256, 1, &luma, &[u; 128], &[v; 128]).unwrap();
                 for (&y, &value) in luma.iter().zip(&frame.pixels) {
                     assert_eq!(value, pixel(y, u, v), "y={y} u={u} v={v}");
+                }
+            }
+        }
+    }
+
+    #[cfg(all(target_arch = "x86_64", target_feature = "avx2"))]
+    #[test]
+    fn avx2_pair_preserves_both_rows_and_chroma_order() {
+        for u in 0u8..=255 {
+            for v in 0u8..=255 {
+                for base in (0..256).step_by(16) {
+                    let a = std::array::from_fn(|i| (base + i) as u8);
+                    let b = std::array::from_fn(|i| 255 - a[i]);
+                    let cb = std::array::from_fn(|i| u.wrapping_add(i as u8));
+                    let cr = std::array::from_fn(|i| v.wrapping_sub(i as u8));
+                    assert_eq!(rgb_pair([a, b], cb, cr), block_rgb([a, b], cb, cr));
                 }
             }
         }

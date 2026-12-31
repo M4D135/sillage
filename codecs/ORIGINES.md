@@ -149,3 +149,9 @@ RUST_H265_WPP_DIR="$corpus/265/testdata" cargo test --release --locked -p rust_h
 unlink codecs/avc/testdata
 unlink codecs/hevc/testdata
 ```
+
+### Sillage 0.16, deuxième série sur PC et Spark
+
+- Le calcul CABAC de `avc/src/cabac.rs` intègre le [correctif du Spark](../tools/residus/cabac-spark-16.patch). La copie du correctif sert à reproduire la série historique sur la révision indiquée dans [les essais](../PLATEFORMES.md).
+- Dans `avc/src/simd/x86.rs`, le calcul des chromas conserve les paires de la ligne précédente pour les largeurs de quatre et huit pixels. La compilation SSSE3 regroupe les six coefficients des filtres axiaux par paires. Les tests comparent les bords sans marge avec les calculs scalaires.
+- Dans `hevc/src/inter_pred.rs`, la première passe sur octets traite huit sorties par SSSE3 quand la cible le permet. La seconde passe verticale sur les sorties intermédiaires signées utilise SSE2 sur x86-64. Les autres tailles gardent le calcul existant. Les licences et auteurs restent inchangés.

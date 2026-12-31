@@ -397,6 +397,51 @@ fn filter_px<'a, P: Pixel, const N: usize>(
     }
 }
 
+/// Adjacent pairs of taps can use pmaddubsw. Even the sum of absolute
+/// coefficients times 255 fits i16 for both tables, so it never saturates.
+#[cfg(all(target_arch = "x86_64", target_feature = "ssse3"))]
+#[inline(always)]
+fn fractional_row<P: Pixel, const N: usize>(
+    out: &mut [i16],
+    src: &[P],
+    step: usize,
+    f: &[i16; N],
+    shift: u32,
+) -> bool {
+    use core::arch::x86_64::*;
+    if std::any::TypeId::of::<P>() != std::any::TypeId::of::<u8>()
+        || shift != 0
+        || !out.len().is_multiple_of(8)
+        || !matches!(N, 4 | 8)
+    {
+        return false;
+    }
+    let Some(span) = step.checked_mul(N - 1) else {
+        return false;
+    };
+    if out.len() > src.len() || span > src.len() - out.len() {
+        return false;
+    }
+    // SAFETY: SSSE3 is enabled at compile time. P is u8. The span check
+    // covers the final 8-byte load at the last tap. Stores use exact chunks.
+    unsafe {
+        let p = src.as_ptr().cast::<u8>();
+        for (c, dst) in out.as_chunks_mut::<8>().0.iter_mut().enumerate() {
+            let at = |k| _mm_loadl_epi64(p.add(c * 8 + k * step).cast());
+            let pair = |k: usize| {
+                let w = i16::from_le_bytes([f[k] as u8, f[k + 1] as u8]);
+                _mm_maddubs_epi16(_mm_unpacklo_epi8(at(k), at(k + 1)), _mm_set1_epi16(w))
+            };
+            let mut sum = _mm_add_epi16(pair(0), pair(2));
+            if N == 8 {
+                sum = _mm_add_epi16(sum, _mm_add_epi16(pair(4), pair(6)));
+            }
+            _mm_storeu_si128(dst.as_mut_ptr().cast(), sum);
+        }
+    }
+    true
+}
+
 /// HEVC tables 8-12 and 8-13 have fixed tap signs for every fractional
 /// phase. Widening byte products avoid expanding each reference row to
 /// signed words. The intermediate sum fits i16 (MAX_FILTER_ABS_SUM).
@@ -452,7 +497,10 @@ fn fractional_row<P: Pixel, const N: usize>(
 /// Horizontal N-tap filter of one row: `out[i] = (Σ f[k] * src[i + k]) >> shift`.
 #[inline(always)]
 fn filter_h<P: Pixel, const N: usize>(out: &mut [i16], src: &[P], f: &[i16; N], shift: u32) {
-    #[cfg(all(target_arch = "aarch64", target_feature = "neon"))]
+    #[cfg(any(
+        all(target_arch = "aarch64", target_feature = "neon"),
+        all(target_arch = "x86_64", target_feature = "ssse3")
+    ))]
     if fractional_row(out, src, 1, f, shift) {
         return;
     }
@@ -471,7 +519,10 @@ fn filter_v_px<P: Pixel, const N: usize>(
     f: &[i16; N],
     shift: u32,
 ) {
-    #[cfg(all(target_arch = "aarch64", target_feature = "neon"))]
+    #[cfg(any(
+        all(target_arch = "aarch64", target_feature = "neon"),
+        all(target_arch = "x86_64", target_feature = "ssse3")
+    ))]
     if fractional_row(out, &src[base..], stride, f, shift) {
         return;
     }
@@ -510,6 +561,33 @@ fn filter_v_i16<const N: usize>(
                     b = vmlal_n_s16(b, at(k + 1), f[k + 1]);
                 }
                 vst1_s16(dst.as_mut_ptr(), vshrn_n_s32::<6>(vaddq_s32(a, b)));
+            }
+        }
+        return;
+    }
+    #[cfg(target_arch = "x86_64")]
+    if shift == 6 && w.is_multiple_of(4) && matches!(N, 4 | 8) {
+        use core::arch::x86_64::*;
+        let input = &src[base..];
+        let span = stride.checked_mul(N - 1).unwrap();
+        assert!(w <= input.len() && span <= input.len() - w);
+        // SAFETY: x86-64 includes SSE2. Only four i16 values per tap
+        // are read, including the final chunk and the last input row.
+        unsafe {
+            for (c, dst) in out.as_chunks_mut::<4>().0.iter_mut().enumerate() {
+                let at = |k| _mm_loadl_epi64(input.as_ptr().add(c * 4 + k * stride).cast());
+                let pair = |k: usize| {
+                    let w = i32::from(f[k] as u16) | (i32::from(f[k + 1]) << 16);
+                    _mm_madd_epi16(_mm_unpacklo_epi16(at(k), at(k + 1)), _mm_set1_epi32(w))
+                };
+                let mut sum = _mm_add_epi32(pair(0), pair(2));
+                if N == 8 {
+                    sum = _mm_add_epi32(sum, _mm_add_epi32(pair(4), pair(6)));
+                }
+                // Sign-extend bits 6..21 for an exact wrapping cast to i16,
+                // including arbitrary signed intermediate samples.
+                let lo = _mm_srai_epi32::<16>(_mm_slli_epi32::<10>(sum));
+                _mm_storel_epi64(dst.as_mut_ptr().cast(), _mm_packs_epi32(lo, lo));
             }
         }
         return;

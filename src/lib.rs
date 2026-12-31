@@ -942,12 +942,19 @@ impl Input {
             .as_ref()
             .and_then(|p| p.video())
             .map(|p| p.codec);
-        // Sur Windows x64, livrer ensuite chaque image dès sa disponibilité
-        // au lieu de bloquer la présentation sur la fin du lot suivant.
-        let pc_uhd = cfg!(all(windows, target_arch = "x86_64"))
-            && reuse
+        // Fichiers locaux avec réemploi uniquement. Après le premier lot,
+        // publier chaque image dès sa disponibilité. En AVC sur Linux ARM64,
+        // trois images suffisent pour amorcer la file du décodeur à deux fils.
+        let pc_uhd = reuse
             && pixels == UHD
-            && matches!(codec, Some(CODEC_ID_H264 | CODEC_ID_HEVC));
+            && match codec {
+                Some(CODEC_ID_H264) => cfg!(any(
+                    all(windows, target_arch = "x86_64"),
+                    all(target_os = "linux", target_arch = "aarch64")
+                )),
+                Some(CODEC_ID_HEVC) => cfg!(all(windows, target_arch = "x86_64")),
+                _ => false,
+            };
         let avc_uhd = mac_uhd && pixels == UHD && codec == Some(CODEC_ID_H264);
         let hevc_uhd = mac_uhd && pixels == UHD && codec == Some(CODEC_ID_HEVC);
         let avc_full_hd = full_hd && codec == Some(CODEC_ID_H264);
@@ -955,7 +962,13 @@ impl Input {
         let slots = if pc_uhd {
             // Le premier lot et la file partagent les mêmes places.
             // HEVC garde deux périodes de plus pour les changements de plan.
-            if codec == Some(CODEC_ID_HEVC) { 11 } else { 9 }
+            if cfg!(target_os = "linux") {
+                2
+            } else if codec == Some(CODEC_ID_HEVC) {
+                11
+            } else {
+                9
+            }
         } else if group.is_some() {
             2
         } else if full_hd {
