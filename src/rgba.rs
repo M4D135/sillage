@@ -38,7 +38,10 @@ pub(crate) fn pair(luma: [&[u8]; 2], chroma: Chroma<'_>, out: [&mut [u32]; 2], f
     let [top, bottom] = out;
     #[cfg(target_arch = "aarch64")]
     let done = neon::pair(luma, chroma, [&mut *top, &mut *bottom], full);
-    #[cfg(not(target_arch = "aarch64"))]
+    #[cfg(target_arch = "x86_64")]
+    let done = avx2::pair(luma, chroma, [&mut *top, &mut *bottom], full)
+        .unwrap_or_else(|| blocks(luma, chroma, [&mut *top, &mut *bottom], full));
+    #[cfg(not(any(target_arch = "aarch64", target_arch = "x86_64")))]
     let done = blocks(luma, chroma, [&mut *top, &mut *bottom], full);
     for (line, out) in luma.into_iter().zip([top, bottom]) {
         for (x, (dst, &y)) in out.iter_mut().zip(line).enumerate().skip(done) {
@@ -79,6 +82,210 @@ fn blocks(
         done += 16;
     }
     done
+}
+
+/// Trente-deux points par ligne, si le processeur connaît AVX2. Mêmes
+/// opérations que la version NEON.
+#[cfg(target_arch = "x86_64")]
+mod avx2 {
+    use super::Chroma;
+    use core::arch::x86_64::*;
+
+    /// Rend le nombre de points convertis par ligne.
+    pub fn pair(
+        luma: [&[u8]; 2],
+        chroma: Chroma<'_>,
+        out: [&mut [u32]; 2],
+        full: bool,
+    ) -> Option<usize> {
+        if !std::is_x86_feature_detected!("avx2") || out[0].len() != out[1].len() {
+            return None;
+        }
+        // SAFETY: le processeur connaît AVX2.
+        #[allow(unsafe_code)]
+        unsafe {
+            if full {
+                lines::<true>(luma, chroma, out)
+            } else {
+                lines::<false>(luma, chroma, out)
+            }
+        }
+    }
+
+    #[target_feature(enable = "avx2")]
+    fn lines<const FULL: bool>(
+        [above, below]: [&[u8]; 2],
+        chroma: Chroma<'_>,
+        [top, bottom]: [&mut [u32]; 2],
+    ) -> Option<usize> {
+        // Le dernier bloc, à une colonne paire, peut recouvrir le précédent.
+        let last = top.len().checked_sub(32)? & !1;
+        let mut at = 0;
+        loop {
+            let (u, v) = match chroma {
+                Chroma::Planes(u, v) => (
+                    _mm256_cvtepu8_epi16(half(u[at / 2..].first_chunk()?)),
+                    _mm256_cvtepu8_epi16(half(v[at / 2..].first_chunk()?)),
+                ),
+                Chroma::Mixed(uv) => {
+                    let both = load(uv[at..].first_chunk()?);
+                    (
+                        _mm256_and_si256(both, _mm256_set1_epi16(255)),
+                        _mm256_srli_epi16::<8>(both),
+                    )
+                }
+            };
+            let terms = terms::<FULL>(u, v);
+            line::<FULL>(
+                above[at..].first_chunk()?,
+                &terms,
+                top[at..].first_chunk_mut()?,
+            );
+            line::<FULL>(
+                below[at..].first_chunk()?,
+                &terms,
+                bottom[at..].first_chunk_mut()?,
+            );
+            if at == last {
+                return Some(last + 32);
+            }
+            at = (at + 32).min(last);
+        }
+    }
+
+    #[target_feature(enable = "avx2")]
+    #[inline]
+    fn half(bytes: &[u8; 16]) -> __m128i {
+        // SAFETY: lit exactement ces seize octets.
+        #[allow(unsafe_code)]
+        unsafe {
+            _mm_loadu_si128(bytes.as_ptr().cast())
+        }
+    }
+
+    #[target_feature(enable = "avx2")]
+    #[inline]
+    fn load(bytes: &[u8; 32]) -> __m256i {
+        // SAFETY: lit exactement ces trente-deux octets.
+        #[allow(unsafe_code)]
+        unsafe {
+            _mm256_loadu_si256(bytes.as_ptr().cast())
+        }
+    }
+
+    /// Part de la chrominance dans chaque couleur, en moitiés de 1/128.
+    struct Terms {
+        red: __m256i,
+        green: __m256i,
+        blue: __m256i,
+        /// Le bleu réduit dépasse seize bits. Il s’ajoute en deux fois.
+        rest: __m256i,
+    }
+
+    /// Décale la luminance réduite pour que chaque somme tienne en seize bits.
+    const BIAS: i16 = 5504;
+
+    #[target_feature(enable = "avx2")]
+    #[inline]
+    fn add(base: __m256i, x: __m256i, scale: i16) -> __m256i {
+        _mm256_add_epi16(base, _mm256_mullo_epi16(x, _mm256_set1_epi16(scale)))
+    }
+
+    #[target_feature(enable = "avx2")]
+    #[inline]
+    fn terms<const FULL: bool>(u: __m256i, v: __m256i) -> Terms {
+        let center = _mm256_set1_epi16(128);
+        let (u, v) = (_mm256_sub_epi16(u, center), _mm256_sub_epi16(v, center));
+        let round = _mm256_set1_epi16(if FULL { 64 } else { BIAS + 64 - 149 * 16 });
+        // Arrondi vers le bas d’un demi-coefficient, y compris si V est négatif.
+        let half = _mm256_add_epi16(round, _mm256_srai_epi16::<1>(v));
+        if FULL {
+            Terms {
+                red: add(half, v, 179),
+                green: add(add(half, u, -44), v, -92),
+                blue: add(round, u, 227),
+                rest: _mm256_setzero_si256(),
+            }
+        } else {
+            Terms {
+                red: add(half, v, 204),
+                green: add(add(round, u, -50), v, -104),
+                blue: _mm256_slli_epi16::<8>(u),
+                rest: add(round, u, 2),
+            }
+        }
+    }
+
+    /// Sommes des points pairs et impairs, en octets remis dans l’ordre.
+    #[target_feature(enable = "avx2")]
+    #[inline]
+    fn join<const FULL: bool>(even: __m256i, odd: __m256i) -> __m256i {
+        let (even, odd) = (_mm256_srai_epi16::<7>(even), _mm256_srai_epi16::<7>(odd));
+        let bytes = if FULL {
+            _mm256_xor_si256(_mm256_packs_epi16(even, odd), _mm256_set1_epi8(-128))
+        } else {
+            _mm256_packus_epi16(even, odd)
+        };
+        let order = _mm256_broadcastsi128_si256(_mm_setr_epi8(
+            0, 8, 1, 9, 2, 10, 3, 11, 4, 12, 5, 13, 6, 14, 7, 15,
+        ));
+        _mm256_shuffle_epi8(bytes, order)
+    }
+
+    #[target_feature(enable = "avx2")]
+    #[inline]
+    fn line<const FULL: bool>(luma: &[u8; 32], terms: &Terms, out: &mut [u32; 32]) {
+        let luma = load(luma);
+        // Points pairs puis impairs, qui ont la même chrominance.
+        let (even, odd) = (
+            _mm256_and_si256(luma, _mm256_set1_epi16(255)),
+            _mm256_srli_epi16::<8>(luma),
+        );
+        let (even, odd) = if FULL {
+            // Centrée sur zéro, 128 est rendu après la saturation.
+            let center = _mm256_set1_epi16(1 << 14);
+            (
+                _mm256_sub_epi16(_mm256_slli_epi16::<7>(even), center),
+                _mm256_sub_epi16(_mm256_slli_epi16::<7>(odd), center),
+            )
+        } else {
+            let base = _mm256_set1_epi16(-BIAS);
+            (add(base, even, 149), add(base, odd, 149))
+        };
+        let red = join::<FULL>(
+            _mm256_adds_epi16(even, terms.red),
+            _mm256_adds_epi16(odd, terms.red),
+        );
+        let green = join::<FULL>(
+            _mm256_adds_epi16(even, terms.green),
+            _mm256_adds_epi16(odd, terms.green),
+        );
+        let blue = join::<FULL>(
+            _mm256_adds_epi16(_mm256_adds_epi16(even, terms.blue), terms.rest),
+            _mm256_adds_epi16(_mm256_adds_epi16(odd, terms.blue), terms.rest),
+        );
+        let opaque = _mm256_set1_epi8(-1);
+        let (rg, ba) = (
+            _mm256_unpacklo_epi8(red, green),
+            _mm256_unpacklo_epi8(blue, opaque),
+        );
+        let (a, b) = (_mm256_unpacklo_epi16(rg, ba), _mm256_unpackhi_epi16(rg, ba));
+        let (rg, ba) = (
+            _mm256_unpackhi_epi8(red, green),
+            _mm256_unpackhi_epi8(blue, opaque),
+        );
+        let (c, d) = (_mm256_unpacklo_epi16(rg, ba), _mm256_unpackhi_epi16(rg, ba));
+        // Chaque moitié de registre a traité seize points de suite.
+        // SAFETY: quatre écritures de huit points, disjointes, dans les trente-deux.
+        #[allow(unsafe_code)]
+        unsafe {
+            let out = out.as_mut_ptr().cast::<__m256i>();
+            _mm256_storeu_si256(out, _mm256_permute2x128_si256::<0x20>(a, b));
+            _mm256_storeu_si256(out.add(1), _mm256_permute2x128_si256::<0x20>(c, d));
+            _mm256_storeu_si256(out.add(2), _mm256_permute2x128_si256::<0x31>(a, b));
+            _mm256_storeu_si256(out.add(3), _mm256_permute2x128_si256::<0x31>(c, d));
+        }
+    }
 }
 
 #[cfg(target_arch = "aarch64")]
@@ -236,9 +443,14 @@ mod tests {
                         let [a, b] = &mut out;
                         pair([&luma, &luma], chroma, [a, b], full);
                         let at = (i32::from(u) - 128, i32::from(v) - 128);
-                        for (x, &y) in luma.iter().enumerate() {
-                            let expected = texel(y, at, full);
-                            assert_eq!([a[x], b[x]], [expected; 2], "{y} {u} {v} {full}");
+                        let expected: Vec<_> = luma.iter().map(|&y| texel(y, at, full)).collect();
+                        assert!(*a == expected && *b == expected, "{u} {v} {full}");
+                        // Le chemin des processeurs sans AVX2.
+                        #[cfg(not(target_arch = "aarch64"))]
+                        if !full {
+                            a.fill(0);
+                            assert_eq!(blocks([&luma, &luma], chroma, [a, b], full), 256);
+                            assert!(*a == expected && *b == expected, "{u} {v}");
                         }
                     }
                 }
@@ -248,7 +460,7 @@ mod tests {
 
     #[test]
     fn each_point_keeps_its_own_chroma_at_every_width() {
-        for w in [1, 2, 15, 16, 17, 31, 33, 48, 50] {
+        for w in [1, 2, 15, 16, 17, 31, 32, 33, 34, 48, 50, 63, 64, 65, 98] {
             let cw = w / 2 + w % 2;
             let line = |k: usize| (0..w).map(|x| (x * 37 + k) as u8).collect::<Vec<_>>();
             let (a, b) = (line(3), line(140));
