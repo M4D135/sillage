@@ -49,13 +49,14 @@ impl<const N: usize> Window<'_, N> {
     #[inline]
     pub fn fits(&self, slack: usize) -> bool {
         let (w, h) = self.size;
-        let rows = h + if self.down.is_some() { N - 1 } else { 0 };
+        let above = if self.down.is_some() { N - 1 } else { 0 };
         matches!(N, 4 | 8)
             && (2..=64).contains(&w)
             && (2..=64).contains(&h)
             // Sides are multiples of 4 for luma, of 2 for chroma
             && (w | h) & (N / 2 - 1) == 0
-            && end(self.first, self.stride, (w + slack, rows)).is_some_and(|n| n <= self.src.len())
+            && end(self.first, self.stride, (w + slack, h + above))
+                .is_some_and(|n| n <= self.src.len())
     }
 }
 

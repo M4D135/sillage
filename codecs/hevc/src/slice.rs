@@ -1145,6 +1145,7 @@ mod tests {
             sps_max_num_reorder_pics: 0,
             sps_max_latency_increase_plus1: 0,
             range: Default::default(),
+            signal: Default::default(),
         }
     }
 

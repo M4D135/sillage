@@ -183,3 +183,8 @@ unlink codecs/hevc/testdata
 - Le calcul CABAC de `avc/src/cabac.rs` intègre le [correctif du Spark](../tools/residus/cabac-spark-16.patch). La copie du correctif sert à reproduire la série historique sur la révision indiquée dans [les essais](../PLATEFORMES.md).
 - Dans `avc/src/simd/x86.rs`, le calcul des chromas conserve les paires de la ligne précédente pour les largeurs de quatre et huit pixels. La compilation SSSE3 regroupe les six coefficients des filtres axiaux par paires. Les tests comparent les bords sans marge avec les calculs scalaires.
 - Dans `hevc/src/inter_pred.rs`, la première passe sur octets traite huit sorties par SSSE3 quand la cible le permet. La seconde passe verticale sur les sorties intermédiaires signées utilise SSE2 sur x86-64. Les autres tailles gardent le calcul existant. Les licences et auteurs restent inchangés.
+
+### Moteur intégrable
+
+- `hevc/src/sps.rs` conserve l’échelle des échantillons et le codage par trames que le VUI annonce, pour l’application qui restitue les images. Le décodage n’en dépend pas.
+- `hevc/src/blocks.rs` contrôle la hauteur d’un bloc avant d’y ajouter les lignes du filtre. Les blocs acceptés restent les mêmes.

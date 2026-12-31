@@ -203,6 +203,7 @@ pub use decoder::{DecodeLimits, Decoder, Frame};
 pub use error::DecodeError;
 pub use nal::{NalUnit, NalUnitType, parse_annex_b, parse_hvcc, parse_nal};
 pub use pixel::{Pixel, PixelData};
+pub use sps::{SpsInfo, VideoSignal, parse_sps_info};
 
 #[cfg(test)]
 mod parameter_set_tests {
