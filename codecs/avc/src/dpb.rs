@@ -64,6 +64,14 @@ impl Motion {
         })
     }
 
+    /// Whether block `at` refers to the first picture of its list and hardly
+    /// moves (spec 8.4.1.2.2).
+    pub(crate) fn is_still(&self, at: usize) -> bool {
+        let refs = [&self.ref_idx_l0[..], &self.ref_idx_l1[..]];
+        let mvs = [&self.mv_l0[..], &self.mv_l1[..]];
+        block_is_still(refs, mvs, at)
+    }
+
     /// Motion data for a picture whose content is unknown (all blocks intra).
     fn unavailable(total_mbs: usize) -> Self {
         let n = total_mbs * 16;
@@ -77,6 +85,24 @@ impl Motion {
             mb_field: Vec::new(),
         }
     }
+}
+
+/// Whether block `at` refers to the first picture of its list and hardly
+/// moves. One that uses both lists counts for list 0.
+#[inline(always)]
+fn block_is_still(refs: [&[i8]; 2], mvs: [&[[i16; 2]]; 2], at: usize) -> bool {
+    let list = usize::from(refs[0].get(at).is_none_or(|&ref_idx| ref_idx < 0));
+    let still = |mv: &[i16; 2]| mv.iter().all(|d| (-1..=1).contains(d));
+    refs[list].get(at) == Some(&0) && mvs[list].get(at).is_some_and(still)
+}
+
+/// The same for the quadrants of an MB, a bit each. With
+/// direct_8x8_inference_flag the block in its outer corner stands for one.
+#[inline]
+fn still_quadrants(refs: [&[i8]; 2], mvs: [&[[i16; 2]]; 2], mb: usize) -> u8 {
+    [0, 5, 10, 15].iter().rev().fold(0, |mask, corner| {
+        mask << 1 | u8::from(block_is_still(refs, mvs, mb * 16 + corner))
+    })
 }
 
 /// Picture metadata fixed when a picture is created.
@@ -442,18 +468,36 @@ impl DecodedPicture {
         self.progress.wait(self.progress.total());
     }
 
+    /// Which quadrants of an MB of this co-located picture stop those in
+    /// spatial direct mode, a bit each (colZeroFlag, spec 8.4.1.2.2), with
+    /// direct_8x8_inference_flag. `None` when the motion is elsewhere: this
+    /// is a picture seen as fields, or fields seen as a picture. Not for the
+    /// MBs of MBAFF frames.
+    #[inline]
+    pub(crate) fn still_quadrants(&self, row: usize, column: usize) -> Option<u8> {
+        if self.is_intra {
+            return Some(0);
+        }
+        if let Some(mask) = self.spatial_mask(row, column) {
+            return Some(mask);
+        }
+        if self.view_source.is_some() {
+            return None;
+        }
+        let motion = self.motion();
+        let refs = [&motion.ref_idx_l0[..], &motion.ref_idx_l1[..]];
+        let mvs = [&motion.mv_l0[..], &motion.mv_l1[..]];
+        let mb = row * self.mb_width as usize + column;
+        Some(still_quadrants(refs, mvs, mb))
+    }
+
     /// Wait only for this reference row. A missing mask (last rows,
     /// concealment, complex layouts) falls back to the full motion data.
     #[inline]
-    pub(crate) fn spatial_mask(&self, mb: usize) -> Option<u8> {
-        if self.spatial_rows.is_empty() || self.mb_width == 0 {
-            return None;
-        }
-        let width = self.mb_width as usize;
-        let row = mb / width;
+    fn spatial_mask(&self, row: usize, column: usize) -> Option<u8> {
         let flags = self.spatial_rows.get(row)?;
         self.progress.wait(row as u32 + 1);
-        flags.get()?.get(mb % width).copied()
+        flags.get()?.get(column).copied()
     }
 
     /// Motion data; blocks until the picture is completely decoded.
@@ -505,31 +549,15 @@ impl PictureWriter {
             return;
         }
         let width = self.pic.mb_width as usize;
-        // Spatial direct with direct_8x8_inference_flag uses the four outside
-        // corners in block order. A nonnegative L0 index always takes
-        // priority.
-        let lists = [
-            (&mbs.ref_idx_store_l0, &mbs.mv_store_l0),
-            (&mbs.ref_idx_store_l1, &mbs.mv_store_l1),
-        ];
-        let still = |block: usize| {
-            let (refs, mvs) = lists[usize::from(lists[0].0[block] < 0)];
-            refs[block] == 0 && mvs[block].iter().all(|v| v.unsigned_abs() <= 1)
-        };
-        let zero_mask = |mb: usize| {
-            [0, 5, 10, 15]
-                .iter()
-                .enumerate()
-                .fold(0, |mask, (i, corner)| {
-                    mask | u8::from(still(mb * 16 + corner)) << i
-                })
-        };
+        let refs = [&mbs.ref_idx_store_l0[..], &mbs.ref_idx_store_l1[..]];
+        let mvs = [&mbs.mv_store_l0[..], &mbs.mv_store_l1[..]];
         for row in self.rows..upto.min(self.pic.progress.total()) {
             let start = row as usize * width;
             if (start + width) * 16 > mbs.mv_store_l1.len() {
                 break;
             }
-            let flags = (start..start + width).map(zero_mask).collect();
+            let mbs = start..start + width;
+            let flags = mbs.map(|mb| still_quadrants(refs, mvs, mb)).collect();
             let _ = self.pic.spatial_rows[row as usize].set(flags);
         }
     }
@@ -1614,7 +1642,7 @@ mod tests {
     #[test]
     fn spatial_mask_matches_complete_motion_at_each_inference_corner() {
         use crate::decoder::MbRows;
-        use crate::mv_pred::{apply_spatial_direct_col_zero, MbaffCtx};
+        use crate::mv_pred::{colocated_is_still, MbaffCtx};
         let meta = PictureMeta {
             width: 32,
             height: 48,
@@ -1649,6 +1677,10 @@ mod tests {
                 mbs.ref_idx_store_l1[16..32].fill(refs[1]);
                 mbs.mv_store_l0[16..32].fill(mv[0]);
                 mbs.mv_store_l1[16..32].fill(mv[1]);
+                motion.ref_idx_l0[16..32].fill(refs[0]);
+                motion.ref_idx_l1[16..32].fill(refs[1]);
+                motion.mv_l0[16..32].fill(mv[0]);
+                motion.mv_l1[16..32].fill(mv[1]);
             }
             motion.ref_idx_l0[i] = refs[0];
             motion.ref_idx_l1[i] = refs[1];
@@ -1661,31 +1693,27 @@ mod tests {
         writer.spatial_flags(&mbs, 1);
         writer.publish(&y, &c, &c, 1);
         assert!(pic.motion.get().is_none());
-        assert_eq!(pic.spatial_mask(0), Some(0b0101));
-        assert_eq!(pic.spatial_mask(1), Some(0b1111));
-        assert_eq!(pic.spatial_mask(6), None);
-        let direct = |p: &DecodedPicture, block| {
-            apply_spatial_direct_col_zero(
-                ([3, 5], [-2, 1], 0, 0, true, true),
-                Some(p),
-                0,
-                block,
-                true,
-                MbaffCtx {
-                    mbaff: false,
-                    mb_field_decoding: &[],
-                },
-                0,
-                false,
-            )
+        assert_eq!(pic.spatial_mask(0, 0), Some(0b0101));
+        assert_eq!(pic.spatial_mask(0, 1), Some(0b1111));
+        assert_eq!(pic.spatial_mask(3, 0), None);
+        for pic in [&*pic, &full] {
+            let masks = [0, 1].map(|column| pic.still_quadrants(0, column));
+            assert_eq!(masks, [Some(0b0101), Some(0b1111)]);
+        }
+        let still = |block| {
+            let mbaff = MbaffCtx {
+                mbaff: false,
+                mb_field_decoding: &[],
+            };
+            colocated_is_still(&full, 0, block, true, mbaff, 0, false)
         };
         for block in 0..16 {
-            assert_eq!(direct(&pic, block), direct(&full, block));
+            assert_eq!(still(block), 0b0101 >> (block / 4) & 1 != 0);
         }
         drop(writer);
-        assert_eq!(pic.spatial_mask(2), None);
-        assert_eq!(pic.spatial_mask(5), None);
-        assert_eq!(pic.spatial_mask(0), Some(0b0101));
+        assert_eq!(pic.spatial_mask(1, 0), None);
+        assert_eq!(pic.spatial_mask(2, 1), None);
+        assert_eq!(pic.spatial_mask(0, 0), Some(0b0101));
     }
 
     #[test]

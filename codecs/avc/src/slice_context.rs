@@ -53,13 +53,11 @@ pub(crate) struct SliceParams<'a> {
     pub cabac_init_idc: u32,
 }
 use crate::dpb::{DecodedPicture, PictureStructure};
+use crate::inter_mb::Around;
 use crate::intra_pred::{
     predict_chroma, predict_intra_16x16, predict_intra_4x4, predict_intra_8x8,
 };
-use crate::mv_pred::{
-    apply_spatial_direct_col_zero, derive_spatial_direct_base, derive_spatial_direct_blk,
-    derive_temporal_direct_blk, predict_mv_skip, ref_pic_safe, MbaffCtx, WeightContext,
-};
+use crate::mv_pred::WeightContext;
 use crate::neighbor::IntraAvail;
 use crate::pixel::Pixel;
 use crate::residual::BLOCK_INDEX_TO_OFFSET;
@@ -123,7 +121,6 @@ pub(crate) struct SliceContext<'a, P: Pixel = u8> {
     // Multi-slice boundary tracking
     pub mb_slice_id: &'a mut [u16],
     pub this_slice_id: u16,
-    pub fresh_motion: bool,
 
     // QP state (carried across MBs within a slice)
     pub prev_mb_qp: i32,
@@ -136,6 +133,8 @@ pub(crate) struct SliceContext<'a, P: Pixel = u8> {
     pub ly_offset: usize,
     pub lc_stride: usize,
     pub lc_offset: usize,
+    /// The MBs that the neighbours of blocks are in. Not set in MBAFF frames.
+    pub around: Around,
 
     /// True if this is a field picture (field_pic_flag=1). Used to select
     /// field coefficient scan order (spec Table 8-13).
@@ -246,15 +245,8 @@ fn sillage_skip_uses_only_the_requested_block() {
     }
 }
 
-/// Whether all blocks have the same reference index, without the call to
+/// Whether all blocks have the same motion vector, without the call to
 /// `memcmp` that comparing with an array of 16 can be.
-#[inline(always)]
-fn one_ref(refs: &[i8]) -> bool {
-    let first = refs[0];
-    refs.iter().fold(0, |d, r| d | (r ^ first)) == 0
-}
-
-/// Whether all blocks have the same motion vector, see [`one_ref`].
 #[inline(always)]
 fn one_mv(mvs: &[[i16; 2]]) -> bool {
     let [x, y] = mvs[0];
@@ -262,6 +254,36 @@ fn one_mv(mvs: &[[i16; 2]]) -> bool {
 }
 
 impl<P: Pixel> SliceContext<'_, P> {
+    /// Forget what a previous slice of the picture left about an MB, which
+    /// then has the defaults of [`MbRows::grow`](crate::decoder::MbRows::grow).
+    #[cold]
+    #[inline(never)]
+    pub(crate) fn forget_mb(&mut self, mb: usize) {
+        let blocks = mb * 16..mb * 16 + 16;
+        for counts in [&mut self.nc_cb, &mut self.nc_cr] {
+            counts[mb * 8..mb * 8 + 8].fill(0);
+        }
+        self.nc_luma[blocks.clone()].fill(0);
+        for mvs in [&mut self.mv_store_l0, &mut self.mv_store_l1] {
+            mvs[blocks.clone()].fill([0; 2]);
+        }
+        for refs in [&mut self.ref_idx_store_l0, &mut self.ref_idx_store_l1] {
+            refs[blocks.clone()].fill(-1);
+        }
+        for differences in [&mut self.mvd_store, &mut self.mvd_store_l1] {
+            differences[blocks.clone()].fill([0; 2]);
+        }
+        self.i4x4_modes[blocks.clone()].fill(2);
+        self.blk_is_direct[blocks].fill(false);
+        self.mb_info[mb] = Default::default();
+        self.mb_cbp[mb] = 0;
+        self.mb_chroma_pred[mb] = 0;
+        self.mb_is_8x8dct[mb] = false;
+        self.mb_skip[mb] = false;
+        self.mb_is_direct[mb] = false;
+        self.is_i16x16[mb] = false;
+    }
+
     /// I_PCM samples (spec 7.3.5): 256 luma, then the Cb and Cr samples
     /// of the MB, each from `next` (BitDepth bits as coded); monochrome
     /// chroma is mid-grey and not coded. Fails if `next` runs out.
@@ -361,9 +383,20 @@ impl<P: Pixel> SliceContext<'_, P> {
         )
     }
 
-    /// Set per-MB pixel layout (stride and y-offset) based on field/frame coding.
+    /// Set per-MB pixel layout (stride and y-offset) based on field/frame coding,
+    /// and where the neighbours are.
     /// Must be called at the start of each MB decode.
+    #[inline]
     pub(crate) fn set_mb_layout(&mut self, mb_idx: usize, mb_x: usize, mb_y: usize) {
+        if !self.mbaff {
+            self.around = Around::new(
+                mb_idx,
+                mb_x / 16,
+                self.mb_width as usize,
+                self.mb_slice_id,
+                self.this_slice_id,
+            );
+        }
         let w = self.stride;
         let cw = (self.width / 2) as usize;
         let sy = self.chroma_shift_y();
@@ -384,7 +417,6 @@ impl<P: Pixel> SliceContext<'_, P> {
             self.lc_stride = cw;
             self.lc_offset = (mb_y >> sy) * cw;
         }
-        let _ = mb_x; // mb_x not needed for layout, only mb_y
     }
 
     /// Returns MC parameters for the current field-coded or frame-coded MB.
@@ -516,15 +548,7 @@ impl<P: Pixel> SliceContext<'_, P> {
     #[inline]
     pub(crate) fn left_mb(&self, mb_idx: usize) -> Option<usize> {
         if !self.mbaff {
-            let mb_col = mb_idx % self.mb_width as usize;
-            if mb_col == 0 {
-                return None;
-            }
-            let left = mb_idx - 1;
-            if self.mb_slice_id[left] != self.this_slice_id {
-                return None;
-            }
-            Some(left)
+            self.around.left()
         } else {
             let pair_addr = mb_idx / 2;
             let pair_col = pair_addr % self.mb_width as usize;
@@ -559,14 +583,7 @@ impl<P: Pixel> SliceContext<'_, P> {
     #[inline]
     pub(crate) fn above_mb(&self, mb_idx: usize) -> Option<usize> {
         if !self.mbaff {
-            if mb_idx < self.mb_width as usize {
-                return None;
-            }
-            let above = mb_idx - self.mb_width as usize;
-            if self.mb_slice_id[above] != self.this_slice_id {
-                return None;
-            }
-            Some(above)
+            self.around.above()
         } else {
             let is_top = mb_idx.is_multiple_of(2);
             let pair_addr = mb_idx / 2;
@@ -700,7 +717,7 @@ impl<P: Pixel> SliceContext<'_, P> {
 
     // Progressive 8-bit 4:2:0 only. All other cases, including explicit
     // offsets and field parity changes, use the general MC path below.
-    fn stationary_skip(
+    pub(crate) fn stationary_skip(
         &mut self,
         x: usize,
         y: usize,
@@ -771,428 +788,6 @@ impl<P: Pixel> SliceContext<'_, P> {
             wa,
         );
         true
-    }
-
-    /// Decode a P-slice skip macroblock: median MV prediction, MC, no residual.
-    pub(crate) fn decode_p_skip_mb(
-        &mut self,
-        mb_idx: usize,
-        mb_x: usize,
-        mb_y: usize,
-        sp: &SliceParams,
-    ) {
-        let (mvp_x, mvp_y) = predict_mv_skip(
-            self.mv_store_l0,
-            self.ref_idx_store_l0,
-            mb_idx,
-            self.mb_width as usize,
-            self.mb_slice_id,
-            self.this_slice_id,
-            MbaffCtx {
-                mbaff: self.mbaff,
-                mb_field_decoding: self.mb_field_decoding,
-            },
-        );
-        let base = mb_idx * 16;
-        self.mv_store_l0[base..base + 16].fill([mvp_x, mvp_y]);
-        self.ref_idx_store_l0[base..base + 16].fill(0);
-        if let Some(ref_pic) = sp.ref_pic_list.first() {
-            if (mvp_x, mvp_y) == (0, 0) && !sp.monochrome {
-                let neutral = sp.use_weight != 1
-                    || sp.wctx.wt.is_none_or(|wt| {
-                        wt.l0.first().is_none_or(|r| {
-                            wt.luma_log2_weight_denom <= 7
-                                && wt.chroma_log2_weight_denom <= 7
-                                && r.luma_offset == 0
-                                && r.chroma_offset == [0; 2]
-                                && r.luma_weight == 1 << wt.luma_log2_weight_denom
-                                && r.chroma_weight == [1 << wt.chroma_log2_weight_denom; 2]
-                        })
-                    });
-                if neutral && self.stationary_skip(mb_x, mb_y, ref_pic, None, 64) {
-                    return;
-                }
-            }
-            self.predict_part(
-                mb_idx,
-                mb_x,
-                mb_y,
-                sp,
-                (0, 0, 16, 16),
-                Some((ref_pic, 0, [mvp_x, mvp_y])),
-                None,
-            );
-        }
-    }
-
-    /// Derive direct-mode MVs for all 16 4x4 blocks of a macroblock.
-    ///
-    /// Used by B_Skip, B_Direct_16x16, and B_Direct_8x8 sub-partitions.
-    /// True certifies that all 16 blocks were filled from one prediction.
-    pub(crate) fn derive_direct_mvs(
-        &mut self,
-        mb_idx: usize,
-        blk_start: usize,
-        blk_count: usize,
-        sp: &SliceParams,
-    ) -> bool {
-        let direct_spatial = sp.direct_spatial_mv_pred_flag;
-        // Spatial direct zeroes MVs from a still co-located block only when
-        // RefPicList1[0] is a short-term reference (spec 8.4.1.2.2)
-        let col_pic_spatial = sp
-            .ref_pic_list_l1
-            .first()
-            .filter(|_| !sp.long_term_l1.first().copied().unwrap_or(false))
-            .map(|p| p.as_ref());
-        let direct_8x8_inference_flag = sp.direct_8x8_inference_flag;
-        let current_poc = sp.current_poc;
-        let ref_pic_list_l0 = sp.ref_pic_list_l0;
-        let ref_pic_list_l1 = sp.ref_pic_list_l1;
-        // When direct_8x8_inference_flag is set, all 4 blocks within each 8x8
-        // group get the same result: the neighbor-derived MV/ref uses MB-level
-        // position (0,0), and the co-located lookup maps to the same representative
-        // block per 8x8 group. Derive once per group and fill all 4 sub-blocks.
-        if direct_spatial {
-            if direct_8x8_inference_flag && blk_count == 4 {
-                // Single 8x8 group: derive once, fill 4 blocks
-                let first_blk = blk_start;
-                let (mv_l0, mv_l1, ri_l0, ri_l1, _, _) = derive_spatial_direct_blk(
-                    self.mv_store_l0,
-                    self.ref_idx_store_l0,
-                    self.mv_store_l1,
-                    self.ref_idx_store_l1,
-                    mb_idx,
-                    self.mb_width as usize,
-                    col_pic_spatial,
-                    first_blk,
-                    self.mb_slice_id,
-                    self.this_slice_id,
-                    direct_8x8_inference_flag,
-                    MbaffCtx {
-                        mbaff: self.mbaff,
-                        mb_field_decoding: self.mb_field_decoding,
-                    },
-                    current_poc,
-                    self.bottom_field_flag,
-                );
-                let base = mb_idx * 16;
-                for blk in blk_start..blk_start + 4 {
-                    self.mv_store_l0[base + blk] = mv_l0;
-                    self.ref_idx_store_l0[base + blk] = ri_l0;
-                    self.mv_store_l1[base + blk] = mv_l1;
-                    self.ref_idx_store_l1[base + blk] = ri_l1;
-                }
-            } else if direct_8x8_inference_flag && blk_count == 16 {
-                // Full MB: the spatial neighbor-derived result is MB-invariant;
-                // only the co-located zero-MV refinement varies by 8x8 representative.
-                let base = mb_idx * 16;
-                let spatial_base = derive_spatial_direct_base(
-                    [
-                        (self.mv_store_l0, self.ref_idx_store_l0),
-                        (self.mv_store_l1, self.ref_idx_store_l1),
-                    ],
-                    mb_idx,
-                    self.mb_width as usize,
-                    self.mb_slice_id,
-                    self.this_slice_id,
-                    MbaffCtx {
-                        mbaff: self.mbaff,
-                        mb_field_decoding: self.mb_field_decoding,
-                    },
-                );
-                // Colocated refinement can only zero a vector with ref_idx 0.
-                let (m0, m1, r0, r1, _, _) = spatial_base;
-                if col_pic_spatial.is_none()
-                    || ((r0 != 0 || m0 == [0; 2]) && (r1 != 0 || m1 == [0; 2]))
-                {
-                    self.mv_store_l0[base..base + 16].fill(m0);
-                    self.mv_store_l1[base..base + 16].fill(m1);
-                    self.ref_idx_store_l0[base..base + 16].fill(r0);
-                    self.ref_idx_store_l1[base..base + 16].fill(r1);
-                    return true;
-                }
-                let col_pic = col_pic_spatial;
-                for group in 0..4 {
-                    let first_blk = group * 4;
-                    let (mv_l0, mv_l1, ri_l0, ri_l1, _, _) = apply_spatial_direct_col_zero(
-                        spatial_base,
-                        col_pic,
-                        mb_idx,
-                        first_blk,
-                        direct_8x8_inference_flag,
-                        MbaffCtx {
-                            mbaff: self.mbaff,
-                            mb_field_decoding: self.mb_field_decoding,
-                        },
-                        current_poc,
-                        self.bottom_field_flag,
-                    );
-                    for blk in first_blk..first_blk + 4 {
-                        self.mv_store_l0[base + blk] = mv_l0;
-                        self.ref_idx_store_l0[base + blk] = ri_l0;
-                        self.mv_store_l1[base + blk] = mv_l1;
-                        self.ref_idx_store_l1[base + blk] = ri_l1;
-                    }
-                }
-            } else {
-                // No inference flag: per-block derivation
-                for blk in blk_start..blk_start + blk_count {
-                    let (mv_l0, mv_l1, ri_l0, ri_l1, _, _) = derive_spatial_direct_blk(
-                        self.mv_store_l0,
-                        self.ref_idx_store_l0,
-                        self.mv_store_l1,
-                        self.ref_idx_store_l1,
-                        mb_idx,
-                        self.mb_width as usize,
-                        col_pic_spatial,
-                        blk,
-                        self.mb_slice_id,
-                        self.this_slice_id,
-                        direct_8x8_inference_flag,
-                        MbaffCtx {
-                            mbaff: self.mbaff,
-                            mb_field_decoding: self.mb_field_decoding,
-                        },
-                        current_poc,
-                        self.bottom_field_flag,
-                    );
-                    self.mv_store_l0[mb_idx * 16 + blk] = mv_l0;
-                    self.ref_idx_store_l0[mb_idx * 16 + blk] = ri_l0;
-                    self.mv_store_l1[mb_idx * 16 + blk] = mv_l1;
-                    self.ref_idx_store_l1[mb_idx * 16 + blk] = ri_l1;
-                }
-            }
-        } else {
-            let Some(col_pic) = ref_pic_list_l1.first() else {
-                return false; // malformed: temporal direct requires L1 ref list
-            };
-            if direct_8x8_inference_flag && blk_count == 4 {
-                let first_blk = blk_start;
-                let (mv_l0, mv_l1, ri_l0, ri_l1, _, _) = derive_temporal_direct_blk(
-                    col_pic,
-                    ref_pic_list_l0,
-                    sp.long_term_l0,
-                    (current_poc, sp.current_field_poc),
-                    mb_idx,
-                    first_blk,
-                    direct_8x8_inference_flag,
-                    MbaffCtx {
-                        mbaff: self.mbaff,
-                        mb_field_decoding: self.mb_field_decoding,
-                    },
-                    self.bottom_field_flag,
-                );
-                let base = mb_idx * 16;
-                for blk in blk_start..blk_start + 4 {
-                    self.mv_store_l0[base + blk] = mv_l0;
-                    self.ref_idx_store_l0[base + blk] = ri_l0;
-                    self.mv_store_l1[base + blk] = mv_l1;
-                    self.ref_idx_store_l1[base + blk] = ri_l1;
-                }
-            } else if direct_8x8_inference_flag && blk_count == 16 {
-                let base = mb_idx * 16;
-                for group in 0..4 {
-                    let first_blk = group * 4;
-                    let (mv_l0, mv_l1, ri_l0, ri_l1, _, _) = derive_temporal_direct_blk(
-                        col_pic,
-                        ref_pic_list_l0,
-                        sp.long_term_l0,
-                        (current_poc, sp.current_field_poc),
-                        mb_idx,
-                        first_blk,
-                        direct_8x8_inference_flag,
-                        MbaffCtx {
-                            mbaff: self.mbaff,
-                            mb_field_decoding: self.mb_field_decoding,
-                        },
-                        self.bottom_field_flag,
-                    );
-                    for blk in first_blk..first_blk + 4 {
-                        self.mv_store_l0[base + blk] = mv_l0;
-                        self.ref_idx_store_l0[base + blk] = ri_l0;
-                        self.mv_store_l1[base + blk] = mv_l1;
-                        self.ref_idx_store_l1[base + blk] = ri_l1;
-                    }
-                }
-            } else {
-                for blk in blk_start..blk_start + blk_count {
-                    let (mv_l0, mv_l1, ri_l0, ri_l1, _, _) = derive_temporal_direct_blk(
-                        col_pic,
-                        ref_pic_list_l0,
-                        sp.long_term_l0,
-                        (current_poc, sp.current_field_poc),
-                        mb_idx,
-                        blk,
-                        direct_8x8_inference_flag,
-                        MbaffCtx {
-                            mbaff: self.mbaff,
-                            mb_field_decoding: self.mb_field_decoding,
-                        },
-                        self.bottom_field_flag,
-                    );
-                    self.mv_store_l0[mb_idx * 16 + blk] = mv_l0;
-                    self.ref_idx_store_l0[mb_idx * 16 + blk] = ri_l0;
-                    self.mv_store_l1[mb_idx * 16 + blk] = mv_l1;
-                    self.ref_idx_store_l1[mb_idx * 16 + blk] = ri_l1;
-                }
-            }
-        }
-        false
-    }
-
-    /// Fast path for B-skip macroblocks whose direct-derived MV/ref state is uniform.
-    ///
-    /// This is bit-identical to the per-4x4 path because luma/chroma MC and
-    /// weighted prediction are pure per-pixel functions of absolute block
-    /// coordinates once the MV/ref tuple is identical for every 4x4 block.
-    fn try_decode_uniform_b_skip_mb(
-        &mut self,
-        mb_idx: usize,
-        mb_x: usize,
-        mb_y: usize,
-        sp: &SliceParams,
-        known_uniform: bool,
-    ) -> bool {
-        let base = mb_idx * 16;
-        let mv0 = self.mv_store_l0[base];
-        let mv1 = self.mv_store_l1[base];
-        let r0 = self.ref_idx_store_l0[base];
-        let r1 = self.ref_idx_store_l1[base];
-        let uniform = known_uniform
-            || one_ref(&self.ref_idx_store_l0[base..base + 16])
-                && one_ref(&self.ref_idx_store_l1[base..base + 16])
-                && one_mv(&self.mv_store_l0[base..base + 16])
-                && one_mv(&self.mv_store_l1[base..base + 16]);
-        if !uniform {
-            return false;
-        }
-
-        let bp0 = r0 >= 0;
-        let bp1 = r1 >= 0;
-        let ref_l0 = if bp0 {
-            match ref_pic_safe(sp.ref_pic_list_l0, self.frame_ref_idx(mb_idx, r0)) {
-                Some(pic) => Some(pic),
-                None => return true,
-            }
-        } else {
-            None
-        };
-        let ref_l1 = if bp1 {
-            match ref_pic_safe(sp.ref_pic_list_l1, self.frame_ref_idx(mb_idx, r1)) {
-                Some(pic) => Some(pic),
-                None => return true,
-            }
-        } else {
-            None
-        };
-
-        if mv0 == [0; 2] && mv1 == [0; 2] && !sp.monochrome && sp.use_weight != 1 {
-            let done = match (ref_l0, ref_l1) {
-                (Some(a), Some(b)) => {
-                    let wa = if sp.wctx.use_weight == 2 {
-                        sp.wctx
-                            .implicit_weights
-                            .get(r0 as usize)
-                            .and_then(|row| row.get(r1 as usize))
-                            .copied()
-                            .unwrap_or(32)
-                    } else {
-                        32
-                    };
-                    self.stationary_skip(mb_x, mb_y, a, Some(b), wa)
-                }
-                (Some(a), None) | (None, Some(a)) => self.stationary_skip(mb_x, mb_y, a, None, 64),
-                _ => false,
-            };
-            if done {
-                return true;
-            }
-        }
-        self.predict_part(
-            mb_idx,
-            mb_x,
-            mb_y,
-            sp,
-            (0, 0, 16, 16),
-            ref_l0.map(|pic| (&**pic, r0, mv0)),
-            ref_l1.map(|pic| (&**pic, r1, mv1)),
-        );
-
-        true
-    }
-
-    /// Decode a B-slice skip macroblock: spatial/temporal direct MV derivation,
-    /// per-4x4-block MC (luma + chroma), no residual.
-    pub(crate) fn decode_b_skip_mb(
-        &mut self,
-        mb_idx: usize,
-        mb_x: usize,
-        mb_y: usize,
-        sp: &SliceParams,
-    ) {
-        // Derive MVs per 4x4 block via spatial or temporal direct mode
-        let known_uniform = self.derive_direct_mvs(mb_idx, 0, 16, sp);
-
-        if self.try_decode_uniform_b_skip_mb(mb_idx, mb_x, mb_y, sp, known_uniform) {
-            self.mb_is_direct[mb_idx] = true;
-            self.blk_is_direct[mb_idx * 16..mb_idx * 16 + 16].fill(true);
-            return;
-        }
-
-        // Prediction partitions: one per 8x8 whose four 4x4 blocks share
-        // motion (always, with direct_8x8_inference), else one per 4x4
-        // (direct without it can give each 4x4 its own motion).
-        // (luma block, luma rectangle)
-        let mut cparts = [(0usize, (0usize, 0usize, 0usize, 0usize)); 16];
-        let mut n_cparts = 0;
-        for b8 in 0..4 {
-            let base = mb_idx * 16 + b8 * 4;
-            let same = (1..4).all(|k| {
-                self.mv_store_l0[base + k] == self.mv_store_l0[base]
-                    && self.mv_store_l1[base + k] == self.mv_store_l1[base]
-                    && self.ref_idx_store_l0[base + k] == self.ref_idx_store_l0[base]
-                    && self.ref_idx_store_l1[base + k] == self.ref_idx_store_l1[base]
-            });
-            if same {
-                cparts[n_cparts] = (b8 * 4, ((b8 % 2) * 8, (b8 / 2) * 8, 8, 8));
-                n_cparts += 1;
-            } else {
-                for (blk, &(row, col)) in BLOCK_INDEX_TO_OFFSET
-                    .iter()
-                    .enumerate()
-                    .skip(b8 * 4)
-                    .take(4)
-                {
-                    cparts[n_cparts] = (blk, (col, row, 4, 4));
-                    n_cparts += 1;
-                }
-            }
-        }
-        for &(luma_blk, rect) in &cparts[..n_cparts] {
-            let i = mb_idx * 16 + luma_blk;
-            let (r0, r1) = (self.ref_idx_store_l0[i], self.ref_idx_store_l1[i]);
-            let mut m0 = None;
-            let mut m1 = None;
-            if r0 >= 0 {
-                let Some(pic) = ref_pic_safe(sp.ref_pic_list_l0, self.frame_ref_idx(mb_idx, r0))
-                else {
-                    return;
-                };
-                m0 = Some((&**pic, r0, self.mv_store_l0[i]));
-            }
-            if r1 >= 0 {
-                let Some(pic) = ref_pic_safe(sp.ref_pic_list_l1, self.frame_ref_idx(mb_idx, r1))
-                else {
-                    return;
-                };
-                m1 = Some((&**pic, r1, self.mv_store_l1[i]));
-            }
-            self.predict_part(mb_idx, mb_x, mb_y, sp, rect, m0, m1);
-        }
-        self.mb_is_direct[mb_idx] = true;
-        for blk in 0..16 {
-            self.blk_is_direct[mb_idx * 16 + blk] = true;
-        }
     }
 
     /// Gather CABAC CBP neighbor context for a macroblock.

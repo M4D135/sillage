@@ -90,6 +90,7 @@ pub mod decoder;
 #[allow(dead_code)]
 mod dpb;
 pub mod error;
+mod inter_mb;
 mod inter_pred;
 mod intra_pred;
 mod mv_pred;
@@ -105,6 +106,8 @@ pub mod pps;
 #[cfg(not(feature = "dev-internals"))]
 #[allow(dead_code)]
 mod pps;
+#[cfg(test)]
+mod random_slices;
 #[cfg(feature = "profile")]
 pub mod profile;
 // SHA-256 is used by the golden-digest tests and the `bench_decode` example;

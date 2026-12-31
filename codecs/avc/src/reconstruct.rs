@@ -412,7 +412,7 @@ mod tests {
     }
 
     fn lists<const N: usize, const L: usize>(seed: &mut u64) -> [[u8; N]; L] {
-        if random(seed) % 2 == 0 {
+        if random(seed).is_multiple_of(2) {
             return [[16; N]; L];
         }
         [(); L].map(|_| [(); N].map(|_| (random(seed) as u8).max(1)))
@@ -435,7 +435,7 @@ mod tests {
             let (four, eight) = (lists(&mut seed), lists(&mut seed));
             let scales = ScaleTables::new(&four, &eight);
             let qp = (random(&mut seed) % 64) as i32;
-            let field = random(&mut seed) % 2 == 0;
+            let field = random(&mut seed).is_multiple_of(2);
             let list = random(&mut seed) as usize;
             let stride = 8 + i % 7;
             let first = i % 11;
@@ -472,9 +472,11 @@ mod tests {
             let mut quad = Quad::new();
             for n in 0..4 {
                 let kind = random(&mut seed);
-                let dc = (kind % 3 == 0).then(|| random(&mut seed) as i32 >> (kind >> 8 & 31));
+                let dc = kind
+                    .is_multiple_of(3)
+                    .then(|| random(&mut seed) as i32 >> (kind >> 8 & 31));
                 let skipped = usize::from(dc.is_some());
-                let coded = if kind % 4 == 0 {
+                let coded = if kind.is_multiple_of(4) {
                     Vec::new()
                 } else {
                     levels(&mut seed, 16 - skipped)

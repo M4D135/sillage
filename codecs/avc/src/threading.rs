@@ -681,6 +681,18 @@ mod tests {
     }
 
     #[test]
+    fn random_slices_match_serial_with_two_threads() {
+        for stream in crate::random_slices::streams() {
+            let nals = parse_annex_b(&stream);
+            let serial = decode_serial(&nals);
+            for rows in [false, true] {
+                let threaded = decode_threaded(&nals, 2, rows);
+                assert_same("random slices", &serial, &threaded);
+            }
+        }
+    }
+
+    #[test]
     fn complete_motion_table_matches_serial_with_two_threads() {
         compare_all(2, false);
     }

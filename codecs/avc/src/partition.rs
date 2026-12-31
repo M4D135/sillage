@@ -152,7 +152,7 @@ impl<P: Pixel> SliceContext<'_, P> {
                 };
                 let (r0, r1) = (m0.1 as usize, m1.1 as usize);
                 let frame = &mut *self.frame;
-                if weights.averages(r0, r1) {
+                if weights.share(r0, r1) == Some(32) {
                     a.luma::<false>((w, h), &mut frame.y, first, pitch);
                     b.luma::<true>((w, h), &mut frame.y, first, pitch);
                     let [u, v] = [&mut frame.u[..], &mut frame.v[..]];

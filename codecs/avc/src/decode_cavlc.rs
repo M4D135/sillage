@@ -6,12 +6,67 @@ use crate::bitstream::BitstreamReader;
 use crate::cavlc::parse_residual_block_cavlc;
 use crate::deblock::{MbInfo, MbType};
 use crate::error::DecodeError;
+use crate::inter_mb::CurrentMb;
 use crate::mv_pred::{predict_mv, predict_mv_sub, ref_pic_safe, MbaffCtx};
 use crate::neighbor::{compute_nc, predict_i4x4_mode};
 use crate::pixel::Pixel;
 use crate::reconstruct::{add_4x4, add_8x8, Level, Quad, Scaling};
 use crate::residual::{BLOCK_INDEX_TO_OFFSET, OFFSET_TO_BLOCK};
 use crate::slice_context::{SliceContext, SliceParams};
+
+/// B 16x8 and 8x16 MBs (spec Table 7-14), from mb_type 4 on: partition size
+/// and per-partition pred direction, as
+/// (part_w, part_h, [(pred_l0_0, pred_l1_0), (pred_l0_1, pred_l1_1)]).
+#[rustfmt::skip]
+#[allow(clippy::type_complexity)]
+pub(crate) const B_PART_TABLE: [(usize, usize, [(bool, bool); 2]); 18] = [
+    // mb_type 4-5: B_L0_L0
+    (16, 8, [(true,false),(true,false)]),  // 4
+    (8, 16, [(true,false),(true,false)]),  // 5
+    // mb_type 6-7: B_L1_L1
+    (16, 8, [(false,true),(false,true)]), // 6
+    (8, 16, [(false,true),(false,true)]), // 7
+    // mb_type 8-9: B_L0_L1
+    (16, 8, [(true,false),(false,true)]), // 8
+    (8, 16, [(true,false),(false,true)]), // 9
+    // mb_type 10-11: B_L1_L0
+    (16, 8, [(false,true),(true,false)]), // 10
+    (8, 16, [(false,true),(true,false)]), // 11
+    // mb_type 12-13: B_L0_Bi
+    (16, 8, [(true,false),(true,true)]),  // 12
+    (8, 16, [(true,false),(true,true)]),  // 13
+    // mb_type 14-15: B_L1_Bi
+    (16, 8, [(false,true),(true,true)]),  // 14
+    (8, 16, [(false,true),(true,true)]),  // 15
+    // mb_type 16-17: B_Bi_L0
+    (16, 8, [(true,true),(true,false)]),  // 16
+    (8, 16, [(true,true),(true,false)]),  // 17
+    // mb_type 18-19: B_Bi_L1
+    (16, 8, [(true,true),(false,true)]),  // 18
+    (8, 16, [(true,true),(false,true)]),  // 19
+    // mb_type 20-21: B_Bi_Bi
+    (16, 8, [(true,true),(true,true)]),   // 20
+    (8, 16, [(true,true),(true,true)]),   // 21
+];
+
+/// Sub-MBs of B_8x8 MBs by sub_mb_type (spec Table 7-18), as
+/// (sub_w, sub_h, pred_l0, pred_l1).
+#[rustfmt::skip]
+pub(crate) const B_SUB_TABLE: [(usize, usize, bool, bool); 13] = [
+    (8, 8, false, false), // 0: B_Direct_8x8
+    (8, 8, true, false),  // 1: B_L0_8x8
+    (8, 8, false, true),  // 2: B_L1_8x8
+    (8, 8, true, true),   // 3: B_Bi_8x8
+    (8, 4, true, false),  // 4: B_L0_8x4
+    (4, 8, true, false),  // 5: B_L0_4x8
+    (8, 4, false, true),  // 6: B_L1_8x4
+    (4, 8, false, true),  // 7: B_L1_4x8
+    (8, 4, true, true),   // 8: B_Bi_8x4
+    (4, 8, true, true),   // 9: B_Bi_4x8
+    (4, 4, true, false),  // 10: B_L0_4x4
+    (4, 4, false, true),  // 11: B_L1_4x4
+    (4, 4, true, true),   // 12: B_Bi_4x4
+];
 
 impl<P: Pixel> SliceContext<'_, P> {
     /// Parse the 4x4 luma block `blk`, with room for `room` levels. They go
@@ -140,6 +195,11 @@ impl<P: Pixel> SliceContext<'_, P> {
             (raw_mb_type - inter_limit, false)
         };
         if is_inter && sp.is_b_slice {
+            let mb = CurrentMb {
+                index: mb_idx,
+                x: mb_x,
+                y: mb_y,
+            };
             // Field MBs in MBAFF address each frame reference as two fields
             let num_ref_l0 = self.effective_num_ref(mb_idx, sp.num_ref_idx_l0_active);
             let num_ref_l1 = self.effective_num_ref(mb_idx, sp.num_ref_idx_l1_active);
@@ -231,7 +291,7 @@ impl<P: Pixel> SliceContext<'_, P> {
                     if !sp.direct_8x8_inference_flag {
                         no_sub_less_8x8_b = false;
                     }
-                    self.derive_direct_mvs(mb_idx, 0, 16, sp);
+                    self.derive_direct_motion(mb, 0b1111, sp);
                     // Build sub_parts for MC, coalescing blocks with identical MVs/refs
                     // per 8x8 sub-block (spec 8.4.1.2.1: direct mode applied per 8x8)
                     let base = mb_idx * 16;
@@ -367,39 +427,6 @@ impl<P: Pixel> SliceContext<'_, P> {
                 }
                 4..=21 => {
                     // B 16x8/8x16 variants (Table 7-11)
-                    // Each type specifies partition size and per-partition pred direction
-                    // Format: (part_w, part_h, [(pred_l0_0, pred_l1_0), (pred_l0_1, pred_l1_1)])
-                    #[rustfmt::skip]
-                        #[allow(clippy::type_complexity)]
-                        const B_PART_TABLE: [(usize, usize, [(bool, bool); 2]); 18] = [
-                            // mb_type 4-5: B_L0_L0
-                            (16, 8, [(true,false),(true,false)]),  // 4
-                            (8, 16, [(true,false),(true,false)]),  // 5
-                            // mb_type 6-7: B_L1_L1
-                            (16, 8, [(false,true),(false,true)]), // 6
-                            (8, 16, [(false,true),(false,true)]), // 7
-                            // mb_type 8-9: B_L0_L1
-                            (16, 8, [(true,false),(false,true)]), // 8
-                            (8, 16, [(true,false),(false,true)]), // 9
-                            // mb_type 10-11: B_L1_L0
-                            (16, 8, [(false,true),(true,false)]), // 10
-                            (8, 16, [(false,true),(true,false)]), // 11
-                            // mb_type 12-13: B_L0_Bi
-                            (16, 8, [(true,false),(true,true)]),  // 12
-                            (8, 16, [(true,false),(true,true)]),  // 13
-                            // mb_type 14-15: B_L1_Bi
-                            (16, 8, [(false,true),(true,true)]),  // 14
-                            (8, 16, [(false,true),(true,true)]),  // 15
-                            // mb_type 16-17: B_Bi_L0
-                            (16, 8, [(true,true),(true,false)]),  // 16
-                            (8, 16, [(true,true),(true,false)]),  // 17
-                            // mb_type 18-19: B_Bi_L1
-                            (16, 8, [(true,true),(false,true)]),  // 18
-                            (8, 16, [(true,true),(false,true)]),  // 19
-                            // mb_type 20-21: B_Bi_Bi
-                            (16, 8, [(true,true),(true,true)]),   // 20
-                            (8, 16, [(true,true),(true,true)]),   // 21
-                        ];
                     let entry = B_PART_TABLE[(mb_type - 4) as usize];
                     let (part_w, part_h) = (entry.0, entry.1);
                     let pred_flags = entry.2;
@@ -531,24 +558,6 @@ impl<P: Pixel> SliceContext<'_, P> {
                 22 => {
                     // B_8x8: 4 sub-MBs, each with its own sub_mb_type
                     // Table 7-17: sub_mb_type 0-12
-                    // Format: (sub_w, sub_h, pred_l0, pred_l1)
-                    #[rustfmt::skip]
-                        const B_SUB_TABLE: [(usize, usize, bool, bool); 13] = [
-                            (8, 8, false, false), // 0: B_Direct_8x8
-                            (8, 8, true, false),  // 1: B_L0_8x8
-                            (8, 8, false, true),  // 2: B_L1_8x8
-                            (8, 8, true, true),   // 3: B_Bi_8x8
-                            (8, 4, true, false),  // 4: B_L0_8x4
-                            (4, 8, true, false),  // 5: B_L0_4x8
-                            (8, 4, false, true),  // 6: B_L1_8x4
-                            (4, 8, false, true),  // 7: B_L1_4x8
-                            (8, 4, true, true),   // 8: B_Bi_8x4
-                            (4, 8, true, true),   // 9: B_Bi_4x8
-                            (4, 4, true, false),  // 10: B_L0_4x4
-                            (4, 4, false, true),  // 11: B_L1_4x4
-                            (4, 4, true, true),   // 12: B_Bi_4x4
-                        ];
-
                     let sub_mb_origins = [(0, 0), (0, 8), (8, 0), (8, 8)];
                     let mut sub_mb_types = [0u32; 4];
                     for smt in &mut sub_mb_types {
@@ -664,7 +673,7 @@ impl<P: Pixel> SliceContext<'_, P> {
                     // Derive B_Direct_8x8 MVs per 4x4 block BEFORE MVD parsing
                     for layout in &layouts {
                         if sub_mb_types[layout.smb] == 0 {
-                            self.derive_direct_mvs(mb_idx, layout.smb * 4, 4, sp);
+                            self.derive_direct_motion(mb, 1 << layout.smb, sp);
                         }
                     }
 

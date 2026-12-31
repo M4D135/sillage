@@ -324,10 +324,14 @@ impl BitWriter {
 
     /// Zero bits up to the next byte boundary.
     pub(crate) fn align(&mut self) -> &mut Self {
-        while !self.bits.is_multiple_of(8) {
+        while !self.is_aligned() {
             self.u(1, 0);
         }
         self
+    }
+
+    pub(crate) fn is_aligned(&self) -> bool {
+        self.bits.is_multiple_of(8)
     }
 
     /// The RBSP: the bits written, a stop bit and zero bits to a byte.
@@ -336,6 +340,22 @@ impl BitWriter {
         while !self.bits.is_multiple_of(8) {
             self.u(1, 0);
         }
+        self.bits = 0;
         core::mem::take(&mut self.bytes)
+    }
+}
+
+/// Append a NAL unit to a stream in Annex B format.
+#[cfg(test)]
+pub(crate) fn add_nal(stream: &mut alloc::vec::Vec<u8>, header: u8, rbsp: alloc::vec::Vec<u8>) {
+    stream.extend_from_slice(&[0, 0, 0, 1, header]);
+    let mut zeros = 0;
+    for byte in rbsp {
+        if zeros >= 2 && byte <= 3 {
+            stream.push(3);
+            zeros = 0;
+        }
+        zeros = if byte == 0 { zeros + 1 } else { 0 };
+        stream.push(byte);
     }
 }

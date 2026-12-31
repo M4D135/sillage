@@ -9,6 +9,7 @@ use crate::dpb::{
     DecodedPicture, Dpb, Motion, PictureMeta, PictureStructure, PictureWriter, ReferenceStatus,
 };
 use crate::error::DecodeError;
+use crate::inter_mb::{Around, CurrentMb};
 use crate::mv_pred::WeightContext;
 use crate::nal::{NalUnit, NalUnitType};
 use crate::pixel::Pixel;
@@ -1147,10 +1148,6 @@ fn run_slice_px<P: Pixel>(
 
     let stride = coded_width as usize;
     let mbaff = header.mbaff_frame_flag;
-    let mut mb_ly_stride = stride;
-    let mut mb_ly_offset = 0usize;
-    let mut mb_lc_stride = (coded_width / 2) as usize;
-    let mut mb_lc_offset = 0usize;
 
     // Macro to construct a SliceContext from the local variables.
     // Used at each call site that delegates to a SliceContext method.
@@ -1185,15 +1182,15 @@ fn run_slice_px<P: Pixel>(
                 is_i16x16: &mut is_i16x16,
                 mb_slice_id: &mut mb_slice_id,
                 this_slice_id,
-                fresh_motion: !is_continuation,
                 prev_mb_qp,
                 last_qp_delta_nonzero,
                 mbaff,
                 mb_field_decoding: &mut _mb_field_decoding,
-                ly_stride: mb_ly_stride,
-                ly_offset: mb_ly_offset,
-                lc_stride: mb_lc_stride,
-                lc_offset: mb_lc_offset,
+                ly_stride: stride,
+                ly_offset: 0,
+                lc_stride: (coded_width / 2) as usize,
+                lc_offset: 0,
+                around: Around::NONE,
                 field_pic_flag: is_field_pic,
                 bottom_field_flag: header.bottom_field_flag,
             }
@@ -1247,6 +1244,9 @@ fn run_slice_px<P: Pixel>(
     let mut fin_from = mb_idx;
     let unit_len = deblock_unit_len(mb_width as usize, mbaff);
     let mut stored = rows.mb_info.len();
+    // Previous slices reached these MBs, so they can have decoded some that
+    // are in this slice too, as when parts of a damaged stream come twice.
+    let covered = stored;
     'slice: while mb_idx < total_mbs {
         if mb_idx >= stored {
             stored = ((mb_idx / unit_len + 1) * unit_len).min(total_mbs);
@@ -1286,6 +1286,9 @@ fn run_slice_px<P: Pixel>(
 
         // Stamp this MB with the current slice ID for boundary detection
         mb_slice_id[mb_idx] = this_slice_id;
+        if mb_idx < covered {
+            make_ctx!().forget_mb(mb_idx);
+        }
         // MBAFF: a pair's mb_field_decoding_flag defaults to the inferred
         // value (spec 7.4.4: left pair in the same slice, else the pair
         // above, else frame). It is used as is when neither MB of the pair
@@ -1353,6 +1356,9 @@ fn run_slice_px<P: Pixel>(
                     }
                     mb_idx += 1;
                     ctx.mb_slice_id[mb_idx] = this_slice_id;
+                    if mb_idx < covered {
+                        ctx.forget_mb(mb_idx);
+                    }
                 }
                 prev_mb_qp = ctx.prev_mb_qp;
                 last_qp_delta_nonzero = ctx.last_qp_delta_nonzero;
@@ -1383,27 +1389,19 @@ fn run_slice_px<P: Pixel>(
                 if mbaff && mb_idx.is_multiple_of(2) && mb_skip_run == 0 {
                     _mb_field_decoding[mb_idx / 2] = reader.read_bit()? != 0;
                 }
-                // Set layout for skip MBs (field_flag already known)
                 {
+                    #[cfg(feature = "profile")]
+                    let _profile_timer =
+                        crate::profile::PhaseTimer::start(crate::profile::Phase::MbDecode);
                     let mut ctx = make_ctx!();
+                    // Set layout for skip MBs (field_flag already known)
                     ctx.set_mb_layout(mb_idx, mb_x, mb_y);
-                    mb_ly_stride = ctx.ly_stride;
-                    mb_ly_offset = ctx.ly_offset;
-                    mb_lc_stride = ctx.lc_stride;
-                    mb_lc_offset = ctx.lc_offset;
-                }
-                if is_p_slice {
-                    // P_Skip: MV = median predictor, ref_idx = 0, no residual
-                    #[cfg(feature = "profile")]
-                    let _profile_timer =
-                        crate::profile::PhaseTimer::start(crate::profile::Phase::MbDecode);
-                    make_ctx!().decode_p_skip_mb(mb_idx, mb_x, mb_y, &params);
-                } else {
-                    // B_Skip: spatial/temporal direct MV + MC, no residual
-                    #[cfg(feature = "profile")]
-                    let _profile_timer =
-                        crate::profile::PhaseTimer::start(crate::profile::Phase::MbDecode);
-                    make_ctx!().decode_b_skip_mb(mb_idx, mb_x, mb_y, &params);
+                    let mb = CurrentMb {
+                        index: mb_idx,
+                        x: mb_x,
+                        y: mb_y,
+                    };
+                    ctx.decode_skip_mb(mb, &params);
                 }
                 rows.mb_info[mb_idx] = MbInfo {
                     mb_type: MbType::Inter,
@@ -4187,20 +4185,9 @@ mod tests {
     /// redundant_pic_cnt_present_flag: an I_PCM IDR picture filled with
     /// `primary`, then a redundant copy filled with `redundant`.
     fn redundant_picture_stream(primary: u8, redundant: u8) -> Vec<u8> {
-        use crate::bitstream::BitWriter;
+        use crate::bitstream::{add_nal, BitWriter};
         let mut stream = Vec::new();
-        let mut nal = |header: u8, rbsp: Vec<u8>| {
-            stream.extend_from_slice(&[0, 0, 0, 1, header]);
-            let mut zeros = 0;
-            for byte in rbsp {
-                if zeros >= 2 && byte <= 3 {
-                    stream.push(3);
-                    zeros = 0;
-                }
-                zeros = if byte == 0 { zeros + 1 } else { 0 };
-                stream.push(byte);
-            }
-        };
+        let mut nal = |header: u8, rbsp: Vec<u8>| add_nal(&mut stream, header, rbsp);
         nal(0x67, crate::sps::tests::baseline_sps(0, 0, 2, 1));
         let mut pps = BitWriter::default();
         pps.ue(0)
@@ -4253,6 +4240,93 @@ mod tests {
             frames.extend(threaded.flush());
             assert_eq!(frames.len(), 1);
             assert!(frames[0].y.iter().all(|&v| v == 0x80));
+        }
+    }
+
+    /// An MB that doesn't move is a copy only if its explicit weights change
+    /// nothing, those of luma and those of chroma.
+    #[test]
+    fn test_still_mbs_are_weighted() {
+        use crate::bitstream::{add_nal, BitWriter};
+        // Denominators of luma and chroma weights, as powers of 2
+        const DENOMS: [u32; 2] = [5, 4];
+        let pcm: Vec<u8> = (0..384u32).map(|i| (i * 37 % 200 + 20) as u8).collect();
+        // Weight and offset of luma, then of Cb and Cr
+        for (luma, chroma) in [
+            (None, None),
+            (Some([(32, 0)]), Some([(16, 0), (16, 0)])),
+            (Some([(40, -3)]), None),
+            (None, Some([(12, 0), (16, 0)])),
+            (None, Some([(16, 0), (16, 7)])),
+        ] {
+            let mut stream = Vec::new();
+            add_nal(
+                &mut stream,
+                0x67,
+                crate::sps::tests::baseline_sps(0, 0, 2, 1),
+            );
+            let mut w = BitWriter::default();
+            // weighted_pred_flag and deblocking_filter_control_present_flag
+            w.ue(0).ue(0).u(2, 0).ue(0).ue(0).ue(0).u(1, 1).u(2, 0);
+            w.se(0).se(0).se(0).u(1, 1).u(2, 0);
+            add_nal(&mut stream, 0x68, w.finish());
+            // An I_PCM IDR picture
+            w.ue(0).ue(7).ue(0).u(4, 0).ue(0).u(2, 0).se(0).ue(1);
+            w.ue(25).align();
+            for &sample in &pcm {
+                w.u(8, u32::from(sample));
+            }
+            add_nal(&mut stream, 0x65, w.finish());
+            // A P picture with weights, whose only MB is skipped
+            w.ue(0).ue(5).ue(0).u(4, 1).u(2, 0);
+            w.ue(DENOMS[0]).ue(DENOMS[1]);
+            let tables = [
+                luma.as_ref().map(|t| &t[..]),
+                chroma.as_ref().map(|t| &t[..]),
+            ];
+            for table in tables {
+                w.u(1, u32::from(table.is_some()));
+                for &(weight, offset) in table.unwrap_or_default() {
+                    w.se(weight).se(offset);
+                }
+            }
+            w.se(0).ue(1).ue(1);
+            add_nal(&mut stream, 0x01, w.finish());
+
+            let weighted = |i: usize| {
+                let sample = i32::from(pcm[i]);
+                let is_chroma = usize::from(i >= 256);
+                let table = tables[is_chroma].map(|t| t[i.saturating_sub(256) / 64]);
+                table.map_or(pcm[i], |(weight, offset)| {
+                    let denom = DENOMS[is_chroma];
+                    let product = sample * weight + (1 << (denom - 1));
+                    ((product >> denom) + offset).clamp(0, 255) as u8
+                })
+            };
+            let expected: Vec<u8> = (0..384).map(weighted).collect();
+            let check = |frames: Vec<Frame>| {
+                assert_eq!(frames.len(), 2);
+                let planes = |f: &Frame| [&f.y[..], &f.u[..], &f.v[..]].concat();
+                assert_eq!(planes(&frames[0]), pcm);
+                assert_eq!(planes(&frames[1]), expected, "{luma:?} {chroma:?}");
+            };
+            let mut decoder = Decoder::new();
+            let mut frames = Vec::new();
+            for nal in parse_annex_b(&stream) {
+                frames.extend(decoder.decode_nal(&nal).unwrap());
+            }
+            frames.extend(decoder.flush());
+            check(frames);
+            #[cfg(feature = "std")]
+            {
+                let mut threaded = crate::threading::ThreadedDecoder::new(2);
+                let mut frames = Vec::new();
+                for nal in parse_annex_b(&stream) {
+                    frames.extend(threaded.decode_nal(&nal).unwrap());
+                }
+                frames.extend(threaded.flush());
+                check(frames);
+            }
         }
     }
 

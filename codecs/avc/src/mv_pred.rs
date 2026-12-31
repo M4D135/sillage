@@ -14,7 +14,7 @@ use crate::slice::PredWeightTable;
 pub(crate) type DirectMvResult = ([i16; 2], [i16; 2], i8, i8, bool, bool);
 
 #[inline]
-fn median_mv(a: [i16; 2], b: [i16; 2], c: [i16; 2]) -> [i16; 2] {
+pub(crate) fn median_mv(a: [i16; 2], b: [i16; 2], c: [i16; 2]) -> [i16; 2] {
     // Clamp C between A and B, independently on each axis. No addition
     // or subtraction, including at the limits of signed motion vectors.
     let axis = |k: usize| a[k].min(b[k]).max(a[k].max(b[k]).min(c[k]));
@@ -219,18 +219,18 @@ impl MbWeights<'_> {
         })
     }
 
-    /// Whether the prediction from these two pictures is their plain mean.
-    /// The explicit weights that come down to it aren't told apart.
+    /// Weight of the first of these two pictures out of 64, the second having
+    /// the rest. `None` with explicit weights, which aren't of this kind.
     #[inline]
-    pub(crate) fn averages(&self, ref_idx_l0: usize, ref_idx_l1: usize) -> bool {
+    pub(crate) fn share(&self, ref_idx_l0: usize, ref_idx_l1: usize) -> Option<i32> {
         let weights = match (self.ctx.use_weight, self.field) {
-            (1, _) => return self.ctx.wt.is_none(),
+            (1, _) => return self.ctx.wt.is_none().then_some(32),
             (2, Some(parity)) => &self.ctx.implicit_weights_field[parity][..],
             (2, None) => self.ctx.implicit_weights,
-            _ => return true,
+            _ => return Some(32),
         };
         let w0 = weights.get(ref_idx_l0).and_then(|row| row.get(ref_idx_l1));
-        w0.is_none_or(|&w0| w0 == 32)
+        Some(w0.copied().unwrap_or(32))
     }
 
     /// Apply weighted uni-prediction in place. No-op if use_weight != 1.
@@ -615,47 +615,6 @@ pub(crate) fn predict_mv_skip(
     )
 }
 
-/// Derive spatial direct mode MVs with per-4x4-block co-located check.
-#[allow(clippy::type_complexity, clippy::too_many_arguments)]
-pub(crate) fn derive_spatial_direct_blk(
-    mv_store_l0: &[[i16; 2]],
-    ref_idx_store_l0: &[i8],
-    mv_store_l1: &[[i16; 2]],
-    ref_idx_store_l1: &[i8],
-    mb_idx: usize,
-    mb_width: usize,
-    col_pic: Option<&DecodedPicture>,
-    col_blk: usize,
-    mb_slice_id: &[u16],
-    cur_slice_id: u16,
-    direct_8x8_inference_flag: bool,
-    mctx: MbaffCtx,
-    cur_poc: i32,
-    cur_bottom: bool,
-) -> DirectMvResult {
-    let base = derive_spatial_direct_base(
-        [
-            (mv_store_l0, ref_idx_store_l0),
-            (mv_store_l1, ref_idx_store_l1),
-        ],
-        mb_idx,
-        mb_width,
-        mb_slice_id,
-        cur_slice_id,
-        mctx,
-    );
-    apply_spatial_direct_col_zero(
-        base,
-        col_pic,
-        mb_idx,
-        col_blk,
-        direct_8x8_inference_flag,
-        mctx,
-        cur_poc,
-        cur_bottom,
-    )
-}
-
 /// How the current picture and its co-located picture are coded (spec
 /// Table 8-6), for mapping references and vertical motion.
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -991,98 +950,28 @@ pub(crate) fn derive_spatial_direct_base(
     )
 }
 
-/// Apply spatial direct colocated zero-MV refinement to an already-derived base result.
-///
-/// Only the colocated block lookup depends on `col_blk`; the spatial median/ref result
-/// is unchanged across 8x8 representatives within the same macroblock.
-#[allow(clippy::too_many_arguments)]
-pub(crate) fn apply_spatial_direct_col_zero(
-    base: DirectMvResult,
-    col_pic: Option<&DecodedPicture>,
+/// Whether the block co-located with block `blk` of MB `mb_idx` stops those in
+/// spatial direct mode (colZeroFlag, spec 8.4.1.2.2). `col_pic` is
+/// RefPicList1[0], a short-term reference.
+pub(crate) fn colocated_is_still(
+    col_pic: &DecodedPicture,
     mb_idx: usize,
-    col_blk: usize,
+    blk: usize,
     direct_8x8_inference_flag: bool,
     mctx: MbaffCtx,
     cur_poc: i32,
     cur_bottom: bool,
-) -> DirectMvResult {
-    let (mut mv_l0, mut mv_l1, ref_idx_l0, ref_idx_l1, pred_l0, pred_l1) = base;
-
-    // Co-located zero-MV refinement (spec 8.4.1.2.2):
-    // Derive mvCol/refIdxCol from the co-located partition in ColPic (= RefPicList1[0]):
-    //   - If co-located PredFlagL0 = 1: use L0 MV/ref
-    //   - If co-located PredFlagL0 = 0 (L1-only, e.g. B_L1_16x16): use L1 MV/ref
-    // Then colZeroFlag = 1 if refIdxCol maps to the same picture as
-    // RefPicList0[0] and |mvCol| <= 1 in both components.
-    // When colZeroFlag is set, zero out spatial MVs for lists where ref_idx == 0.
-    // When direct_8x8_inference_flag is set, use the representative 4x4 block
-    // per 8x8 group (same mapping as temporal direct).
-    if let Some(col_pic) = col_pic {
-        if (ref_idx_l0 != 0 || mv_l0 == [0; 2]) && (ref_idx_l1 != 0 || mv_l1 == [0; 2]) {
-            return base;
-        }
-        if direct_8x8_inference_flag && !mctx.mbaff && col_blk < 16 {
-            if let Some(mask) = col_pic.spatial_mask(mb_idx) {
-                if mask & (1 << (col_blk / 4)) != 0 {
-                    if ref_idx_l0 == 0 {
-                        mv_l0 = [0; 2];
-                    }
-                    if ref_idx_l1 == 0 {
-                        mv_l1 = [0; 2];
-                    }
-                }
-                return (mv_l0, mv_l1, ref_idx_l0, ref_idx_l1, pred_l0, pred_l1);
-            }
-        }
-        let (col, col_pos, _) = locate_colocated(
-            col_pic,
-            mb_idx,
-            col_blk,
-            direct_8x8_inference_flag,
-            mctx,
-            cur_poc,
-            cur_bottom,
-        );
-        // Co-located motion data is only final once the whole picture is.
-        let col_motion = col.motion();
-        if col_pos < col_motion.ref_idx_l0.len() && !col.is_intra {
-            let col_ref_l0 = col_motion.ref_idx_l0[col_pos];
-            // Determine which co-located MV to use for the zero check:
-            // If co-located has L0 prediction (ref_idx_l0 >= 0): use L0 MV/ref
-            // If co-located is L1-only (ref_idx_l0 < 0): use L1 MV/ref per spec
-            let col_zero = if col_ref_l0 == 0 {
-                let col_mv = if col_pos < col_motion.mv_l0.len() {
-                    col_motion.mv_l0[col_pos]
-                } else {
-                    [0, 0]
-                };
-                col_mv[0].abs() <= 1 && col_mv[1].abs() <= 1
-            } else if col_ref_l0 < 0
-                && col_pos < col_motion.ref_idx_l1.len()
-                && col_motion.ref_idx_l1[col_pos] == 0
-            {
-                let col_mv_l1 = if col_pos < col_motion.mv_l1.len() {
-                    col_motion.mv_l1[col_pos]
-                } else {
-                    [0, 0]
-                };
-                col_mv_l1[0].abs() <= 1 && col_mv_l1[1].abs() <= 1
-            } else {
-                false
-            };
-
-            if col_zero {
-                if ref_idx_l0 == 0 {
-                    mv_l0 = [0, 0];
-                }
-                if ref_idx_l1 == 0 {
-                    mv_l1 = [0, 0];
-                }
-            }
-        }
-    }
-
-    (mv_l0, mv_l1, ref_idx_l0, ref_idx_l1, pred_l0, pred_l1)
+) -> bool {
+    let (col, at, _) = locate_colocated(
+        col_pic,
+        mb_idx,
+        blk,
+        direct_8x8_inference_flag,
+        mctx,
+        cur_poc,
+        cur_bottom,
+    );
+    !col.is_intra && col.motion().is_still(at)
 }
 
 /// Derive temporal direct mode MVs for 4x4 block `blk` of `mb_idx` (spec
