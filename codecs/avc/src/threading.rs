@@ -381,7 +381,10 @@ impl ThreadedDecoder {
             pic_order_cnt,
             field_poc,
             mb_width: first.mb_width,
-            is_intra: last.header.slice_type == SliceType::I,
+            is_intra: open
+                .slices
+                .iter()
+                .all(|slice| slice.header.slice_type == SliceType::I),
             structure: if last.header.field_pic_flag {
                 if last.header.bottom_field_flag {
                     PictureStructure::BottomField

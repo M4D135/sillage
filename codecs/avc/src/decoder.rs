@@ -237,7 +237,8 @@ pub(crate) struct PictureState {
     pub(crate) mmco_ops: Vec<(u32, u32)>,
     pub(crate) adaptive_ref_pic_marking: bool,
     pub(crate) long_term_reference_flag: bool,
-    pub(crate) is_intra_slice: bool,
+    /// Whether all its slices so far are I slices.
+    pub(crate) is_intra: bool,
     /// Deblocking settings of each slice so far, indexed by slice ID
     /// (each MB is filtered as its own slice says, spec 8.7).
     pub(crate) slice_deblock: Vec<deblock::SliceDeblock>,
@@ -1046,7 +1047,7 @@ fn run_slice_px<P: Pixel>(
             mmco_ops: header.mmco_ops.clone(),
             adaptive_ref_pic_marking: header.adaptive_ref_pic_marking,
             long_term_reference_flag: header.long_term_reference_flag,
-            is_intra_slice: header.slice_type == SliceType::I,
+            is_intra: true,
             slice_deblock: Vec::new(),
             chroma_qp_index_offset: pps.chroma_qp_index_offset,
             second_chroma_qp_index_offset: pps.second_chroma_qp_index_offset,
@@ -1086,7 +1087,7 @@ fn run_slice_px<P: Pixel>(
         mmco_ops: _ps_mmco_ops,
         adaptive_ref_pic_marking: _,
         long_term_reference_flag: _ps_lt_ref_flag,
-        is_intra_slice: _ps_is_intra,
+        is_intra,
         mut slice_deblock,
         chroma_qp_index_offset: ps_chroma_qp_offset,
         second_chroma_qp_index_offset: ps_second_chroma_qp_offset,
@@ -1505,7 +1506,7 @@ fn run_slice_px<P: Pixel>(
         mmco_ops: header.mmco_ops.clone(),
         adaptive_ref_pic_marking: header.adaptive_ref_pic_marking,
         long_term_reference_flag: header.long_term_reference_flag,
-        is_intra_slice: header.slice_type == SliceType::I,
+        is_intra: is_intra && header.slice_type == SliceType::I,
         slice_deblock,
         chroma_qp_index_offset: ps_chroma_qp_offset,
         second_chroma_qp_index_offset: ps_second_chroma_qp_offset,
@@ -1554,7 +1555,7 @@ pub(crate) fn picture_meta(ps: &PictureState) -> PictureMeta {
         pic_order_cnt,
         field_poc,
         mb_width: ps.mb_width,
-        is_intra: ps.is_intra_slice,
+        is_intra: ps.is_intra,
         structure: if ps.field_pic_flag {
             if ps.bottom_field_flag {
                 crate::dpb::PictureStructure::BottomField
@@ -4327,6 +4328,101 @@ mod tests {
                 frames.extend(threaded.flush());
                 check(frames);
             }
+        }
+    }
+
+    /// A picture whose last slice is intra still has the motion of the others
+    /// for the direct MBs of later pictures.
+    #[test]
+    fn test_mixed_slices_keep_their_motion() {
+        use crate::bitstream::{add_nal, BitWriter};
+        let mut stream = Vec::new();
+        let mut w = BitWriter::default();
+        // Main profile, 2x2 MBs, 4 bits of frame_num and of the POC
+        w.u(8, 77).u(8, 0).u(8, 10).ue(0).ue(0).ue(0).ue(0).ue(2);
+        w.u(1, 0).ue(1).ue(1).u(2, 0b11).u(2, 0);
+        add_nal(&mut stream, 0x67, w.finish());
+        // CAVLC, deblocking_filter_control_present_flag
+        w.ue(0).ue(0).u(2, 0).ue(0).ue(0).ue(0).u(3, 0);
+        w.se(0).se(0).se(0).u(1, 1).u(2, 0);
+        add_nal(&mut stream, 0x68, w.finish());
+
+        let still = |x: usize, y: usize| (x * 37 + y * 11) % 200 + 20;
+        let other = |x: usize, y: usize| (x * 91 + y * 7) % 200 + 20;
+        // I_PCM MBs from `first`, which end a slice
+        let pcm = |w: &mut BitWriter, first: usize, sample: &dyn Fn(usize, usize) -> usize| {
+            for mb in first..4 {
+                w.ue(25).align();
+                for i in 0..256 {
+                    let (x, y) = (mb % 2 * 16 + i % 16, mb / 2 * 16 + i / 16);
+                    w.u(8, sample(x, y) as u32);
+                }
+                for _ in 0..128 {
+                    w.u(8, 128);
+                }
+            }
+        };
+        // The IDR picture
+        w.ue(0)
+            .ue(7)
+            .ue(0)
+            .u(4, 0)
+            .ue(0)
+            .u(4, 0)
+            .u(2, 0)
+            .se(0)
+            .ue(1);
+        pcm(&mut w, 0, &still);
+        add_nal(&mut stream, 0x65, w.finish());
+        // The first two MBs of the next one move by 2 samples, the others are
+        // in an I slice
+        w.ue(0).ue(0).ue(0).u(4, 1).u(4, 4).u(3, 0).se(0).ue(1);
+        w.ue(0).ue(0).se(8).se(0).ue(0);
+        w.ue(0).ue(0).se(0).se(0).ue(0);
+        add_nal(&mut stream, 0x41, w.finish());
+        w.ue(2).ue(2).ue(0).u(4, 1).u(4, 4).u(1, 0).se(0).ue(1);
+        pcm(&mut w, 2, &other);
+        add_nal(&mut stream, 0x41, w.finish());
+        // Halfway, a B picture in temporal direct mode
+        w.ue(0).ue(1).ue(0).u(4, 2).u(4, 2).u(4, 0).se(0).ue(1);
+        w.ue(4);
+        add_nal(&mut stream, 0x01, w.finish());
+
+        let moved = |x: usize, y: usize| match y {
+            0..16 => still((x + 2).min(31), y),
+            _ => other(x, y),
+        };
+        let halfway = |x: usize, y: usize| {
+            let step = usize::from(y < 16);
+            let (past, future) = ((x + step).min(31), x.saturating_sub(step));
+            (still(past, y) + moved(future, y)).div_ceil(2)
+        };
+        let check = |frames: Vec<Frame>| {
+            let pictures: [&dyn Fn(usize, usize) -> usize; 3] = [&still, &moved, &halfway];
+            assert_eq!(frames.len(), pictures.len());
+            for (frame, sample) in frames.iter().zip(pictures) {
+                for (i, &luma) in frame.y.iter().enumerate() {
+                    let (x, y) = (i % 32, i / 32);
+                    assert_eq!(usize::from(luma), sample(x, y), "{x} {y}");
+                }
+            }
+        };
+        let mut decoder = Decoder::new();
+        let mut frames = Vec::new();
+        for nal in parse_annex_b(&stream) {
+            frames.extend(decoder.decode_nal(&nal).unwrap());
+        }
+        frames.extend(decoder.flush());
+        check(frames);
+        #[cfg(feature = "std")]
+        {
+            let mut threaded = crate::threading::ThreadedDecoder::in_coded_order(2);
+            let mut frames = Vec::new();
+            for nal in parse_annex_b(&stream) {
+                frames.extend(threaded.decode_nal(&nal).unwrap());
+            }
+            frames.extend(threaded.flush());
+            check(frames);
         }
     }
 
