@@ -11,10 +11,13 @@ mod webvtt;
 pub use subtitles::Subtitles;
 mod dash;
 mod fragment;
+#[cfg(all(feature = "materiel", target_os = "macos"))]
+mod hardware;
 mod hls;
 #[cfg(any(test, all(feature = "reserve", any(target_os = "linux", windows))))]
 #[allow(unsafe_code)]
 mod memory;
+mod rgba;
 mod timed_text;
 mod timing;
 mod transport;
@@ -645,6 +648,13 @@ pub struct Input {
     pub cancel: Arc<AtomicBool>,
     /// Levé en mode strict pour une vidéo en pleine échelle.
     full_range: Arc<AtomicBool>,
+    /// Confie [`Input::pictures`] à la puce vidéo si elle accepte la piste.
+    /// Le décodeur Rust prend la suite à la première erreur. Demande un Mac et
+    /// l’option de compilation `materiel`.
+    pub hardware: bool,
+    /// Décodeur déjà ouvert sur la puce.
+    #[cfg(all(feature = "materiel", target_os = "macos"))]
+    chip: Option<Video>,
 }
 
 impl Input {
@@ -757,6 +767,9 @@ impl Input {
             captions: Default::default(),
             cancel: Default::default(),
             full_range: Default::default(),
+            hardware: false,
+            #[cfg(all(feature = "materiel", target_os = "macos"))]
+            chip: None,
         }))
     }
 
@@ -966,7 +979,26 @@ impl Input {
         config.map_or(Ok(Default::default()), |c| video::admit_config(hevc, c))
     }
 
-    fn decoder(&self) -> Result<Video> {
+    /// Décodeur de la puce, si elle accepte la piste.
+    #[cfg(all(feature = "materiel", target_os = "macos"))]
+    fn open_chip(&self) -> Option<Video> {
+        let (hevc, config) = self.video_config().ok()?;
+        let config = match self.reader {
+            Reader::Transport(_) => None,
+            _ => Some(config?),
+        };
+        let workers = file_workers(self.local_pixels(), hevc);
+        let chip = hardware::Chip::new(hevc, config, workers).ok()?;
+        Some(Video::Chip(Box::new(chip)))
+    }
+
+    fn decoder(&mut self) -> Result<Video> {
+        #[cfg(all(feature = "materiel", target_os = "macos"))]
+        if self.hardware
+            && let Some(decoder) = self.chip.take().or_else(|| self.open_chip())
+        {
+            return Ok(decoder);
+        }
         let (hevc, config) = self.video_config()?;
         if matches!(self.reader, Reader::Transport(_)) {
             return Ok(Video::annex_b(hevc));
@@ -1064,7 +1096,10 @@ impl Input {
     /// Images décodées en 4:2:0, entières et dans l’ordre de présentation, pour
     /// une application qui les affiche elle-même. Une image écartée ne coûte
     /// alors ni conversion ni copie. Dates relatives à la position demandée.
-    pub fn pictures(self, mut emit: impl FnMut(Arc<Picture>) -> Result<bool>) -> Result<()> {
+    pub fn pictures(
+        #[allow(unused_mut)] mut self,
+        mut emit: impl FnMut(Arc<Picture>) -> Result<bool>,
+    ) -> Result<()> {
         ensure!(
             !self.grayscale && self.subtitles.is_empty(),
             "Sous-titres et gris réservés au rendu RGB"
@@ -1085,8 +1120,43 @@ impl Input {
         if !matches!(self.reader, Reader::File(_)) {
             return self.decode(show);
         }
+        #[cfg(all(feature = "materiel", target_os = "macos"))]
+        if self.hardware {
+            self.chip = self.chip.take().or_else(|| self.open_chip());
+            if self.chip.is_some() {
+                return self.ahead(show);
+            }
+            self.hardware = false;
+        }
         self.batches(true, false, |picture| {
             show(picture.into_full().context("Image entière attendue")?)
+        })
+    }
+
+    /// La puce décode bien plus vite que le film. Une courte réserve absorbe
+    /// les à-coups de la machine.
+    #[cfg(all(feature = "materiel", target_os = "macos"))]
+    fn ahead(self, mut emit: impl FnMut(video::Picture) -> Result<bool>) -> Result<()> {
+        const BYTES: usize = 64 << 20;
+        let size = self.local_pixels() as usize * 3 / 2;
+        let slots = (BYTES / size.max(1)).clamp(3, 12);
+        std::thread::scope(|scope| {
+            let (tx, rx) = std::sync::mpsc::sync_channel(slots);
+            let worker = std::thread::Builder::new()
+                .name("sillage-video".into())
+                .spawn_scoped(scope, move || {
+                    #[cfg(feature = "cadence")]
+                    apple_clock::video_worker();
+                    self.decode(|picture| Ok(tx.send(picture).is_ok()))
+                })?;
+            for picture in rx {
+                if !emit(picture)? {
+                    return Ok(());
+                }
+            }
+            worker
+                .join()
+                .map_err(|_| anyhow::anyhow!("Arrêt du décodeur vidéo"))?
         })
     }
 
@@ -1405,7 +1475,7 @@ impl Input {
         let _blocks = memory::Session::open();
         let mut decoder = self.decoder()?;
         let pixels = self.local_pixels();
-        let mut pace = adaptive_file(pixels).then(|| DecodePace {
+        let mut pace = (adaptive_file(pixels) && !decoder.on_chip()).then(|| DecodePace {
             uhd: pixels >= UHD,
             avc_reserve_us: (pixels == UHD && matches!(&decoder, Video::Avc(..))).then_some(0),
             ..DecodePace::default()
@@ -1468,7 +1538,7 @@ impl Input {
                     ));
                 }
                 if inspect {
-                    let hevc = matches!(&decoder, Video::Hevc(..));
+                    let hevc = decoder.is_hevc();
                     if video::admit_access(hevc, decoder.prefix(), &p.data, &mut range)? {
                         self.captions.store(true, AtomicOrder::Relaxed);
                     }

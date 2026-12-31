@@ -186,5 +186,5 @@ unlink codecs/hevc/testdata
 
 ### Moteur intégrable
 
-- `hevc/src/sps.rs` conserve l’échelle des échantillons et le codage par trames que le VUI annonce, pour l’application qui restitue les images. Le décodage n’en dépend pas.
+- `hevc/src/sps.rs` conserve l’échelle des échantillons et le codage par trames que le VUI annonce, pour l’application qui restitue les images. Il en donne aussi la taille et le réordonnancement, et `hevc/src/pps.rs` indique si des images peuvent rester masquées. Ces lectures décident de l’emploi de la puce vidéo. Le décodage n’en dépend pas.
 - `hevc/src/blocks.rs` contrôle la hauteur d’un bloc avant d’y ajouter les lignes du filtre. Les blocs acceptés restent les mêmes.

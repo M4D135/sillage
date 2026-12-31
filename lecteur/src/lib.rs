@@ -58,6 +58,9 @@ pub struct Settings {
     pub patience: Duration,
     /// N’ouvre aucune sortie sonore. L’horloge du système la remplace.
     pub silent: bool,
+    /// Décode avec la puce vidéo d’un Mac quand elle accepte la vidéo. Le
+    /// décodeur Rust prend sinon sa place, images identiques.
+    pub hardware: bool,
 }
 
 impl Default for Settings {
@@ -68,6 +71,7 @@ impl Default for Settings {
             delay: 0,
             patience: Duration::from_secs(8),
             silent: false,
+            hardware: true,
         }
     }
 }
@@ -94,6 +98,8 @@ pub struct Stats {
     pub skipped: u64,
     /// Blocs de son remis à la sortie.
     pub blocks: u64,
+    /// La dernière image vient de la puce vidéo.
+    pub hardware: bool,
 }
 
 /// Réglages lus par le rappel audio.
@@ -149,6 +155,7 @@ pub(crate) struct Status {
     pub failure: Option<String>,
     pub shown: u64,
     pub skipped: u64,
+    pub hardware: bool,
 }
 
 pub(crate) struct Shared {
@@ -281,6 +288,7 @@ impl Player {
             shown: status.shown,
             skipped: status.skipped,
             blocks: self.shared.control.blocks.load(Relaxed),
+            hardware: status.hardware,
         }
     }
 

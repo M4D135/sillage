@@ -123,7 +123,10 @@ impl Device {
         if status < 0 {
             return 0;
         }
-        i64::from(frames).max(0) * 1_000_000 / i64::from(HZ)
+        // Un `c_long`, de 32 bits sur certaines cibles.
+        #[allow(clippy::useless_conversion)]
+        let frames = i64::from(frames);
+        frames.max(0) * 1_000_000 / i64::from(HZ)
     }
 
     fn write(&self, block: &[f32]) -> bool {

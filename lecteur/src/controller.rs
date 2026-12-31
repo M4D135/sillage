@@ -155,6 +155,7 @@ struct Controller {
     hz: u32,
     checked: Instant,
     silent: bool,
+    hardware: bool,
 }
 
 impl Controller {
@@ -212,7 +213,17 @@ impl Controller {
         let sound = audio
             .map(|id| listen(&source, id, start, hz, &choice))
             .transpose()?;
-        let pass = watch(&source, live, video, start, 1, cancel, &captions, opened)?;
+        let mut pass = watch(
+            &source,
+            live,
+            video,
+            start,
+            1,
+            cancel,
+            &captions,
+            settings.hardware,
+        )?;
+        pass.opened = opened;
         let (stamps, dates) = RingBuffer::new(256);
         let mixer = Arc::new(Mutex::new(Mixer::new(hz, shared.control.clone(), stamps)));
         let origin = Instant::now();
@@ -237,6 +248,7 @@ impl Controller {
             hz,
             checked: origin,
             silent: settings.silent,
+            hardware: settings.hardware,
         })
     }
 
@@ -308,7 +320,6 @@ impl Controller {
             .audio
             .map(|id| listen(&self.source, id, target, self.hz, &self.choice))
             .transpose()?;
-        let opened = Instant::now();
         self.pass = watch(
             &self.source,
             None,
@@ -317,7 +328,7 @@ impl Controller {
             number,
             cancel,
             &self.captions,
-            opened,
+            self.hardware,
         )?;
         self.pass.request = request;
         Ok(())
@@ -535,6 +546,7 @@ impl Controller {
         let mut status = self.shared.status();
         status.skipped += skipped;
         if status.requests == pass.request {
+            status.hardware = picture.from_hardware();
             status.picture = Some(picture);
             status.shown += 1;
             drop(status);
@@ -602,7 +614,7 @@ fn watch(
     number: u32,
     cancel: Arc<AtomicBool>,
     captions: &Arc<AtomicBool>,
-    opened: Instant,
+    hardware: bool,
 ) -> Result<Pass> {
     let (tx, pictures) = mpsc::sync_channel(1);
     let source = source.clone();
@@ -622,7 +634,7 @@ fn watch(
                 let Some(mut input) = input else {
                     return Ok(());
                 };
-                input.strict = true;
+                (input.strict, input.hardware) = (true, hardware);
                 (input.cancel, input.captions) = (stop.clone(), captions);
                 input.pictures(|picture| Ok(tx.send(Ok(picture)).is_ok()))
             };
@@ -640,7 +652,7 @@ fn watch(
         queue: VecDeque::new(),
         decoded: false,
         cancel,
-        opened,
+        opened: Instant::now(),
         first: None,
         running: false,
         done: false,

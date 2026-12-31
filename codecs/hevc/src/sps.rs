@@ -1111,6 +1111,13 @@ pub fn parse_sps(rbsp: &[u8]) -> Result<Sps, DecodeError> {
 /// present a stream before decoding it.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct SpsInfo {
+    /// Cropped size, in luma samples.
+    pub width: u32,
+    pub height: u32,
+    /// The conformance window starts at the first coded sample.
+    pub origin: bool,
+    /// Pictures to wait for before the display order is known.
+    pub reorder: u32,
     pub bit_depth_luma: u8,
     pub bit_depth_chroma: u8,
     /// `ChromaArrayType`: 1 for 4:2:0, 0 for monochrome or separate planes.
@@ -1125,6 +1132,10 @@ pub fn parse_sps_info(nal: &crate::nal::NalUnit<'_>) -> Result<SpsInfo, DecodeEr
     }
     let sps = parse_sps(&nal.rbsp)?;
     Ok(SpsInfo {
+        width: sps.cropped_width(),
+        height: sps.cropped_height(),
+        origin: sps.conf_win_left_offset == 0 && sps.conf_win_top_offset == 0,
+        reorder: sps.sps_max_num_reorder_pics,
         bit_depth_luma: sps.bit_depth_luma,
         bit_depth_chroma: sps.bit_depth_chroma,
         chroma_format_idc: sps.chroma_array_type(),

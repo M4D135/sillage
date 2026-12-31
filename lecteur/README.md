@@ -33,6 +33,14 @@ if player.state() == State::Failed {
 
 Une lecture trop lente, un direct muet ou une piste qui change en cours de programme s’arrêtent de la même manière. `picture` ne rend jamais une image connue comme fausse.
 
+## Puce vidéo du Mac
+
+Sur macOS, la puce vidéo décode les flux H.264 et HEVC qu’elle accepte. `Settings { hardware: false, .. }` garde le décodeur Rust, qui sert aussi sur les autres systèmes.
+
+- Les images sont les mêmes, au bit près. Les essais comparent les deux décodeurs sur les flux du dépôt, à chaque point de départ.
+- Si la puce refuse un flux ou s’arrête en cours de lecture, le décodeur Rust reprend au dernier point d’entrée. Aucune image ne manque ni ne se répète.
+- `Stats::hardware` et `Picture::from_hardware` indiquent qui a décodé.
+
 ## Source de l’application
 
 - `Origin` ouvre un fichier autant de fois que nécessaire. L’inventaire, la vidéo et le son ont chacun leur lecteur.
@@ -50,4 +58,4 @@ rust_h265 = { opt-level = 3, codegen-units = 1 }
 sillage = { opt-level = 3, codegen-units = 1 }
 ```
 
-`cargo test -p sillage-lecteur` lit les mires du dépôt avec une horloge système, sans ouvrir de carte son.
+`cargo test -p sillage-lecteur` lit les mires du dépôt avec une horloge système, sans ouvrir de carte son. Sur Mac, `cargo test -p sillage --features materiel hardware` compare la puce au décodeur Rust. `SILLAGE_CORPUS=1` y ajoute les longs flux du corpus.

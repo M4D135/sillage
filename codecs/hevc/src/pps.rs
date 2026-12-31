@@ -235,6 +235,14 @@ pub fn peek_pps_id(rbsp: &[u8]) -> Option<u32> {
     BitstreamReader::new(rbsp).read_ue().ok()
 }
 
+/// Whether slices of a PPS NAL unit can hide their picture from the output.
+pub fn can_hide_pictures(nal: &crate::nal::NalUnit<'_>) -> Result<bool, DecodeError> {
+    if nal.nal_unit_type != crate::nal::NalUnitType::Pps {
+        return Err(DecodeError::InvalidSyntax("not a PPS NAL unit"));
+    }
+    Ok(parse_pps(&nal.rbsp)?.output_flag_present_flag)
+}
+
 pub fn parse_pps(rbsp: &[u8]) -> Result<Pps, DecodeError> {
     let mut r = BitstreamReader::new(rbsp);
 
