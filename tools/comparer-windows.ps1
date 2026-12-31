@@ -2,7 +2,8 @@
 param(
     [string] $Dossier = '.',
     [string] $VLC = "$env:ProgramFiles\VideoLAN\VLC",
-    [string] $Rust = 'perf.exe',
+    # Un ou plusieurs programmes, par exemple 'avant\perf.exe,apres\perf.exe'.
+    [string[]] $Rust = 'perf.exe',
     [string[]] $Films = @('264-1080','265-1080','264-2160','265-2160')
 )
 $ErrorActionPreference='Stop'
@@ -77,14 +78,20 @@ function Mesurer-Lecture($nom,$exe,$film,$essai,$sha) {
         $d | ConvertTo-Json -Compress
     } finally { $p.Dispose() }
 }
-foreach ($film in $Films) {
+# Une version rangée dans un dossier en porte le nom.
+$lecteurs=@(foreach ($programme in $Rust -split ',') {
+    $version=[IO.Path]::GetFileName([IO.Path]::GetDirectoryName($programme))
+    [pscustomobject]@{nom="Sillage $version".Trim();exe=$programme}
+})
+$lecteurs+=[pscustomobject]@{nom='libVLC';exe='perf-vlc.exe'}
+foreach ($film in $Films -split ',') {
     if ($film -notmatch '^(264|265)-(1080|2160)$') {throw 'Nom de film invalide'}
     $sha=(Get-FileHash -LiteralPath (Join-Path $base "video\$film.mp4") -Algorithm SHA256).Hash.ToLowerInvariant()
     foreach ($essai in 0..3) {
-        $ordre=if ($essai % 2 -eq 0) { 'Sillage','libVLC' } else { 'libVLC','Sillage' }
-        foreach ($nom in $ordre) {
-            $exe=if ($nom -eq 'Sillage') { $Rust } else { 'perf-vlc.exe' }
-            Mesurer-Lecture $nom $exe $film $essai $sha
+        # Chaque lecteur passe à son tour en premier. À deux, ils alternent.
+        foreach ($rang in 0..($lecteurs.Count-1)) {
+            $lecteur=$lecteurs[($rang+$essai)%$lecteurs.Count]
+            Mesurer-Lecture $lecteur.nom $lecteur.exe $film $essai $sha
         }
     }
 }

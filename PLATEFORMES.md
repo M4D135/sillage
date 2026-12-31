@@ -118,6 +118,12 @@ Copier le dossier du banc sur le PC et placer les films dans son sous-dossier `v
 .\mesurer-windows.ps1 | Set-Content -Encoding utf8 traces.jsonl
 ```
 
+Pour comparer plusieurs versions dans la même série, ranger chacune dans un dossier et indiquer leurs programmes. Chaque version porte le nom de son dossier, et les lecteurs passent à tour de rôle en premier.
+
+```powershell
+.\comparer-windows.ps1 -Rust 'avant\perf.exe,apres\perf.exe' | Set-Content -Encoding utf8 cpu.jsonl
+```
+
 Depuis la racine du dépôt avec les relevés rapatriés dans `LAB`, recalculer la fluidité. Le tableau publié se recalcule à partir des fichiers conservés dans `mesures`.
 
 ```sh
