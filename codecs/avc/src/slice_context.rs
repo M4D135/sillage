@@ -428,6 +428,58 @@ impl<P: Pixel> SliceContext<'_, P> {
         }
     }
 
+    /// Prefetch what the MB four places further right will read from its
+    /// references if it moves like MB `mb_idx`, just decoded.
+    ///
+    /// Reference rows are too far apart for the processor to foresee them. A
+    /// 64-byte line spans four MBs of luma and eight of chroma, so each MB
+    /// takes care of a part of the rows, four of luma and one of each chroma.
+    /// The interpolation filters reach three luma rows and one chroma row
+    /// below the MB. The rows above it were read for the previous MB row.
+    #[inline]
+    pub(crate) fn prefetch_references(
+        &self,
+        mb_idx: usize,
+        mb_x: usize,
+        mb_y: usize,
+        sp: &SliceParams,
+    ) {
+        if sp.is_i_slice || self.mbaff {
+            return;
+        }
+        let l0 = if sp.is_p_slice {
+            sp.ref_pic_list
+        } else {
+            sp.ref_pic_list_l0
+        };
+        let (block, turn) = (mb_idx * 16, mb_x / 16);
+        for (refs, mvs, list) in [
+            (&*self.ref_idx_store_l0, &*self.mv_store_l0, l0),
+            (
+                &*self.ref_idx_store_l1,
+                &*self.mv_store_l1,
+                sp.ref_pic_list_l1,
+            ),
+        ] {
+            let Some(pic) = usize::try_from(refs[block]).ok().and_then(|i| list.get(i)) else {
+                continue;
+            };
+            let [dx, dy] = mvs[block].map(|v| isize::from(v) >> 2);
+            let (Some(x), Some(y)) = (
+                (mb_x + 64 + 8).checked_add_signed(dx),
+                mb_y.checked_add_signed(dy),
+            ) else {
+                continue;
+            };
+            let row = pic.row_bytes();
+            let at = (y + 3 + turn % 4 * 4) * row + x * P::BYTES;
+            crate::simd::prefetch(pic.luma(), at, row, 4);
+            let at = ((y >> self.chroma_shift_y()) + 1 + turn % 8) * (row / 2) + x / 2 * P::BYTES;
+            crate::simd::prefetch(pic.chroma(0), at, 0, 1);
+            crate::simd::prefetch(pic.chroma(1), at, 0, 1);
+        }
+    }
+
     /// Map a field-coded ref_idx to the frame-level reference list index.
     /// For field-coded MBs, ref_idx is doubled (2 fields per frame ref).
     /// For frame-coded, returns ref_idx unchanged.

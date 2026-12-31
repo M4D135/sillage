@@ -38,6 +38,34 @@ pub use scalar::*;
 #[cfg(all(target_arch = "x86_64", not(feature = "portable-simd")))]
 pub use x86::*;
 
+/// Tell the processor that `lines` cache lines of `src`, `stride` bytes
+/// apart from `at` on, will be read soon. Lines outside `src` are left out.
+#[inline(always)]
+pub(crate) fn prefetch(src: &[u8], at: usize, stride: usize, lines: usize) {
+    for line in 0..lines {
+        let Some(byte) = src.get(at + line * stride) else {
+            return;
+        };
+        #[cfg(all(target_arch = "aarch64", not(miri)))]
+        // SAFETY: a hint, without any effect on memory or registers.
+        unsafe {
+            core::arch::asm!(
+                "prfm pldl1keep, [{}]",
+                in(reg) byte,
+                options(nostack, preserves_flags, readonly)
+            );
+        }
+        #[cfg(target_arch = "x86_64")]
+        // SAFETY: SSE is part of x86-64, and this is only a hint.
+        unsafe {
+            use core::arch::x86_64::{_mm_prefetch, _MM_HINT_T0};
+            _mm_prefetch::<_MM_HINT_T0>((byte as *const u8).cast());
+        }
+        #[cfg(not(any(all(target_arch = "aarch64", not(miri)), target_arch = "x86_64")))]
+        let _ = byte;
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use alloc::format;

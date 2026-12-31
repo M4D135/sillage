@@ -1346,6 +1346,7 @@ fn run_slice_px<P: Pixel>(
                             "CABAC read past the end of the slice data",
                         ));
                     }
+                    ctx.prefetch_references(mb_idx, x, mb_y, &params);
                     x += 16;
                     if mbaff || x == stride {
                         break;
