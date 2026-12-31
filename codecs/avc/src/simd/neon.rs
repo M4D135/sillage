@@ -1297,8 +1297,8 @@ pub fn deblock_luma_lines(
             vqaddq_u8(q1, tc0v),
         );
         // tc = tc0 + ap + aq
-        let one = vdupq_n_u8(1);
-        let tc = vaddq_u8(vaddq_u8(tc0v, vandq_u8(ap, one)), vandq_u8(aq, one));
+        // Each comparison produces 0 or 0xff (minus one modulo 256).
+        let tc = vsubq_u8(vsubq_u8(tc0v, ap), aq);
         // delta = clamp((((q0 - p0) << 2) + (p1 - q1) + 4) >> 3, -tc, tc), in i16
         let half = |lo: bool| {
             let w = |v: uint8x16_t| -> int16x8_t {
@@ -1320,6 +1320,21 @@ pub fn deblock_luma_lines(
         let (hi_p0, hi_q0) = half(false);
         let np0 = vcombine_u8(lo_p0, hi_p0);
         let nq0 = vcombine_u8(lo_q0, hi_q0);
+
+        // A normal edge changes only p1, p0, q0, q1. A strength-4
+        // lane which failed the line test also leaves the outer pairs
+        // unchanged. Keep mixed edges on the full per-lane path.
+        if vmaxvq_u8(strong) == 0 {
+            for (k, v) in [
+                (2, vbslq_u8(vandq_u8(normal, ap), np1, p1)),
+                (3, vbslq_u8(normal, np0, p0)),
+                (4, vbslq_u8(normal, nq0, q0)),
+                (5, vbslq_u8(vandq_u8(normal, aq), nq1, q1)),
+            ] {
+                vst1q_u8(s[k].as_mut_ptr(), v);
+            }
+            return;
+        }
 
         // --- Strong filter (bS 4), sums in u16 ---
         let small = vdupq_n_u8(((alpha >> 2) + 2).clamp(0, 255) as u8);

@@ -196,6 +196,19 @@ mod tests {
                 }
                 assert_eq!(a, b, "deblock luma={luma} round={round}");
             }
+            // In addition to random mixtures, exercise every normal
+            // strength with active lanes and one optional strong lane.
+            for strong in [None, Some(round as usize % 16)] {
+                let mut strengths = core::array::from_fn(|i| (i % 4) as i8);
+                if let Some(i) = strong {
+                    strengths[i] = 4;
+                }
+                let mut v = lanes.map(|row| row.map(|x| 100 + (x & 15)));
+                let mut reference = v;
+                super::deblock_luma_lines(&mut v, &strengths, &tc0, 32, 16);
+                s::deblock_luma_lines(&mut reference, &strengths, &tc0, 32, 16);
+                assert_eq!(v, reference, "luma bS={strengths:?}");
+            }
             // Chroma bilinear: every block size, fractions, a plane whose
             // last row ends exactly where the block's reads do
             for &(bw, bh) in &[

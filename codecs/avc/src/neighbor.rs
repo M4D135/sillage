@@ -26,144 +26,86 @@ impl<'a> IntraAvail<'a> {
     }
 }
 
+// These magnitudes only select the contexts < 3, 3..=32 and > 32.
+// Even after the one possible MBAFF halving, a saturated component
+// contributes at least 127. Motion prediction still uses the signed MV.
+#[inline(always)]
+pub(crate) fn context_mvd(x: i16, y: i16) -> [u8; 2] {
+    [x, y].map(|d| d.unsigned_abs().min(255) as u8)
+}
+
+#[test]
+fn compact_mvd_keeps_every_context() {
+    fn class(v: u32) -> u8 {
+        match v {
+            0..=2 => 0,
+            3..=32 => 1,
+            _ => 2,
+        }
+    }
+    for n in i16::MIN..=i16::MAX {
+        let v = u32::from(n.unsigned_abs());
+        let [x, y] = context_mvd(n, n);
+        assert_eq!(x, y);
+        let short = u32::from(x);
+        for (a, b) in [(v, short), (v / 2, short / 2), (2 * v, 2 * short)] {
+            // If either already exceeds 32, no non-negative neighbour
+            // can lower its class. Below that, require exact equality.
+            assert_eq!(class(a), class(b));
+            assert_eq!(a.min(33), b.min(33));
+        }
+    }
+}
+
 #[inline(always)]
 #[allow(clippy::too_many_arguments)]
 pub(crate) fn cabac_amvd(
-    mvd_store: &[[i16; 2]],
-    mb_idx: usize,
-    mb_width: usize,
+    store: &[[u8; 2]],
+    mb: usize,
+    width: usize,
     py: usize,
     px: usize,
-    comp: usize, // comp: 0=x, 1=y
-    mb_slice_id: &[u16],
-    cur_slice_id: u16,
+    ids: &[u16],
+    slice: u16,
     mbaff: bool,
-    _mb_field_decoding: &[bool],
-) -> u32 {
-    // Compute left and above neighbor MB indices (MBAFF-aware)
-    let (has_left, left_mb_idx, has_above, above_mb_idx) = if !mbaff {
-        let has_left = !mb_idx.is_multiple_of(mb_width);
-        let left = if has_left { mb_idx - 1 } else { 0 };
-        let has_above = mb_idx >= mb_width;
-        let above = if has_above { mb_idx - mb_width } else { 0 };
-        (has_left, left, has_above, above)
-    } else {
-        let pair_addr = mb_idx / 2;
-        let has_left = !pair_addr.is_multiple_of(mb_width);
-        let left = if has_left {
-            (pair_addr - 1) * 2 + (mb_idx % 2)
-        } else {
-            0
+    fields: &[bool],
+) -> [u32; 2] {
+    let at = |i: usize, blk: usize| store[i * 16 + blk].map(u32::from);
+    let cross = |x, y| {
+        let Some((i, blk, cur_field, nbr_field)) =
+            mbaff_luma_neighbor_at(mb, width, fields, x, y, ids, slice)
+        else {
+            return [0, 0];
         };
-        let is_field = _mb_field_decoding[pair_addr];
-        let has_above = if is_field {
-            // Field-coded: above is same-field in above pair
-            pair_addr >= mb_width
-        } else {
-            // Frame-coded: above is top of same pair (always available for bottom)
-            !mb_idx.is_multiple_of(2) || pair_addr >= mb_width
-        };
-        let above = if !has_above {
-            0
-        } else if !mb_idx.is_multiple_of(2) && !is_field {
-            mb_idx - 1 // Frame-coded: top of same pair
-        } else {
-            (pair_addr - mb_width) * 2 + 1
-        };
-        (has_left, left, has_above, above)
+        let [a, b] = at(i, blk);
+        [
+            a,
+            match (cur_field, nbr_field) {
+                (false, true) => b * 2,
+                (true, false) => b / 2,
+                _ => b,
+            },
+        ]
     };
-
-    // Left neighbor
-    let left_mvd = if px > 0 {
-        // Within MB: block to the left at (py, px-4)
-        let blk = OFFSET_TO_BLOCK[py / 4][(px - 4) / 4];
-        mvd_store[mb_idx * 16 + blk][comp].unsigned_abs() as u32
+    let left = if px > 0 {
+        at(mb, OFFSET_TO_BLOCK[py / 4][(px - 4) / 4])
     } else if mbaff {
-        mbaff_amvd(
-            mvd_store,
-            mb_idx,
-            mb_width,
-            -1,
-            py as i32,
-            comp,
-            mb_slice_id,
-            cur_slice_id,
-            _mb_field_decoding,
-        )
-    } else if has_left {
-        // Left MB: rightmost column, same row
-        if mb_slice_id[left_mb_idx] != cur_slice_id {
-            0
-        } else {
-            let blk = OFFSET_TO_BLOCK[py / 4][3];
-            mvd_store[left_mb_idx * 16 + blk][comp].unsigned_abs() as u32
-        }
+        cross(-1, py as i32)
+    } else if !mb.is_multiple_of(width) && ids[mb - 1] == slice {
+        at(mb - 1, OFFSET_TO_BLOCK[py / 4][3])
     } else {
-        0
+        [0, 0]
     };
-
-    // Top neighbor
-    let top_mvd = if py > 0 {
-        let blk = OFFSET_TO_BLOCK[(py - 4) / 4][px / 4];
-        mvd_store[mb_idx * 16 + blk][comp].unsigned_abs() as u32
+    let top = if py > 0 {
+        at(mb, OFFSET_TO_BLOCK[(py - 4) / 4][px / 4])
     } else if mbaff {
-        mbaff_amvd(
-            mvd_store,
-            mb_idx,
-            mb_width,
-            px as i32,
-            -1,
-            comp,
-            mb_slice_id,
-            cur_slice_id,
-            _mb_field_decoding,
-        )
-    } else if has_above {
-        if mb_slice_id[above_mb_idx] != cur_slice_id {
-            0
-        } else {
-            let blk = OFFSET_TO_BLOCK[3][px / 4];
-            mvd_store[above_mb_idx * 16 + blk][comp].unsigned_abs() as u32
-        }
+        cross(px as i32, -1)
+    } else if mb >= width && ids[mb - width] == slice {
+        at(mb - width, OFFSET_TO_BLOCK[3][px / 4])
     } else {
-        0
+        [0, 0]
     };
-
-    left_mvd + top_mvd
-}
-
-/// MBAFF cross-MB |mvd| for the CABAC mvd context, with the vertical
-/// component scaled between frame and field MBs (spec 9.3.3.1.1.7).
-#[allow(clippy::too_many_arguments)]
-#[inline]
-fn mbaff_amvd(
-    mvd_store: &[[i16; 2]],
-    mb_idx: usize,
-    mb_width: usize,
-    xn: i32,
-    yn: i32,
-    comp: usize,
-    mb_slice_id: &[u16],
-    cur_slice_id: u16,
-    mb_field_decoding: &[bool],
-) -> u32 {
-    let Some((mb_n, blk, cur_field, nbr_field)) = mbaff_luma_neighbor_at(
-        mb_idx,
-        mb_width,
-        mb_field_decoding,
-        xn,
-        yn,
-        mb_slice_id,
-        cur_slice_id,
-    ) else {
-        return 0;
-    };
-    let v = mvd_store[mb_n * 16 + blk][comp].unsigned_abs() as u32;
-    match (comp == 1, cur_field, nbr_field) {
-        (true, false, true) => v * 2,
-        (true, true, false) => v / 2,
-        _ => v,
-    }
+    [left[0] + top[0], left[1] + top[1]]
 }
 
 /// MBAFF cross-MB ref_idx for the CABAC ref_idx context; a field

@@ -95,9 +95,9 @@ pub(crate) struct SliceContext<'a, P: Pixel = u8> {
     pub ref_poc_store_l1: &'a mut [i32],
     pub ref_idx_store_l1: &'a mut [i8],
 
-    // Per-4x4-block MVD (for CABAC amvd context)
-    pub mvd_store: &'a mut [[i16; 2]],
-    pub mvd_store_l1: &'a mut [[i16; 2]],
+    // Per-4x4-block absolute MVD for CABAC only, saturated at 255.
+    pub mvd_store: &'a mut [[u8; 2]],
+    pub mvd_store_l1: &'a mut [[u8; 2]],
 
     // Per-MB deblocking / neighbor info
     pub mb_info: &'a mut [crate::deblock::MbInfo],

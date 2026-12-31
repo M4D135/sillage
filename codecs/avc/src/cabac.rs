@@ -1283,6 +1283,7 @@ impl CabacReader<'_> {
     /// Decode motion vector difference component (spec 9.3.3.1.1.7).
     /// `ctx_base`: 40 for X, 47 for Y.
     /// `amvd`: sum of absolute MVD values from left and top neighbors.
+    #[inline]
     pub fn decode_mvd_comp(&mut self, state: &mut [u8; 1024], ctx_base: usize, amvd: u32) -> i32 {
         // Context selection based on sum of neighbor MVDs
         let ctx_offset = if amvd < 3 {
@@ -1298,35 +1299,43 @@ impl CabacReader<'_> {
             return 0;
         }
 
-        // Unary coding for magnitude 1-8
-        let mut abs_mvd = 1u32;
-        let mut uctx = ctx_base + 3;
-        while abs_mvd < 9 && self.get_cabac(&mut state[uctx]) != 0 {
-            if abs_mvd < 4 {
-                uctx += 1;
+        // Three advancing contexts followed by at most five bins
+        // in a single context. Publish its final state only once.
+        let mut magnitude = 1u32;
+        for delta in 3..6 {
+            if self.get_cabac(&mut state[ctx_base + delta]) == 0 {
+                return self.get_cabac_bypass_sign(-(magnitude as i32));
             }
-            abs_mvd += 1;
+            magnitude += 1;
         }
-
-        // Exponential-Golomb bypass coding for magnitude >= 9
-        if abs_mvd >= 9 {
-            let mut k = 3u32;
-            while self.get_cabac_bypass() != 0 {
-                abs_mvd += 1 << k;
-                k += 1;
-            }
-            if k <= 16 {
-                abs_mvd += self.get_cabac_bypass_bits(k as u8);
-            } else {
-                while k > 0 {
-                    k -= 1;
-                    abs_mvd += self.get_cabac_bypass() << k;
-                }
-            }
+        let mut repeated = state[ctx_base + 6];
+        while magnitude < 9 && self.get_cabac(&mut repeated) != 0 {
+            magnitude += 1;
         }
+        state[ctx_base + 6] = repeated;
+        if magnitude == 9 {
+            magnitude += self.mvd_suffix();
+        }
+        self.get_cabac_bypass_sign(-(magnitude as i32))
+    }
 
-        // Sign via bypass
-        self.get_cabac_bypass_sign(-(abs_mvd as i32))
+    #[inline(never)]
+    fn mvd_suffix(&mut self) -> u32 {
+        let mut extra = 0u32;
+        let mut k = 3u32;
+        while self.get_cabac_bypass() != 0 {
+            extra = extra.wrapping_add(1u32.wrapping_shl(k));
+            k += 1;
+        }
+        if k <= 16 {
+            extra.wrapping_add(self.get_cabac_bypass_bits(k as u8))
+        } else {
+            while k > 0 {
+                k -= 1;
+                extra = extra.wrapping_add(self.get_cabac_bypass().wrapping_shl(k));
+            }
+            extra
+        }
     }
 
     /// Decode QP delta (spec 9.3.3.1.1.5).
@@ -1403,6 +1412,67 @@ static STATE_ROW: [u64; 256] = {
     }
     t
 };
+
+#[test]
+fn mvd_matches_bin_by_bin_decoding() {
+    let mut seed = 42u32;
+    let mut rnd = || {
+        seed = seed.wrapping_mul(1664525).wrapping_add(1013904223);
+        (seed >> 24) as u8
+    };
+    for i in 0..1024 {
+        let data = [0; 256].map(|_| rnd());
+        let bytes = &data[..i % 257];
+        let mut a = CabacReader::new(bytes, 0);
+        let mut b = CabacReader::new(bytes, 0);
+        let mut s: [u8; 1024] = core::array::from_fn(|_| rnd() & 127);
+        let mut t = s;
+        for j in 0..32 {
+            let base = 40 + 7 * (j % 2);
+            let sum = [0, 2, 3, 32, 33, 510][(i + j) % 6];
+            let ctx = base + usize::from(sum >= 3) + usize::from(sum > 32);
+            let mut mag = 0i32;
+            while mag < 9 {
+                let idx = if mag == 0 {
+                    ctx
+                } else {
+                    base + 2 + (mag as usize).min(4)
+                };
+                if a.get_cabac(&mut s[idx]) == 0 {
+                    break;
+                }
+                mag += 1;
+            }
+            if mag == 9 {
+                let mut k = 3;
+                while a.get_cabac_bypass() != 0 {
+                    mag = mag.wrapping_add(1i32.wrapping_shl(k));
+                    k += 1;
+                }
+                for n in (0..k).rev() {
+                    mag = mag.wrapping_add((a.get_cabac_bypass() as i32).wrapping_shl(n));
+                }
+            }
+            if mag != 0 {
+                // Initial offsets 510 and 511 are forbidden (9.3.1.2).
+                // For these damaged slices compare the original signed
+                // primitive as well. Its wrapping sign bit can differ from
+                // the unsigned comparison in get_cabac_bypass.
+                if bytes
+                    .first_chunk::<2>()
+                    .is_some_and(|v| u16::from_be_bytes(*v) >> 7 >= 510)
+                {
+                    mag = a.get_cabac_bypass_sign(mag.wrapping_neg());
+                } else if a.get_cabac_bypass() != 0 {
+                    mag = mag.wrapping_neg();
+                }
+            }
+            assert_eq!(b.decode_mvd_comp(&mut t, base, sum), mag);
+            assert_eq!(t, s);
+            assert_eq!((a.low, a.range, a.pos), (b.low, b.range, b.pos));
+        }
+    }
+}
 
 #[test]
 fn residual_wide_matches_compact_with_lookahead_and_truncation() {

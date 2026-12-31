@@ -6,7 +6,7 @@ use crate::deblock::MbType;
 use crate::error::DecodeError;
 use crate::mv_pred::{predict_mv, predict_mv_sub, ref_pic_safe, MbaffCtx};
 use crate::neighbor::{
-    cabac_amvd, cabac_neighbor_nz_luma, cabac_neighbor_ref, dequant_4x4_ac_raster,
+    cabac_amvd, cabac_neighbor_nz_luma, cabac_neighbor_ref, context_mvd, dequant_4x4_ac_raster,
     predict_i4x4_mode,
 };
 use crate::pixel::Pixel;
@@ -809,25 +809,12 @@ impl<P: Pixel> SliceContext<'_, P> {
                         for &(dx, dy, spw, sph) in sub_parts_layout {
                             let px = sx + dx;
                             let py = sy + dy;
-                            let amvd_x = cabac_amvd(
+                            let [amvd_x, amvd_y] = cabac_amvd(
                                 self.mvd_store,
                                 mb_idx,
                                 self.mb_width as usize,
                                 py,
                                 px,
-                                0,
-                                self.mb_slice_id,
-                                self.this_slice_id,
-                                self.mbaff,
-                                self.mb_field_decoding,
-                            );
-                            let amvd_y = cabac_amvd(
-                                self.mvd_store,
-                                mb_idx,
-                                self.mb_width as usize,
-                                py,
-                                px,
-                                1,
                                 self.mb_slice_id,
                                 self.this_slice_id,
                                 self.mbaff,
@@ -860,7 +847,7 @@ impl<P: Pixel> SliceContext<'_, P> {
                                     let blk = OFFSET_TO_BLOCK[lr][lc];
                                     self.mv_store_l0[mb_idx * 16 + blk] = mv;
                                     self.ref_idx_store_l0[mb_idx * 16 + blk] = ref_idx;
-                                    self.mvd_store[mb_idx * 16 + blk] = [mvd_x, mvd_y];
+                                    self.mvd_store[mb_idx * 16 + blk] = context_mvd(mvd_x, mvd_y);
                                 }
                             }
                             // MC
@@ -1009,25 +996,12 @@ impl<P: Pixel> SliceContext<'_, P> {
                             2 => (0, p * 8),
                             _ => (0, 0),
                         };
-                        let amvd_x = cabac_amvd(
+                        let [amvd_x, amvd_y] = cabac_amvd(
                             self.mvd_store,
                             mb_idx,
                             self.mb_width as usize,
                             py_off,
                             px_off,
-                            0,
-                            self.mb_slice_id,
-                            self.this_slice_id,
-                            self.mbaff,
-                            self.mb_field_decoding,
-                        );
-                        let amvd_y = cabac_amvd(
-                            self.mvd_store,
-                            mb_idx,
-                            self.mb_width as usize,
-                            py_off,
-                            px_off,
-                            1,
                             self.mb_slice_id,
                             self.this_slice_id,
                             self.mbaff,
@@ -1060,7 +1034,7 @@ impl<P: Pixel> SliceContext<'_, P> {
                                 let blk = OFFSET_TO_BLOCK[lr][lc];
                                 self.mv_store_l0[mb_idx * 16 + blk] = mv;
                                 self.ref_idx_store_l0[mb_idx * 16 + blk] = part_ref[p];
-                                self.mvd_store[mb_idx * 16 + blk] = [mvd_x, mvd_y];
+                                self.mvd_store[mb_idx * 16 + blk] = context_mvd(mvd_x, mvd_y);
                             }
                         }
 
@@ -1385,25 +1359,12 @@ impl<P: Pixel> SliceContext<'_, P> {
                     let mut mv_l1 = [0i16; 2];
 
                     if pred_l0 {
-                        let amvd_x = cabac_amvd(
+                        let [amvd_x, amvd_y] = cabac_amvd(
                             self.mvd_store,
                             mb_idx,
                             self.mb_width as usize,
                             0,
                             0,
-                            0,
-                            self.mb_slice_id,
-                            self.this_slice_id,
-                            self.mbaff,
-                            self.mb_field_decoding,
-                        );
-                        let amvd_y = cabac_amvd(
-                            self.mvd_store,
-                            mb_idx,
-                            self.mb_width as usize,
-                            0,
-                            0,
-                            1,
                             self.mb_slice_id,
                             self.this_slice_id,
                             self.mbaff,
@@ -1431,29 +1392,16 @@ impl<P: Pixel> SliceContext<'_, P> {
                         for blk in 0..16 {
                             self.mv_store_l0[mb_idx * 16 + blk] = mv_l0;
                             self.ref_idx_store_l0[mb_idx * 16 + blk] = ref_l0;
-                            self.mvd_store[mb_idx * 16 + blk] = [mvd_x, mvd_y];
+                            self.mvd_store[mb_idx * 16 + blk] = context_mvd(mvd_x, mvd_y);
                         }
                     }
                     if pred_l1 {
-                        let amvd_x = cabac_amvd(
+                        let [amvd_x, amvd_y] = cabac_amvd(
                             self.mvd_store_l1,
                             mb_idx,
                             self.mb_width as usize,
                             0,
                             0,
-                            0,
-                            self.mb_slice_id,
-                            self.this_slice_id,
-                            self.mbaff,
-                            self.mb_field_decoding,
-                        );
-                        let amvd_y = cabac_amvd(
-                            self.mvd_store_l1,
-                            mb_idx,
-                            self.mb_width as usize,
-                            0,
-                            0,
-                            1,
                             self.mb_slice_id,
                             self.this_slice_id,
                             self.mbaff,
@@ -1481,7 +1429,7 @@ impl<P: Pixel> SliceContext<'_, P> {
                         for blk in 0..16 {
                             self.mv_store_l1[mb_idx * 16 + blk] = mv_l1;
                             self.ref_idx_store_l1[mb_idx * 16 + blk] = ref_l1;
-                            self.mvd_store_l1[mb_idx * 16 + blk] = [mvd_x, mvd_y];
+                            self.mvd_store_l1[mb_idx * 16 + blk] = context_mvd(mvd_x, mvd_y);
                         }
                     }
 
@@ -1611,25 +1559,12 @@ impl<P: Pixel> SliceContext<'_, P> {
                                     self.ref_idx_store_l0[mb_idx * 16 + blk] = part_ref_l0[p];
                                 }
                             }
-                            let amvd_x = cabac_amvd(
+                            let [amvd_x, amvd_y] = cabac_amvd(
                                 self.mvd_store,
                                 mb_idx,
                                 self.mb_width as usize,
                                 py_off,
                                 px_off,
-                                0,
-                                self.mb_slice_id,
-                                self.this_slice_id,
-                                self.mbaff,
-                                self.mb_field_decoding,
-                            );
-                            let amvd_y = cabac_amvd(
-                                self.mvd_store,
-                                mb_idx,
-                                self.mb_width as usize,
-                                py_off,
-                                px_off,
-                                1,
                                 self.mb_slice_id,
                                 self.this_slice_id,
                                 self.mbaff,
@@ -1661,7 +1596,7 @@ impl<P: Pixel> SliceContext<'_, P> {
                                     let lc = (px_off + c) / 4;
                                     let blk = OFFSET_TO_BLOCK[lr][lc];
                                     self.mv_store_l0[mb_idx * 16 + blk] = mv_l0_parts[p];
-                                    self.mvd_store[mb_idx * 16 + blk] = [mvd_x, mvd_y];
+                                    self.mvd_store[mb_idx * 16 + blk] = context_mvd(mvd_x, mvd_y);
                                 }
                             }
                         } else {
@@ -1694,25 +1629,12 @@ impl<P: Pixel> SliceContext<'_, P> {
                                     self.ref_idx_store_l1[mb_idx * 16 + blk] = part_ref_l1[p];
                                 }
                             }
-                            let amvd_x = cabac_amvd(
+                            let [amvd_x, amvd_y] = cabac_amvd(
                                 self.mvd_store_l1,
                                 mb_idx,
                                 self.mb_width as usize,
                                 py_off,
                                 px_off,
-                                0,
-                                self.mb_slice_id,
-                                self.this_slice_id,
-                                self.mbaff,
-                                self.mb_field_decoding,
-                            );
-                            let amvd_y = cabac_amvd(
-                                self.mvd_store_l1,
-                                mb_idx,
-                                self.mb_width as usize,
-                                py_off,
-                                px_off,
-                                1,
                                 self.mb_slice_id,
                                 self.this_slice_id,
                                 self.mbaff,
@@ -1743,7 +1665,8 @@ impl<P: Pixel> SliceContext<'_, P> {
                                     let lc = (px_off + c) / 4;
                                     let blk = OFFSET_TO_BLOCK[lr][lc];
                                     self.mv_store_l1[mb_idx * 16 + blk] = mv_l1_parts[p];
-                                    self.mvd_store_l1[mb_idx * 16 + blk] = [mvd_x, mvd_y];
+                                    self.mvd_store_l1[mb_idx * 16 + blk] =
+                                        context_mvd(mvd_x, mvd_y);
                                 }
                             }
                         } else {
@@ -1994,25 +1917,12 @@ impl<P: Pixel> SliceContext<'_, P> {
                             let (dx, dy) = layout.offsets[oi];
                             let px = sx + dx;
                             let py = sy + dy;
-                            let amvd_x = cabac_amvd(
+                            let [amvd_x, amvd_y] = cabac_amvd(
                                 self.mvd_store,
                                 mb_idx,
                                 self.mb_width as usize,
                                 py,
                                 px,
-                                0,
-                                self.mb_slice_id,
-                                self.this_slice_id,
-                                self.mbaff,
-                                self.mb_field_decoding,
-                            );
-                            let amvd_y = cabac_amvd(
-                                self.mvd_store,
-                                mb_idx,
-                                self.mb_width as usize,
-                                py,
-                                px,
-                                1,
                                 self.mb_slice_id,
                                 self.this_slice_id,
                                 self.mbaff,
@@ -2044,7 +1954,7 @@ impl<P: Pixel> SliceContext<'_, P> {
                                     let lc = (px + c) / 4;
                                     let blk = OFFSET_TO_BLOCK[lr][lc];
                                     self.mv_store_l0[mb_idx * 16 + blk] = mv;
-                                    self.mvd_store[mb_idx * 16 + blk] = [mvd_x, mvd_y];
+                                    self.mvd_store[mb_idx * 16 + blk] = context_mvd(mvd_x, mvd_y);
                                 }
                             }
                         }
@@ -2075,25 +1985,12 @@ impl<P: Pixel> SliceContext<'_, P> {
                             let (dx, dy) = layout.offsets[oi];
                             let px = sx + dx;
                             let py = sy + dy;
-                            let amvd_x = cabac_amvd(
+                            let [amvd_x, amvd_y] = cabac_amvd(
                                 self.mvd_store_l1,
                                 mb_idx,
                                 self.mb_width as usize,
                                 py,
                                 px,
-                                0,
-                                self.mb_slice_id,
-                                self.this_slice_id,
-                                self.mbaff,
-                                self.mb_field_decoding,
-                            );
-                            let amvd_y = cabac_amvd(
-                                self.mvd_store_l1,
-                                mb_idx,
-                                self.mb_width as usize,
-                                py,
-                                px,
-                                1,
                                 self.mb_slice_id,
                                 self.this_slice_id,
                                 self.mbaff,
@@ -2125,7 +2022,8 @@ impl<P: Pixel> SliceContext<'_, P> {
                                     let lc = (px + c) / 4;
                                     let blk = OFFSET_TO_BLOCK[lr][lc];
                                     self.mv_store_l1[mb_idx * 16 + blk] = mv;
-                                    self.mvd_store_l1[mb_idx * 16 + blk] = [mvd_x, mvd_y];
+                                    self.mvd_store_l1[mb_idx * 16 + blk] =
+                                        context_mvd(mvd_x, mvd_y);
                                 }
                             }
                         }

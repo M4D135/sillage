@@ -500,6 +500,26 @@ pub(crate) fn chroma_mc(
     output: &mut [u8],
 ) {
     let ChromaRef { pic, plane, offset } = ref_plane;
+    // A full 4:2:0 macroblock normally sees an already published 9x9
+    // window. Check the published prefix itself before computing any wait
+    // or deriving the effective field height. Keep all edges on the general
+    // path, including the last row/column for integer motion.
+    if block_w == 8
+        && block_h == 8
+        && offset == 0
+        && ref_width == (pic.width / 2) as usize
+        && output.len() >= 64
+        && chroma_8x8(
+            pic.chroma(plane),
+            ref_width,
+            ref_height,
+            (x + (dx >> 3), y + (dy >> 3)),
+            (dx & 7, dy & 7),
+            output,
+        )
+    {
+        return;
+    }
     // Wait until every row this call can read is final: rows y_int ..=
     // y_int + block_h (bilinear reads one row below), clamped to the
     // plane, plus margin so the published-length checks in
@@ -522,6 +542,70 @@ pub(crate) fn chroma_mc(
     chroma_mc_strided(
         data, ref_width, pic_width, ref_height, x, y, dx, dy, block_w, block_h, output,
     );
+}
+
+#[inline]
+fn chroma_8x8(
+    plane: &[u8],
+    width: usize,
+    height: usize,
+    (x, y): (i32, i32),
+    (fx, fy): (i32, i32),
+    out: &mut [u8],
+) -> bool {
+    let (x, y) = (x as usize, y as usize);
+    if x >= width.saturating_sub(8)
+        || y >= height.saturating_sub(8)
+        || (y + 9).saturating_mul(width) > plane.len()
+    {
+        return false;
+    }
+    let top = y * width + x;
+    if fx | fy == 0 {
+        for row in 0..8 {
+            let at = top + row * width;
+            out[row * 8..row * 8 + 8].copy_from_slice(&plane[at..at + 8]);
+        }
+    } else {
+        crate::simd::chroma_bilinear_block(
+            plane,
+            top,
+            width,
+            8,
+            8,
+            out,
+            ((8 - fx) * (8 - fy)) as u8,
+            (fx * (8 - fy)) as u8,
+            ((8 - fx) * fy) as u8,
+            (fx * fy) as u8,
+        );
+    }
+    true
+}
+
+#[test]
+fn published_chroma_matches_general_interpolation() {
+    let data: [u8; 23 * 17] = core::array::from_fn(|i| (i * 47 + i / 3) as u8);
+    let mut dst = [73; 64];
+    for fy in 0..8 {
+        for fx in 0..8 {
+            let mut reference = [0; 64];
+            chroma_mc_slice(&data, 23, 17, 14, 8, fx, fy, 8, 8, &mut reference);
+            assert!(chroma_8x8(&data, 23, 17, (14, 8), (fx, fy), &mut dst));
+            assert_eq!(dst, reference);
+        }
+    }
+    for pos in [(-1, 0), (0, -1), (15, 0), (0, 9)] {
+        assert!(!chroma_8x8(&data, 23, 17, pos, (0, 0), &mut dst));
+    }
+    assert!(!chroma_8x8(
+        &data[..23 * 16],
+        23,
+        17,
+        (0, 8),
+        (1, 3),
+        &mut dst
+    ));
 }
 
 /// [`chroma_mc`] on a plain slice (complete data) whose row stride equals

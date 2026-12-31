@@ -117,9 +117,15 @@ impl<P: Pixel> SliceContext<'_, P> {
             } else {
                 &mut self.frame.v
             };
-            for r in 0..ch {
-                let o = self.lc_offset + (cy + r) * self.lc_stride + cx;
-                P::store_row(dst, o, &pred[r * cw..(r + 1) * cw]);
+            let first = self.lc_offset + cy * self.lc_stride + cx;
+            if (cw, ch) == (8, 8) {
+                for r in 0..8 {
+                    P::store_row(dst, first + r * self.lc_stride, &pred[r * 8..r * 8 + 8]);
+                }
+            } else {
+                for r in 0..ch {
+                    P::store_row(dst, first + r * self.lc_stride, &pred[r * cw..(r + 1) * cw]);
+                }
             }
         }
     }
