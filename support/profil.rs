@@ -10,6 +10,12 @@ use std::{env, ffi::OsString, io, os::unix::process::CommandExt, process::Comman
 /// profil appris avec un autre chemin ou pour une autre cible ne s’appliquerait
 /// à aucune fonction, sans erreur de compilation. Le nom et le type suffisent
 /// à distinguer les paquets de l’espace de travail.
+///
+/// L’ancien format des noms y ajoute une empreinte des types de la signature.
+/// Ceux de la bibliothèque standard changent avec la cible. Le format v0
+/// n’écrit que le chemin de la fonction et ses paramètres génériques. Une
+/// autre cible n’y perd que les fonctions génériques sur un type de cette
+/// bibliothèque.
 fn stable_id(args: &[OsString]) -> Option<OsString> {
     let after = |name: &str| {
         let at = args.iter().position(|a| a == name)?;
@@ -38,7 +44,7 @@ fn main() -> io::Result<()> {
             }
         }
     }
-    rustc.args(args);
+    rustc.args(args).arg("-Csymbol-mangling-version=v0");
     let profiles = env::var("SILLAGE_PROFILES").expect("Dossier ou profil manquant");
     if profiles.ends_with(".profdata") {
         rustc.arg(format!("-Cprofile-use={profiles}"));
