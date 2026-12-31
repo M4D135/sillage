@@ -14,6 +14,8 @@
 //! All backends must be bit-exact with `scalar`; the golden corpus digest
 //! test below is the gate.
 
+#[cfg(all(target_arch = "x86_64", not(feature = "portable-simd")))]
+mod avx2;
 #[cfg(all(target_arch = "aarch64", not(feature = "portable-simd")))]
 mod neon;
 #[cfg(feature = "portable-simd")]
@@ -228,10 +230,8 @@ mod tests {
                 let fy = ((seed >> 8) % 8) as u8;
                 let c = [(8 - fx) * (8 - fy), fx * (8 - fy), (8 - fx) * fy, fx * fy];
                 let (mut a, mut b) = (alloc::vec![0u8; bw * bh], alloc::vec![0u8; bw * bh]);
-                super::chroma_bilinear_block(
-                    &plane, 0, stride, bw, bh, &mut a, c[0], c[1], c[2], c[3],
-                );
-                s::chroma_bilinear_block(&plane, 0, stride, bw, bh, &mut b, c[0], c[1], c[2], c[3]);
+                super::chroma_bilinear_block(&plane, 0, stride, bw, bh, &mut a, 0, bw, c);
+                s::chroma_bilinear_block(&plane, 0, stride, bw, bh, &mut b, 0, bw, c);
                 assert_eq!(a, b, "chroma_bilinear_block {bw}x{bh} round={round}");
             }
         }

@@ -589,24 +589,27 @@ pub fn chroma_bilinear_block(
     block_w: usize,
     block_h: usize,
     output: &mut [u8],
-    c00: u8,
-    c01: u8,
-    c10: u8,
-    c11: u8,
+    out_off: usize,
+    out_stride: usize,
+    weights: [u8; 4],
 ) {
     if block_w != 8 && block_w != 4 {
         super::scalar::chroma_bilinear_block(
-            ref_plane, top_off, ref_width, block_w, block_h, output, c00, c01, c10, c11,
+            ref_plane, top_off, ref_width, block_w, block_h, output, out_off, out_stride, weights,
         );
         return;
     }
     if block_h == 0 {
         return;
     }
+    let [c00, c01, c10, c11] = weights;
     // The last row reads columns up to block_w of the row below it, as the
     // scalar kernel does
     assert!(top_off + block_h * ref_width + block_w < ref_plane.len());
-    assert!(output.len() >= block_w * block_h);
+    let last_out = (block_h - 1)
+        .checked_mul(out_stride)
+        .and_then(|n| n.checked_add(out_off)?.checked_add(block_w));
+    assert!(last_out.is_some_and(|n| n <= output.len()));
     // SAFETY: every load below reads `block_w` bytes at offsets up to
     // `row + 1` for rows top_off .. top_off + block_h * ref_width (the row
     // below the last included), within ref_plane per the assert above;
@@ -629,7 +632,7 @@ pub fn chroma_bilinear_block(
             }
         };
         let mut store = |row: usize, px: uint8x8_t| {
-            let dst = output.as_mut_ptr().add(row * block_w);
+            let dst = output.as_mut_ptr().add(out_off + row * out_stride);
             if block_w == 8 {
                 vst1_u8(dst, px);
             } else {

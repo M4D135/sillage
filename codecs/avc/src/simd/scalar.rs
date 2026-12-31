@@ -135,7 +135,9 @@ pub fn row_avg_v_hv(rows_v: [&[u8]; 6], rows_hv: [&[u8]; 6], out: &mut [u8], w: 
     }
 }
 
-/// Chroma bilinear interpolation for an in-bounds block.
+/// Chroma bilinear interpolation for an in-bounds block, written from
+/// `out_off` on with row stride `out_stride`. The weights are those of the
+/// top left, top right, bottom left and bottom right samples.
 #[allow(clippy::too_many_arguments)]
 pub fn chroma_bilinear_block(
     ref_plane: &[u8],
@@ -144,10 +146,9 @@ pub fn chroma_bilinear_block(
     block_w: usize,
     block_h: usize,
     output: &mut [u8],
-    c00: u8,
-    c01: u8,
-    c10: u8,
-    c11: u8,
+    out_off: usize,
+    out_stride: usize,
+    [c00, c01, c10, c11]: [u8; 4],
 ) {
     for row in 0..block_h {
         let row_top = top_off + row * ref_width;
@@ -157,7 +158,7 @@ pub fn chroma_bilinear_block(
                 + c01 as i32 * ref_plane[row_top + i + 1] as i32
                 + c10 as i32 * ref_plane[row_bot + i] as i32
                 + c11 as i32 * ref_plane[row_bot + i + 1] as i32;
-            output[row * block_w + i] = ((val + 32) >> 6) as u8;
+            output[out_off + row * out_stride + i] = ((val + 32) >> 6) as u8;
         }
     }
 }

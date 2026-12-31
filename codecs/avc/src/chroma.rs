@@ -6,6 +6,7 @@ use crate::cabac::CabacReader;
 use crate::cavlc::parse_residual_block_cavlc;
 use crate::dpb::DecodedPicture;
 use crate::error::DecodeError;
+use crate::inter_pred::ChromaBlock;
 use crate::neighbor::{cabac_neighbor_nz_chroma, compute_nc_chroma, dequant_4x4_ac_raster};
 use crate::pixel::Pixel;
 use crate::residual::{
@@ -82,6 +83,62 @@ impl<P: Pixel> SliceContext<'_, P> {
                     out,
                 );
             };
+        let first = self.lc_offset + cy * self.lc_stride + cx;
+        if P::BYTES == 1 {
+            // Almost all blocks are inside their references, `Some(Some(_))`
+            let (x, size) = (cx as i32, (cw, ch));
+            let blocks = (
+                m0.map(|(pic, m)| ChromaBlock::locate(pic, ref_h, x, size, m)),
+                m1.map(|(pic, m)| ChromaBlock::locate(pic, ref_h, x, size, m)),
+            );
+            if !matches!(blocks, (Some(None), _) | (_, Some(None))) {
+                let blocks = (blocks.0.flatten(), blocks.1.flatten());
+                for (plane, dst) in [&mut self.frame.u, &mut self.frame.v]
+                    .into_iter()
+                    .enumerate()
+                {
+                    let refs = (l0.map_or(0, |m| m.1), l1.map_or(0, |m| m.1));
+                    match blocks {
+                        (Some(a), Some(b)) => {
+                            let (mut p0, mut p1) = ([0; 128], [0; 128]);
+                            a.predict(plane, &mut p0, 0, cw);
+                            b.predict(plane, &mut p1, 0, cw);
+                            weights.apply_bi_strided_u8(
+                                &p0[..n],
+                                &p1[..n],
+                                dst,
+                                first,
+                                self.lc_stride,
+                                cw,
+                                ch,
+                                refs.0 as usize,
+                                refs.1 as usize,
+                                true,
+                                plane,
+                            );
+                        }
+                        (Some(a), None) | (None, Some(a)) if sp.use_weight == 1 => {
+                            let (list, ref_idx) = match l0 {
+                                Some(_) => (0, refs.0),
+                                None => (1, refs.1),
+                            };
+                            let mut p = [0u8; 128];
+                            a.predict(plane, &mut p, 0, cw);
+                            weights.apply_uni(&mut p[..n], list, ref_idx as usize, true, plane);
+                            for r in 0..ch {
+                                let to = first + r * self.lc_stride;
+                                dst[to..to + cw].copy_from_slice(&p[r * cw..(r + 1) * cw]);
+                            }
+                        }
+                        (Some(a), None) | (None, Some(a)) => {
+                            a.predict(plane, dst, first, self.lc_stride);
+                        }
+                        (None, None) => {}
+                    }
+                }
+                return;
+            }
+        }
         let mut pred = [P::default(); 128];
         for plane in 0..2 {
             match (m0, m1) {
@@ -117,15 +174,8 @@ impl<P: Pixel> SliceContext<'_, P> {
             } else {
                 &mut self.frame.v
             };
-            let first = self.lc_offset + cy * self.lc_stride + cx;
-            if (cw, ch) == (8, 8) {
-                for r in 0..8 {
-                    P::store_row(dst, first + r * self.lc_stride, &pred[r * 8..r * 8 + 8]);
-                }
-            } else {
-                for r in 0..ch {
-                    P::store_row(dst, first + r * self.lc_stride, &pred[r * cw..(r + 1) * cw]);
-                }
+            for r in 0..ch {
+                P::store_row(dst, first + r * self.lc_stride, &pred[r * cw..(r + 1) * cw]);
             }
         }
     }

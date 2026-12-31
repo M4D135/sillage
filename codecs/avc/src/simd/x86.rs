@@ -22,8 +22,8 @@
 //! bi-pred) gate on a level detected once at runtime, which requires the
 //! `std` feature; without it those kernels stay on the SSE2/scalar path.
 //!
-//! The 8-bit luma deblocking filter is the SSE2 counterpart of the one in
-//! `neon.rs`. Chroma deblocking still runs the scalar kernels here.
+//! The 8-bit deblocking filters are the SSE2 counterparts of those in
+//! `neon.rs`.
 
 // Whether an SSE2 intrinsic call needs an `unsafe` block depends on the
 // toolchain's target_feature rules; keep the blocks and silence the lint
@@ -35,12 +35,10 @@ use core::arch::x86_64::*;
 use crate::inter_pred::{avg, clip_u8, fir6};
 use crate::once::OnceLock;
 
+use super::avx2;
 use super::scalar::{self, hv_sample, v_sample};
 
-pub use super::scalar::{
-    deblock_chroma_lines, deblock_chroma_pair, load_edge_lines_v, store_edge_lines_v, weighted_bi,
-    weighted_bi_implicit, weighted_bi_implicit_strided, weighted_bi_strided, weighted_uni,
-};
+pub use super::scalar::{load_edge_lines_v, store_edge_lines_v};
 
 /// Detected CPU capability level, in ascending order. `Scalar` is only
 /// produced by the test-only force-scalar switch.
@@ -101,6 +99,13 @@ pub(crate) fn level() -> SimdLevel {
         return SimdLevel::Scalar;
     }
     *LEVEL.get_or_init(detect_level)
+}
+
+/// Whether the AVX2 kernels can run. A build for x86-64-v3 doesn't look up
+/// the detected level, except in tests, which also run the other paths.
+#[inline(always)]
+fn has_avx2() -> bool {
+    cfg!(all(target_feature = "avx2", not(test))) || level() >= SimdLevel::Avx2
 }
 
 // ---------------------------------------------------------------------------
@@ -473,7 +478,7 @@ pub fn row_avg_v_hv(rows_v: [&[u8]; 6], rows_hv: [&[u8]; 6], out: &mut [u8], w: 
 /// `block_w + 1` bytes from each of `block_h + 1` rows starting at
 /// `top_off` in `ref_plane` (row stride `ref_width`). Weights sum to 64.
 ///
-/// The SIMD path uses `pmaddubsw` (SSSE3) and runs only when SSSE3 was
+/// The SIMD paths use `pmaddubsw` (SSSE3) and run only when SSSE3 was
 /// detected at runtime; otherwise the scalar reference is used.
 #[allow(clippy::too_many_arguments)]
 pub fn chroma_bilinear_block(
@@ -483,53 +488,60 @@ pub fn chroma_bilinear_block(
     block_w: usize,
     block_h: usize,
     output: &mut [u8],
-    c00: u8,
-    c01: u8,
-    c10: u8,
-    c11: u8,
+    out_off: usize,
+    out_stride: usize,
+    weights: [u8; 4],
 ) {
+    // SAFETY: AVX2 was detected, or is a target feature of this build.
+    if has_avx2()
+        && unsafe {
+            avx2::chroma_block(
+                ref_plane, top_off, ref_width, block_w, block_h, output, out_off, out_stride,
+                weights,
+            )
+        }
+    {
+        return;
+    }
     if block_w == 0 || block_h == 0 {
         return;
     }
     if level() >= SimdLevel::Ssse3 && matches!(block_w, 4 | 8) {
-        let span = block_h
-            .checked_mul(ref_width)
-            .and_then(|n| n.checked_add(block_w))
-            .expect("chroma span");
-        assert!(top_off < ref_plane.len() && span < ref_plane.len() - top_off);
-        assert!(block_h <= output.len() / block_w);
+        let end = |rows: usize, stride: usize, first: usize| {
+            rows.checked_mul(stride)?
+                .checked_add(first)?
+                .checked_add(block_w)
+        };
+        assert!(end(block_h, ref_width, top_off).is_some_and(|n| n < ref_plane.len()));
+        assert!(end(block_h - 1, out_stride, out_off).is_some_and(|n| n <= output.len()));
         // SAFETY: SSSE3 is available, all rows include the final neighbour,
         // and the destination has block_h complete rows.
         unsafe {
-            ssse3_chroma_bilinear_block(
-                ref_plane, top_off, ref_width, block_w, block_h, output, c00, c01, c10, c11,
-            )
+            let src = ref_plane.as_ptr().add(top_off);
+            let out = output.as_mut_ptr().add(out_off);
+            ssse3_chroma_block(src, ref_width, block_w, block_h, out, out_stride, weights)
         }
     } else {
         scalar::chroma_bilinear_block(
-            ref_plane, top_off, ref_width, block_w, block_h, output, c00, c01, c10, c11,
+            ref_plane, top_off, ref_width, block_w, block_h, output, out_off, out_stride, weights,
         );
     }
 }
 
-#[allow(clippy::too_many_arguments)]
 #[target_feature(enable = "ssse3")]
 #[inline(never)]
-unsafe fn ssse3_chroma_bilinear_block(
-    ref_plane: &[u8],
-    top_off: usize,
-    ref_width: usize,
+unsafe fn ssse3_chroma_block(
+    base: *const u8,
+    stride: usize,
     block_w: usize,
     block_h: usize,
-    output: &mut [u8],
-    c00: u8,
-    c01: u8,
-    c10: u8,
-    c11: u8,
+    out: *mut u8,
+    out_stride: usize,
+    [c00, c01, c10, c11]: [u8; 4],
 ) {
     // Weight vectors as u8 pairs for maddubs: [c00, c01] and [c10, c11].
-    let wa = _mm_set1_epi16(((c01 as i16) << 8) | c00 as i16);
-    let wb = _mm_set1_epi16(((c11 as i16) << 8) | c10 as i16);
+    let wa = _mm_set1_epi16(i16::from_le_bytes([c00, c01]));
+    let wb = _mm_set1_epi16(i16::from_le_bytes([c10, c11]));
     // Retain the overlapping row of source pairs. Only one new row is
     // needed for each output row, even when both axes are fractional.
     let pairs = |p: *const u8| {
@@ -542,17 +554,16 @@ unsafe fn ssse3_chroma_bilinear_block(
         };
         _mm_unpacklo_epi8(load(p), load(p.add(1)))
     };
-    let base = ref_plane.as_ptr().add(top_off);
     let mut above = pairs(base);
     let bias = _mm_set1_epi16(32);
     for row in 0..block_h {
-        let below = pairs(base.add((row + 1) * ref_width));
+        let below = pairs(base.add((row + 1) * stride));
         let a = _mm_maddubs_epi16(above, wa);
         let b = _mm_maddubs_epi16(below, wb);
         let sum = _mm_add_epi16(_mm_add_epi16(a, b), bias);
         let word = _mm_srli_epi16::<6>(sum);
         let bytes = _mm_packus_epi16(word, word);
-        let dst = output.as_mut_ptr().add(row * block_w);
+        let dst = out.add(row * out_stride);
         if block_w == 8 {
             _mm_storel_epi64(dst.cast(), bytes);
         } else {
@@ -651,6 +662,16 @@ pub fn luma_mc_block(
     dst_off: usize,
     dst_stride: usize,
 ) {
+    // SAFETY: AVX2 was detected, or is a target feature of this build.
+    if has_avx2()
+        && unsafe {
+            avx2::luma_mc_block(
+                ref_y, src_stride, x, y, w, h, frac_x, frac_y, dst, dst_off, dst_stride,
+            )
+        }
+    {
+        return;
+    }
     let row = |dy: isize, dx: isize, len: usize| -> &[u8] {
         let off = (y as isize + dy) as usize * src_stride + (x as isize + dx) as usize;
         &ref_y[off..off + len]
@@ -892,8 +913,162 @@ pub fn luma_mc_block(
     }
 }
 
+// ---------------------------------------------------------------------------
+// Bi-prediction and weighted prediction of whole blocks (spec 8.4.2.3)
+// ---------------------------------------------------------------------------
+
+/// How two predictions combine:
+/// `clip(((a * w0 + b * w1 + (1 << log2_denom)) >> (log2_denom + 1)) + offset)`.
+#[derive(Clone, Copy)]
+struct Weights {
+    w0: i16,
+    w1: i16,
+    log2_denom: u32,
+    offset: i16,
+}
+
+impl Weights {
+    /// `None` when a sum might leave the range of a signed word. All the
+    /// implicit weights fit: they are at most 128 and their sum is 64.
+    #[inline(always)]
+    fn new(w0: i32, w1: i32, log2_denom: u32, offset: i32) -> Option<Self> {
+        let weight = -128..=128;
+        if log2_denom > 7
+            || !weight.contains(&w0)
+            || !weight.contains(&w1)
+            || !(-128..=127).contains(&offset)
+        {
+            return None;
+        }
+        let high = 255 * (w0.max(0) + w1.max(0)) + (1 << log2_denom);
+        let low = 255 * (w0.min(0) + w1.min(0));
+        (high <= i32::from(i16::MAX) && low >= i32::from(i16::MIN)).then_some(Weights {
+            w0: w0 as i16,
+            w1: w1 as i16,
+            log2_denom,
+            offset: offset as i16,
+        })
+    }
+
+    /// Two equal weights without an offset: the rounded mean.
+    #[inline(always)]
+    fn is_mean(&self) -> bool {
+        let one = 1 << self.log2_denom;
+        self.offset == 0 && self.w0 == one && self.w1 == one
+    }
+
+    /// Whether both weights are signed bytes, for `pmaddubsw`.
+    #[inline(always)]
+    fn fits_bytes(&self) -> bool {
+        self.w0 < 128 && self.w1 < 128
+    }
+
+    /// 16 samples. `BYTES` asks for `pmaddubsw`, which needs SSSE3 at
+    /// compile time and `fits_bytes`; sums fit a word on both paths.
+    #[inline(always)]
+    unsafe fn apply<const BYTES: bool>(&self, a: __m128i, b: __m128i) -> __m128i {
+        let zero = _mm_setzero_si128();
+        let round = _mm_set1_epi16(1 << self.log2_denom);
+        let shift = _mm_cvtsi32_si128(self.log2_denom as i32 + 1);
+        let offset = _mm_set1_epi16(self.offset);
+        let finish = |sum| _mm_add_epi16(_mm_sra_epi16(_mm_add_epi16(sum, round), shift), offset);
+        #[cfg(target_feature = "ssse3")]
+        if BYTES {
+            let pair = _mm_set1_epi16(i16::from_le_bytes([self.w0 as u8, self.w1 as u8]));
+            let low = _mm_maddubs_epi16(_mm_unpacklo_epi8(a, b), pair);
+            let high = _mm_maddubs_epi16(_mm_unpackhi_epi8(a, b), pair);
+            return _mm_packus_epi16(finish(low), finish(high));
+        }
+        let (w0, w1) = (_mm_set1_epi16(self.w0), _mm_set1_epi16(self.w1));
+        let sum = |a, b| _mm_add_epi16(_mm_mullo_epi16(a, w0), _mm_mullo_epi16(b, w1));
+        let low = sum(_mm_unpacklo_epi8(a, zero), _mm_unpacklo_epi8(b, zero));
+        let high = sum(_mm_unpackhi_epi8(a, zero), _mm_unpackhi_epi8(b, zero));
+        _mm_packus_epi16(finish(low), finish(high))
+    }
+}
+
+/// Combine two packed predictions of `w * h` samples into a plane, 16
+/// samples at a time whatever the width: a row of 16, two of 8 or four of 4.
+/// Returns false, without writing, for the other blocks (the chroma of the
+/// smallest partitions) and past 16 rows, which no partition has.
+#[inline(always)]
+#[allow(clippy::too_many_arguments)]
+fn combine_block(
+    a: &[u8],
+    b: &[u8],
+    dst: &mut [u8],
+    dst_off: usize,
+    dst_stride: usize,
+    w: usize,
+    h: usize,
+    f: impl Fn(__m128i, __m128i) -> __m128i,
+) -> bool {
+    if !matches!(w, 4 | 8 | 16) || h == 0 || !h.is_multiple_of(16 / w) || h > 16 {
+        return false;
+    }
+    let n = w * h;
+    assert!(a.len() >= n && b.len() >= n);
+    assert!(dst_off <= dst.len() && w <= dst.len() - dst_off);
+    assert!(h == 1 || dst_stride <= (dst.len() - dst_off - w) / (h - 1));
+    // SAFETY: SSE2 is always present on x86-64. n is a multiple of 16 and
+    // both predictions hold n bytes. The last row of w bytes ends inside
+    // `dst`, so that every row does. Rows are written in order.
+    unsafe {
+        let out = dst.as_mut_ptr().add(dst_off);
+        for at in (0..n).step_by(16) {
+            let load = |p: &[u8]| _mm_loadu_si128(p.as_ptr().add(at).cast());
+            let v = f(load(a), load(b));
+            let row = |i: usize| out.add((at / w + i) * dst_stride);
+            match w {
+                16 => _mm_storeu_si128(row(0).cast(), v),
+                8 => {
+                    _mm_storel_epi64(row(0).cast(), v);
+                    _mm_storel_epi64(row(1).cast(), _mm_unpackhi_epi64(v, v));
+                }
+                _ => {
+                    let put = |i, v| row(i).cast::<i32>().write_unaligned(_mm_cvtsi128_si32(v));
+                    put(0, v);
+                    put(1, _mm_srli_si128(v, 4));
+                    put(2, _mm_srli_si128(v, 8));
+                    put(3, _mm_srli_si128(v, 12));
+                }
+            }
+        }
+    }
+    true
+}
+
+/// Combine `n` samples of two predictions, 16 at a time. Returns how many
+/// were done: the last `n % 16` are left to the caller.
+#[inline(always)]
+fn combine_run(
+    a: &[u8],
+    b: &[u8],
+    out: &mut [u8],
+    f: impl Fn(__m128i, __m128i) -> __m128i,
+) -> usize {
+    let n = out.len().min(a.len()).min(b.len()) / 16 * 16;
+    for at in (0..n).step_by(16) {
+        // SAFETY: SSE2 is always present, and at + 16 is at most n, within
+        // the three slices.
+        unsafe {
+            let load = |p: &[u8]| _mm_loadu_si128(p.as_ptr().add(at).cast());
+            _mm_storeu_si128(out.as_mut_ptr().add(at).cast(), f(load(a), load(b)));
+        }
+    }
+    n
+}
+
+/// Whether the scalar kernels have to run; the level is `Scalar` in tests
+/// alone, a release build doesn't look it up.
+#[inline(always)]
+fn scalar_only() -> bool {
+    cfg!(test) && level() == SimdLevel::Scalar
+}
+
 /// Bi-prediction averaging writing directly into a strided destination buffer.
 #[allow(clippy::too_many_arguments)]
+#[inline(never)]
 pub fn bi_pred_avg_strided(
     pred_l0: &[u8],
     pred_l1: &[u8],
@@ -903,11 +1078,157 @@ pub fn bi_pred_avg_strided(
     w: usize,
     h: usize,
 ) {
-    for r in 0..h {
-        let src = r * w..r * w + w;
-        let out = dst_off + r * dst_stride..dst_off + r * dst_stride + w;
-        bi_pred_avg(&pred_l0[src.clone()], &pred_l1[src], &mut dst[out]);
+    // SAFETY: SSE2 is always present on x86-64.
+    let mean = |a, b| unsafe { _mm_avg_epu8(a, b) };
+    if scalar_only() || !combine_block(pred_l0, pred_l1, dst, dst_off, dst_stride, w, h, mean) {
+        scalar::bi_pred_avg_strided(pred_l0, pred_l1, dst, dst_off, dst_stride, w, h);
     }
+}
+
+/// [`Weights`] applied to a block. Returns false, without writing, when the
+/// block has no vector form.
+#[allow(clippy::too_many_arguments)]
+#[inline(never)]
+fn weigh_block(
+    a: &[u8],
+    b: &[u8],
+    dst: &mut [u8],
+    dst_off: usize,
+    dst_stride: usize,
+    w: usize,
+    h: usize,
+    k: Weights,
+) -> bool {
+    // SAFETY: SSE2 is always present on x86-64, and `apply` compiles the
+    // SSSE3 form only where that is a target feature too.
+    if k.fits_bytes() {
+        let f = |a, b| unsafe { k.apply::<true>(a, b) };
+        combine_block(a, b, dst, dst_off, dst_stride, w, h, f)
+    } else {
+        let f = |a, b| unsafe { k.apply::<false>(a, b) };
+        combine_block(a, b, dst, dst_off, dst_stride, w, h, f)
+    }
+}
+
+/// Implicit weighted bi-prediction writing directly into a strided destination buffer.
+#[allow(clippy::too_many_arguments)]
+pub fn weighted_bi_implicit_strided(
+    pred_l0: &[u8],
+    pred_l1: &[u8],
+    dst: &mut [u8],
+    dst_off: usize,
+    dst_stride: usize,
+    w: usize,
+    h: usize,
+    w0: i32,
+    w1: i32,
+) {
+    weighted_bi_strided(
+        pred_l0, pred_l1, dst, dst_off, dst_stride, w, h, 5, w0, 0, w1, 0,
+    );
+}
+
+/// Explicit weighted bi-prediction writing directly into a strided destination buffer.
+#[allow(clippy::too_many_arguments)]
+pub fn weighted_bi_strided(
+    pred_l0: &[u8],
+    pred_l1: &[u8],
+    dst: &mut [u8],
+    dst_off: usize,
+    dst_stride: usize,
+    w: usize,
+    h: usize,
+    log2_denom: u32,
+    w0: i32,
+    o0: i32,
+    w1: i32,
+    o1: i32,
+) {
+    if !scalar_only() {
+        if let Some(k) = Weights::new(w0, w1, log2_denom, (o0 + o1 + 1) >> 1) {
+            if k.is_mean() {
+                return bi_pred_avg_strided(pred_l0, pred_l1, dst, dst_off, dst_stride, w, h);
+            }
+            if weigh_block(pred_l0, pred_l1, dst, dst_off, dst_stride, w, h, k) {
+                return;
+            }
+        }
+    }
+    scalar::weighted_bi_strided(
+        pred_l0, pred_l1, dst, dst_off, dst_stride, w, h, log2_denom, w0, o0, w1, o1,
+    );
+}
+
+/// Explicit weighted bi-prediction (spec 8.4.2.3.2), see `scalar::weighted_bi`.
+#[allow(clippy::too_many_arguments)]
+pub fn weighted_bi(
+    pred_l0: &[u8],
+    pred_l1: &[u8],
+    output: &mut [u8],
+    log2_denom: u32,
+    w0: i32,
+    o0: i32,
+    w1: i32,
+    o1: i32,
+) {
+    let mut done = 0;
+    if !scalar_only() {
+        if let Some(k) = Weights::new(w0, w1, log2_denom, (o0 + o1 + 1) >> 1) {
+            if k.is_mean() {
+                return bi_pred_avg(pred_l0, pred_l1, output);
+            }
+            // SAFETY: as in `weigh_block`.
+            done = if k.fits_bytes() {
+                combine_run(pred_l0, pred_l1, output, |a, b| unsafe {
+                    k.apply::<true>(a, b)
+                })
+            } else {
+                combine_run(pred_l0, pred_l1, output, |a, b| unsafe {
+                    k.apply::<false>(a, b)
+                })
+            };
+        }
+    }
+    let (a, b, out) = (&pred_l0[done..], &pred_l1[done..], &mut output[done..]);
+    scalar::weighted_bi(a, b, out, log2_denom, w0, o0, w1, o1);
+}
+
+/// Implicit weighted bi-prediction for B-slices, see `scalar::weighted_bi_implicit`.
+pub fn weighted_bi_implicit(pred_l0: &[u8], pred_l1: &[u8], output: &mut [u8], w0: i32, w1: i32) {
+    weighted_bi(pred_l0, pred_l1, output, 5, w0, 0, w1, 0);
+}
+
+/// Explicit weighted prediction from one list, see `scalar::weighted_uni`.
+pub fn weighted_uni(pred: &mut [u8], log2_denom: u32, weight: i32, offset: i32) {
+    let byte = -128..=127;
+    if log2_denom <= 7 && offset == 0 && weight == 1 << log2_denom {
+        return;
+    }
+    let mut done = 0;
+    if log2_denom <= 7 && byte.contains(&weight) && byte.contains(&offset) && !scalar_only() {
+        let (blocks, _) = pred.as_chunks_mut::<16>();
+        done = 16 * blocks.len();
+        // SAFETY: SSE2 is always present, and each access is one block of 16
+        // bytes. The products fit a signed word, with the rounding term or,
+        // when there is neither that nor a shift, with the offset.
+        unsafe {
+            let zero = _mm_setzero_si128();
+            let round = _mm_set1_epi16(((1 << log2_denom) >> 1) as i16);
+            let shift = _mm_cvtsi32_si128(log2_denom as i32);
+            let (weight, offset) = (_mm_set1_epi16(weight as i16), _mm_set1_epi16(offset as i16));
+            let half = |x| {
+                let sum = _mm_add_epi16(_mm_mullo_epi16(x, weight), round);
+                _mm_add_epi16(_mm_sra_epi16(sum, shift), offset)
+            };
+            for block in blocks {
+                let x = _mm_loadu_si128(block.as_ptr().cast());
+                let low = half(_mm_unpacklo_epi8(x, zero));
+                let high = half(_mm_unpackhi_epi8(x, zero));
+                _mm_storeu_si128(block.as_mut_ptr().cast(), _mm_packus_epi16(low, high));
+            }
+        }
+    }
+    scalar::weighted_uni(&mut pred[done..], log2_denom, weight, offset);
 }
 
 // ---------------------------------------------------------------------------
@@ -919,6 +1240,83 @@ pub fn bi_pred_avg_strided(
 unsafe fn half_sum(a: __m128i, b: __m128i) -> __m128i {
     let odd = _mm_and_si128(_mm_xor_si128(a, b), _mm_set1_epi8(1));
     _mm_sub_epi8(_mm_avg_epu8(a, b), odd)
+}
+
+/// `|a - b|` in each byte.
+#[inline(always)]
+unsafe fn distance(a: __m128i, b: __m128i) -> __m128i {
+    _mm_or_si128(_mm_subs_epu8(a, b), _mm_subs_epu8(b, a))
+}
+
+/// 0 in the bytes with `x < limit`, for a limit of at least 1. SSE2 has no
+/// unsigned comparison: that is `x - (limit - 1)` saturating to 0.
+#[inline(always)]
+unsafe fn over(x: __m128i, limit: i32) -> __m128i {
+    _mm_subs_epu8(x, _mm_set1_epi8((limit - 1).min(255) as u8 as i8))
+}
+
+/// Mask of the lines to filter, then of those with bS 4: bS > 0,
+/// `|p0 - q0| < alpha`, `|p1 - p0| < beta` and `|q1 - q0| < beta`.
+#[inline(always)]
+unsafe fn filtered_lines(
+    [p1, p0, q0, q1]: [__m128i; 4],
+    bs: __m128i,
+    alpha: i32,
+    beta: i32,
+) -> (__m128i, __m128i) {
+    let sides = _mm_or_si128(over(distance(p1, p0), beta), over(distance(q1, q0), beta));
+    let zero = _mm_setzero_si128();
+    let passes = _mm_cmpeq_epi8(_mm_or_si128(over(distance(p0, q0), alpha), sides), zero);
+    let filt = _mm_and_si128(passes, _mm_cmpgt_epi8(bs, zero));
+    let strong = _mm_and_si128(filt, _mm_cmpeq_epi8(bs, _mm_set1_epi8(4)));
+    (filt, strong)
+}
+
+/// p0' and q0' of the normal filter: `p0 + delta` and `q0 - delta`, clipped,
+/// delta = (((q0 - p0) << 2) + (p1 - q1) + 4) >> 3 clamped to `-tc..=tc`.
+/// A line with a tc of 0 keeps its samples.
+///
+/// With a = q0 - p0 and b = p1 - q1, delta is
+///   (a >> 1) + (((a & 1) + (b >> 2) + 1) >> 1)
+/// and averaging a sample with the complement of another halves their
+/// difference, offset by 128. So delta is half_a - origin, two bytes that
+/// never saturate: a saturating subtraction each way gives its magnitude,
+/// exact for any tc.
+#[inline(always)]
+unsafe fn normal_samples([p1, p0, q0, q1]: [__m128i; 4], tc: __m128i) -> (__m128i, __m128i) {
+    let ones = _mm_set1_epi8(-1);
+    let half_a = _mm_avg_epu8(q0, _mm_xor_si128(p0, ones)); // 128 + (a >> 1)
+    let half_b = _mm_avg_epu8(p1, _mm_xor_si128(q1, ones)); // 128 + (b >> 1)
+    let quarter_b = _mm_avg_epu8(half_b, _mm_set1_epi8(3)); // 66 + (b >> 2)
+    let odd_a = _mm_and_si128(_mm_xor_si128(p0, q0), _mm_set1_epi8(1)); // a & 1
+    let rest = _mm_avg_epu8(quarter_b, odd_a); // 33 + the second term
+    let origin = _mm_sub_epi8(_mm_set1_epi8(161u8 as i8), rest); // 96 to 160
+    let up = _mm_min_epu8(_mm_subs_epu8(half_a, origin), tc); // a positive delta
+    let down = _mm_min_epu8(_mm_subs_epu8(origin, half_a), tc); // a negative one
+    (
+        _mm_subs_epu8(_mm_adds_epu8(p0, up), down),
+        _mm_subs_epu8(_mm_adds_epu8(q0, down), up),
+    )
+}
+
+/// `(2 * x1 + x0 + y1 + 2) >> 2`, the strong filter of one side next to a
+/// textured block and of every chroma edge: 2 * x1 + 2 is even, so the bit
+/// that `half_sum` drops never counts.
+#[inline(always)]
+unsafe fn weak_sample(x1: __m128i, x0: __m128i, y1: __m128i) -> __m128i {
+    _mm_avg_epu8(x1, half_sum(x0, y1))
+}
+
+/// `a` where the mask is set, else `b`.
+#[inline(always)]
+unsafe fn select(mask: __m128i, a: __m128i, b: __m128i) -> __m128i {
+    _mm_or_si128(_mm_and_si128(mask, a), _mm_andnot_si128(mask, b))
+}
+
+/// The per-line parameters of an edge as lanes, line 0 lowest.
+#[inline(always)]
+unsafe fn lanes(v: u128) -> __m128i {
+    _mm_set_epi64x((v >> 64) as i64, v as i64)
 }
 
 /// One round of a byte transpose. Number the 128 bytes with 7 bits, the
@@ -1014,11 +1412,18 @@ pub fn deblock_luma_edge<const VERTICAL: bool>(
     sse2_luma_edge::<VERTICAL>(edge, stride, bs, tc0, alpha, beta);
 }
 
-// Edges that the calling thread filtered with SSE2, for the test that
-// pictures do take this path
+// Luma edges, then pairs of chroma edges, that the calling thread filtered
+// with SSE2, for the test that pictures do take this path
 #[cfg(test)]
 std::thread_local! {
-    static SSE2_EDGES: core::cell::Cell<usize> = const { core::cell::Cell::new(0) };
+    static SSE2_EDGES: core::cell::Cell<[usize; 2]> = const { core::cell::Cell::new([0; 2]) };
+}
+
+#[cfg(test)]
+fn count_edge(kind: usize) {
+    let mut edges = SSE2_EDGES.get();
+    edges[kind] += 1;
+    SSE2_EDGES.set(edges);
 }
 
 /// [`deblock_luma_edge`] for rows that don't overlap. All 16 lines are
@@ -1044,7 +1449,7 @@ fn sse2_luma_edge<const VERTICAL: bool>(
     let len = edge.len();
     assert!(len >= width && stride <= (len - width) / (rows - 1));
     #[cfg(test)]
-    SSE2_EDGES.set(SSE2_EDGES.get() + 1);
+    count_edge(0);
     if alpha <= 0 || beta <= 0 {
         return;
     }
@@ -1061,37 +1466,23 @@ fn sse2_luma_edge<const VERTICAL: bool>(
             core::array::from_fn(|k| _mm_loadu_si128(row(k) as *const __m128i))
         };
         let [p3, p2, p1, p0, q0, q1, q2, q3] = samples;
-        let lanes = |v: u128| _mm_set_epi64x((v >> 64) as i64, v as i64);
-        let (bsv, tc0v) = (lanes(bs), lanes(tc0));
+        let inner = [p1, p0, q0, q1];
+        let is_zero = |x: __m128i| _mm_cmpeq_epi8(x, _mm_setzero_si128());
 
-        let zero = _mm_setzero_si128();
-        let is_zero = |x: __m128i| _mm_cmpeq_epi8(x, zero);
-        let diff = |a: __m128i, b: __m128i| _mm_or_si128(_mm_subs_epu8(a, b), _mm_subs_epu8(b, a));
-        // SSE2 has no unsigned comparison: x < limit, for a limit of at
-        // least 1, is x - (limit - 1) saturating to 0
-        let over = |x: __m128i, limit: i32| {
-            _mm_subs_epu8(x, _mm_set1_epi8((limit - 1).min(255) as u8 as i8))
-        };
-
-        // Line test: bS > 0, |p0 - q0| < alpha, |p1 - p0| < beta, |q1 - q0| < beta
-        let gap = diff(p0, q0);
-        let sides = _mm_or_si128(over(diff(p1, p0), beta), over(diff(q1, q0), beta));
-        let passes = is_zero(_mm_or_si128(over(gap, alpha), sides));
-        let filt = _mm_and_si128(passes, _mm_cmpgt_epi8(bsv, zero));
-        let strong = _mm_and_si128(filt, _mm_cmpeq_epi8(bsv, _mm_set1_epi8(4)));
+        let (filt, strong) = filtered_lines(inner, lanes(bs), alpha, beta);
         let (filt_lines, strong_lines) = (_mm_movemask_epi8(filt), _mm_movemask_epi8(strong));
         if filt_lines == 0 {
             return;
         }
-        let ap = is_zero(over(diff(p2, p0), beta));
-        let aq = is_zero(over(diff(q2, q0), beta));
+        let ap = is_zero(over(distance(p2, p0), beta));
+        let aq = is_zero(over(distance(q2, q0), beta));
 
         let (mut np1, mut np0, mut nq0, mut nq1) = (p1, p0, q0, q1);
         if filt_lines != strong_lines {
             // --- Normal filter (bS 1..3) ---
             // The other lines get limits of 0, which leave them as they are
             let normal = _mm_andnot_si128(strong, filt);
-            let tc0v = _mm_and_si128(tc0v, normal);
+            let tc0v = _mm_and_si128(lanes(tc0), normal);
             // p1' = clamp((p2 + mid) >> 1, p1 - tc0, p1 + tc0), mid = (p0 + q0 + 1) >> 1
             let mid = _mm_avg_epu8(p0, q0);
             let toward_mid = |x2: __m128i, x1: __m128i, close: __m128i| {
@@ -1103,24 +1494,7 @@ fn sse2_luma_edge<const VERTICAL: bool>(
             nq1 = toward_mid(q2, q1, aq);
             // tc = tc0 + ap + aq (a true mask is -1)
             let tc = _mm_and_si128(_mm_sub_epi8(_mm_sub_epi8(tc0v, ap), aq), normal);
-            // delta = (((q0 - p0) << 2) + (p1 - q1) + 4) >> 3, clamped to
-            // -tc..=tc. With a = q0 - p0 and b = p1 - q1 it is
-            //   (a >> 1) + (((a & 1) + (b >> 2) + 1) >> 1)
-            // and averaging a sample with the complement of another halves
-            // their difference, offset by 128. So delta is half_a - origin,
-            // two bytes that never saturate: a saturating subtraction each
-            // way gives its magnitude, exact for any tc.
-            let ones = _mm_set1_epi8(-1);
-            let half_a = _mm_avg_epu8(q0, _mm_xor_si128(p0, ones)); // 128 + (a >> 1)
-            let half_b = _mm_avg_epu8(p1, _mm_xor_si128(q1, ones)); // 128 + (b >> 1)
-            let quarter_b = _mm_avg_epu8(half_b, _mm_set1_epi8(3)); // 66 + (b >> 2)
-            let odd_a = _mm_and_si128(_mm_xor_si128(p0, q0), _mm_set1_epi8(1)); // a & 1
-            let rest = _mm_avg_epu8(quarter_b, odd_a); // 33 + the second term
-            let origin = _mm_sub_epi8(_mm_set1_epi8(161u8 as i8), rest); // 96 to 160
-            let up = _mm_min_epu8(_mm_subs_epu8(half_a, origin), tc); // a positive delta
-            let down = _mm_min_epu8(_mm_subs_epu8(origin, half_a), tc); // a negative one
-            np0 = _mm_subs_epu8(_mm_adds_epu8(p0, up), down);
-            nq0 = _mm_subs_epu8(_mm_adds_epu8(q0, down), up);
+            (np0, nq0) = normal_samples(inner, tc);
         }
         if strong_lines == 0 {
             if VERTICAL {
@@ -1149,15 +1523,9 @@ fn sse2_luma_edge<const VERTICAL: bool>(
         }
 
         // --- Strong filter (bS 4) ---
-        let select = |mask: __m128i, a: __m128i, b: __m128i| {
-            _mm_or_si128(_mm_and_si128(mask, a), _mm_andnot_si128(mask, b))
-        };
-        // (2p1 + p0 + q1 + 2) >> 2: 2p1 + 2 is even, so the bit that
-        // `half_sum` drops never counts
-        let weak_p0 = _mm_avg_epu8(p1, half_sum(p0, q1));
-        let weak_q0 = _mm_avg_epu8(q1, half_sum(q0, p1));
+        let (weak_p0, weak_q0) = (weak_sample(p1, p0, q1), weak_sample(q1, q0, p1));
         // The sides that are smooth up to p2 or q2 change more, with a small gap
-        let near = _mm_and_si128(strong, is_zero(over(gap, (alpha >> 2) + 2)));
+        let near = _mm_and_si128(strong, is_zero(over(distance(p0, q0), (alpha >> 2) + 2)));
         let (sp, sq) = (_mm_and_si128(near, ap), _mm_and_si128(near, aq));
         let low = strong_samples(samples.map(widen8));
         let high = strong_samples(samples.map(widen8_hi));
@@ -1195,6 +1563,160 @@ pub fn deblock_luma_lines(
 ) {
     let [bs, tc0] = [bs, tc0].map(|v| u128::from_le_bytes(v.map(|b| b as u8)));
     deblock_luma_edge::<false>(s.as_flattened_mut(), 16, bs, tc0, alpha, beta);
+}
+
+// ---------------------------------------------------------------------------
+// Chroma deblocking of 8-bit samples, in place, with SSE2 alone
+// ---------------------------------------------------------------------------
+
+/// p0' and q0' of 16 chroma lines, or `None` when the filter leaves them all.
+#[inline(always)]
+unsafe fn chroma_samples(
+    inner: [__m128i; 4],
+    bs: u128,
+    tc0: u128,
+    alpha: i32,
+    beta: i32,
+) -> Option<(__m128i, __m128i)> {
+    let (filt, strong) = filtered_lines(inner, lanes(bs), alpha, beta);
+    if _mm_movemask_epi8(filt) == 0 {
+        return None;
+    }
+    // tC = tC0 + 1 for bS 1 to 3; the other lines get 0, which leaves them
+    let tc = _mm_add_epi8(lanes(tc0), _mm_set1_epi8(1));
+    let normal = normal_samples(inner, _mm_and_si128(tc, _mm_andnot_si128(strong, filt)));
+    let [p1, p0, q0, q1] = inner;
+    Some((
+        select(strong, weak_sample(p1, p0, q1), normal.0),
+        select(strong, weak_sample(q1, q0, p1), normal.1),
+    ))
+}
+
+/// Chroma deblocking of 8 lines of one edge in each of two planes, in place;
+/// see `scalar::deblock_chroma_pair`. Whatever that one accepts gives the
+/// same samples here.
+#[inline]
+pub fn deblock_chroma_pair<const VERTICAL: bool>(
+    u: &mut [u8],
+    v: &mut [u8],
+    stride: usize,
+    bs: u128,
+    tc0: u128,
+    alpha: i32,
+    beta: i32,
+) {
+    // As for the luma: rows that overlap show the order of the scalar
+    // stores, and the level is `Scalar` in tests alone
+    let width = if VERTICAL { 4 } else { 8 };
+    if stride < width || (cfg!(test) && level() == SimdLevel::Scalar) {
+        return scalar::deblock_chroma_pair::<VERTICAL>(u, v, stride, bs, tc0, alpha, beta);
+    }
+    sse2_chroma_pair::<VERTICAL>(u, v, stride, bs, tc0, alpha, beta);
+}
+
+/// [`deblock_chroma_pair`] for rows that don't overlap: the 8 lines of Cb
+/// then the 8 of Cr as the lanes of one register.
+#[inline(never)]
+fn sse2_chroma_pair<const VERTICAL: bool>(
+    u: &mut [u8],
+    v: &mut [u8],
+    stride: usize,
+    bs: u128,
+    tc0: u128,
+    alpha: i32,
+    beta: i32,
+) {
+    // The entire footprint of both planes, checked before any pointer
+    let (rows, width) = if VERTICAL { (8, 4) } else { (4, 8) };
+    let len = u.len().min(v.len());
+    assert!(len >= width && stride <= (len - width) / (rows - 1));
+    #[cfg(test)]
+    count_edge(1);
+    if alpha <= 0 || beta <= 0 {
+        return;
+    }
+    // SAFETY: SSE2 is always present on x86-64. The assert covers, in each
+    // plane, the 4 bytes of 8 rows or the 8 bytes of 4 rows that are read,
+    // and the stores stay inside them. Nothing needs an alignment.
+    unsafe {
+        let (u, v) = (u.as_mut_ptr(), v.as_mut_ptr());
+        let inner = if VERTICAL {
+            // Columns p1, p0 then q0, q1 of the 8 rows of a plane
+            let columns = |base: *mut u8| {
+                let row = |i: usize| {
+                    _mm_cvtsi32_si128(base.add(i * stride).cast::<i32>().read_unaligned())
+                };
+                // Rows i, i + 4 give rows 0 2 4 6 and 1 3 5 7 of each
+                // column, then all of them in order
+                let pair = |i: usize| _mm_unpacklo_epi8(row(i), row(i + 4));
+                let even = _mm_unpacklo_epi8(pair(0), pair(2));
+                let odd = _mm_unpacklo_epi8(pair(1), pair(3));
+                (_mm_unpacklo_epi8(even, odd), _mm_unpackhi_epi8(even, odd))
+            };
+            let ((up, uq), (vp, vq)) = (columns(u), columns(v));
+            [
+                _mm_unpacklo_epi64(up, vp),
+                _mm_unpackhi_epi64(up, vp),
+                _mm_unpacklo_epi64(uq, vq),
+                _mm_unpackhi_epi64(uq, vq),
+            ]
+        } else {
+            core::array::from_fn(|k| {
+                let row = |base: *mut u8| _mm_loadl_epi64(base.add(k * stride).cast());
+                _mm_unpacklo_epi64(row(u), row(v))
+            })
+        };
+        let Some((p0, q0)) = chroma_samples(inner, bs, tc0, alpha, beta) else {
+            return;
+        };
+        if VERTICAL {
+            // p0 and q0 of each row, four rows per half register
+            let put = |base: *mut u8, pairs: __m128i| {
+                let halves = [pairs, _mm_unpackhi_epi64(pairs, pairs)];
+                for (h, half) in halves.into_iter().enumerate() {
+                    let bits = _mm_cvtsi128_si64(half) as u64;
+                    for i in 0..4 {
+                        let at = base.add((4 * h + i) * stride + 1).cast::<u16>();
+                        at.write_unaligned((bits >> (16 * i)) as u16);
+                    }
+                }
+            };
+            put(u, _mm_unpacklo_epi8(p0, q0));
+            put(v, _mm_unpackhi_epi8(p0, q0));
+        } else {
+            for (k, x) in [(1, p0), (2, q0)] {
+                _mm_storel_epi64(u.add(k * stride).cast(), x);
+                _mm_storel_epi64(v.add(k * stride).cast(), _mm_unpackhi_epi64(x, x));
+            }
+        }
+    }
+}
+
+/// See `scalar::deblock_chroma_lines`.
+#[inline]
+pub fn deblock_chroma_lines(
+    s: &mut [[u8; 16]; 8],
+    bs: &[i8; 16],
+    tc0: &[i8; 16],
+    alpha: i32,
+    beta: i32,
+) {
+    if alpha <= 0 || beta <= 0 {
+        return;
+    }
+    if cfg!(test) && level() == SimdLevel::Scalar {
+        return scalar::deblock_chroma_lines(s, bs, tc0, alpha, beta);
+    }
+    let [bs, tc0] = [bs, tc0].map(|v| u128::from_le_bytes(v.map(|b| b as u8)));
+    // SAFETY: SSE2 is always present, and each access covers one of the
+    // 16-byte rows of `s`.
+    unsafe {
+        let inner = core::array::from_fn(|k| _mm_loadu_si128(s[2 + k].as_ptr().cast()));
+        if let Some((p0, q0)) = chroma_samples(inner, bs, tc0, alpha, beta) {
+            _mm_storeu_si128(s[3].as_mut_ptr().cast(), p0);
+            _mm_storeu_si128(s[4].as_mut_ptr().cast(), q0);
+        }
+    }
 }
 
 #[cfg(test)]
@@ -1332,10 +1854,13 @@ mod tests {
                 if frac_x == 0 && frac_y == 0 {
                     continue;
                 }
-                let c00 = ((8 - frac_x) * (8 - frac_y)) as u8;
-                let c01 = (frac_x * (8 - frac_y)) as u8;
-                let c10 = ((8 - frac_x) * frac_y) as u8;
-                let c11 = (frac_x * frac_y) as u8;
+                let weights = [
+                    (8 - frac_x) * (8 - frac_y),
+                    frac_x * (8 - frac_y),
+                    (8 - frac_x) * frac_y,
+                    frac_x * frac_y,
+                ]
+                .map(|w| w as u8);
                 for (bw, bh) in [(2, 4), (4, 2), (4, 4), (4, 8), (8, 4), (8, 8), (8, 16)] {
                     let w = bw + 3;
                     let top_off = 3;
@@ -1343,9 +1868,7 @@ mod tests {
                         (0..top_off + bh * w + bw + 1).map(|_| rng.byte()).collect();
                     let (a, b) = with_both_paths(|| {
                         let mut out = vec![0u8; bw * bh];
-                        chroma_bilinear_block(
-                            &plane, top_off, w, bw, bh, &mut out, c00, c01, c10, c11,
-                        );
+                        chroma_bilinear_block(&plane, top_off, w, bw, bh, &mut out, 0, bw, weights);
                         out
                     });
                     cmp(
@@ -1409,6 +1932,86 @@ mod tests {
                 cmp("hv extreme", w, &a, &b);
             }
         }
+    }
+
+    /// Every implicit weight on every pair of samples.
+    #[test]
+    fn sse2_implicit_weights_match_scalar_on_all_samples() {
+        let b: Vec<u8> = (0..=255).collect();
+        for w0 in -64..=128 {
+            for x in 0..=255u8 {
+                let (mut got, mut want) = ([0; 256], [0; 256]);
+                weighted_bi_implicit(&[x; 256], &b, &mut got, w0, 64 - w0);
+                scalar::weighted_bi_implicit(&[x; 256], &b, &mut want, w0, 64 - w0);
+                assert!(got == want, "w0={w0} a={x}");
+            }
+        }
+    }
+
+    /// Every size, any stride and any parameters, those of the standard or
+    /// not, on slices that end at the last sample.
+    #[test]
+    fn sse2_explicit_weights_match_scalar() {
+        let mut rng = Rng(0x5eed_3200);
+        for _ in 0..30_000 {
+            let mut below = |n: u32| (rng.next_u32() % n) as i32;
+            let w = [1, 2, 3, 4, 4, 5, 8, 8, 15, 16, 16, 17][below(12) as usize];
+            let (h, off) = (below(18) as usize, below(7) as usize);
+            let stride = if below(4) == 0 {
+                below(16)
+            } else {
+                17 + below(9)
+            } as usize;
+            let denom = below(9) as u32;
+            let mut params = || match below(5) {
+                0 => (1 << denom, 0),
+                1 => (below(2000) - 1000, below(2000) - 1000),
+                _ => (below(260) - 130, below(260) - 130),
+            };
+            let ((w0, o0), (w1, o1)) = (params(), params());
+
+            let (a, b) = (rng.bytes(w * h), rng.bytes(w * h));
+            let len = off + h.saturating_sub(1) * stride + w;
+            let (mut got, mut want) = (vec![0x5A; len], vec![0x5A; len]);
+            weighted_bi_strided(&a, &b, &mut got, off, stride, w, h, denom, w0, o0, w1, o1);
+            scalar::weighted_bi_strided(
+                &a, &b, &mut want, off, stride, w, h, denom, w0, o0, w1, o1,
+            );
+            assert_eq!(
+                got, want,
+                "{w}x{h} stride={stride} d={denom} {w0} {o0} {w1} {o1}"
+            );
+
+            let (mut got, mut want) = (a.clone(), a.clone());
+            weighted_bi(&a, &b, &mut got, denom, w0, o0, w1, o1);
+            scalar::weighted_bi(&a, &b, &mut want, denom, w0, o0, w1, o1);
+            assert_eq!(got, want, "n={} d={denom} {w0} {o0} {w1} {o1}", w * h);
+
+            let (mut got, mut want) = (a.clone(), a);
+            weighted_uni(&mut got, denom, w0, o0);
+            scalar::weighted_uni(&mut want, denom, w0, o0);
+            assert_eq!(got, want, "n={} d={denom} {w0} {o0}", w * h);
+        }
+    }
+
+    #[test]
+    #[should_panic(expected = "assertion failed")]
+    fn sse2_block_past_the_plane_is_refused() {
+        bi_pred_avg_strided(&[0; 64], &[0; 64], &mut [0; 3 + 7 * 20 + 7], 3, 20, 8, 8);
+    }
+
+    #[test]
+    #[should_panic(expected = "assertion failed")]
+    fn sse2_block_from_a_short_prediction_is_refused() {
+        weighted_bi_implicit_strided(&[0; 64], &[0; 63], &mut [0; 160], 0, 20, 8, 8, 20, 44);
+    }
+
+    /// 15 times this stride wraps around to 14.
+    #[test]
+    #[should_panic(expected = "assertion failed")]
+    fn sse2_block_with_a_wrapping_stride_is_refused() {
+        let stride = usize::MAX / 15 + 1;
+        bi_pred_avg_strided(&[0; 256], &[0; 256], &mut [0; 512], 0, stride, 16, 16);
     }
 
     /// One value for the edge, one per 4 lines or one per line.
@@ -1637,6 +2240,182 @@ mod tests {
         sse2_luma_edge::<true>(&mut [0; 256], usize::MAX / 15 + 1, 0, 0, 1, 1);
     }
 
+    /// Bytes from sample p1 of the first of 8 chroma lines to q1 of the last.
+    fn chroma_span<const VERTICAL: bool>(stride: usize) -> usize {
+        if VERTICAL {
+            7 * stride + 4
+        } else {
+            3 * stride + 8
+        }
+    }
+
+    /// Filter the same lines of two planes with the SSE2 kernel and with the
+    /// scalar one, on slices that end at the last sample. As for the luma,
+    /// whole planes are compared.
+    fn check_chroma_pair<const VERTICAL: bool>(
+        planes: &[Vec<u8>; 2],
+        start: usize,
+        stride: usize,
+        params: [[u8; 16]; 2],
+        (alpha, beta): (i32, i32),
+    ) {
+        let edge = start..start + chroma_span::<VERTICAL>(stride);
+        let [bs, tc0] = params.map(u128::from_le_bytes);
+        let (mut got, mut want) = (planes.clone(), planes.clone());
+        let [u, v] = got.each_mut().map(|p| &mut p[edge.clone()]);
+        sse2_chroma_pair::<VERTICAL>(u, v, stride, bs, tc0, alpha, beta);
+        let [u, v] = want.each_mut().map(|p| &mut p[edge.clone()]);
+        scalar::deblock_chroma_pair::<VERTICAL>(u, v, stride, bs, tc0, alpha, beta);
+        assert!(
+            got == want,
+            "vertical={VERTICAL} start={start} stride={stride} \
+             bs={bs:032x} tc0={tc0:032x} alpha={alpha} beta={beta}"
+        );
+    }
+
+    /// Two planes with a step across the 8 lines at `start`.
+    fn chroma_planes<const VERTICAL: bool>(
+        rng: &mut Rng,
+        start: usize,
+        stride: usize,
+    ) -> [Vec<u8>; 2] {
+        core::array::from_fn(|_| {
+            let (level, noise) = (rng.next_u32() % 256, 1 + rng.next_u32() % 16);
+            let step = rng.next_u32() % 60;
+            (0..start + chroma_span::<VERTICAL>(stride) + 5)
+                .map(|i| {
+                    let at = i.wrapping_sub(start);
+                    let across = if VERTICAL { at % stride } else { at / stride };
+                    let side = if across < 2 { step } else { 30 };
+                    let v = level + side + rng.next_u32() % noise;
+                    v.saturating_sub(40).min(255) as u8
+                })
+                .collect()
+        })
+    }
+
+    /// Every alignment of the first sample and of the rows, with parameters
+    /// that a stream can give.
+    #[test]
+    fn sse2_chroma_pair_matches_scalar_at_every_alignment() {
+        fn check<const VERTICAL: bool>(rng: &mut Rng) {
+            let width = if VERTICAL { 4 } else { 8 };
+            for start in 0..16 {
+                for stride in (width..width + 17).chain([960]) {
+                    for _ in 0..8 {
+                        let planes = chroma_planes::<VERTICAL>(rng, start, stride);
+                        let params = [per_line(rng, 5), per_line(rng, 26)];
+                        let alpha = (rng.next_u32() % 256) as i32;
+                        let beta = (rng.next_u32() % 19) as i32;
+                        let limits = (alpha, beta);
+                        check_chroma_pair::<VERTICAL>(&planes, start, stride, params, limits);
+                    }
+                }
+            }
+        }
+        let mut rng = Rng(0x5eed_3100);
+        check::<true>(&mut rng);
+        check::<false>(&mut rng);
+    }
+
+    /// Any byte as a strength, any tC0 and any limits, on both entry points.
+    #[test]
+    fn sse2_chroma_matches_scalar_for_all_parameters() {
+        const LIMITS: [i32; 9] = [i32::MIN, -1, 0, 1, 2, 255, 256, 257, i32::MAX];
+        fn check<const VERTICAL: bool>(rng: &mut Rng, round: usize) {
+            let width = if VERTICAL { 4 } else { 8 };
+            let start = rng.next_u32() as usize % 16;
+            let stride = width + rng.next_u32() as usize % 9;
+            let planes = if round % 3 == 0 {
+                let n = start + chroma_span::<VERTICAL>(stride) + 5;
+                core::array::from_fn(|_| rng.bytes(n))
+            } else {
+                chroma_planes::<VERTICAL>(rng, start, stride)
+            };
+            let params = [per_line(rng, [5, 256][round % 2]), per_line(rng, 128)];
+            let mut limit = || match rng.next_u32() % 3 {
+                0 => LIMITS[rng.next_u32() as usize % LIMITS.len()],
+                _ => (rng.next_u32() % 260) as i32,
+            };
+            let limits = (limit(), limit());
+            check_chroma_pair::<VERTICAL>(&planes, start, stride, params, limits);
+
+            // The same parameters on samples given as lanes
+            let mut got: [[u8; 16]; 8] =
+                core::array::from_fn(|_| core::array::from_fn(|_| rng.byte_biased()));
+            let mut want = got;
+            let [bs, tc0] = params.map(|line| line.map(|b| b as i8));
+            deblock_chroma_lines(&mut got, &bs, &tc0, limits.0, limits.1);
+            scalar::deblock_chroma_lines(&mut want, &bs, &tc0, limits.0, limits.1);
+            assert_eq!(got, want, "bs={bs:?} tc0={tc0:?} limits={limits:?}");
+        }
+        let mut rng = Rng(0x5eed_3101);
+        for round in 0..15_000 {
+            check::<true>(&mut rng, round);
+            check::<false>(&mut rng, round);
+        }
+    }
+
+    /// Both filters for all differences q0 - p0 and p1 - q1, all tC of the
+    /// standard, and one line in two left alone.
+    #[test]
+    fn sse2_chroma_samples_match_scalar_for_all_differences() {
+        for a in -255..=255i32 {
+            for first in (-255..=255i32).step_by(16) {
+                let mut rows = [[0u8; 16]; 8];
+                for i in 0..16 {
+                    let b = (first + i as i32).min(255);
+                    let (p0, q1) = (127 - (a >> 1), 127 - (b >> 1));
+                    for (row, v) in rows[2..].iter_mut().zip([q1 + b, p0, p0 + a, q1]) {
+                        row[i] = v as u8;
+                    }
+                }
+                let tc0 = [((a + first + 510) % 26) as i8; 16];
+                for bs in [[3; 16], [4; 16], core::array::from_fn(|i| (i % 5) as i8)] {
+                    let (mut got, mut want) = (rows, rows);
+                    deblock_chroma_lines(&mut got, &bs, &tc0, 256, 256);
+                    scalar::deblock_chroma_lines(&mut want, &bs, &tc0, 256, 256);
+                    assert_eq!(got, want, "a={a} first={first} bs={bs:?}");
+                }
+            }
+        }
+    }
+
+    /// Chroma rows that overlap go through the scalar kernel.
+    #[test]
+    fn sse2_overlapping_chroma_rows_match_scalar() {
+        fn check<const VERTICAL: bool>(rng: &mut Rng) {
+            for stride in 0..if VERTICAL { 4 } else { 8 } {
+                let planes: [_; 2] =
+                    core::array::from_fn(|_| rng.bytes(chroma_span::<VERTICAL>(stride)));
+                let [bs, tc0] = [per_line(rng, 5), per_line(rng, 26)].map(u128::from_le_bytes);
+                let (mut got, mut want) = (planes.clone(), planes);
+                let [u, v] = &mut got;
+                deblock_chroma_pair::<VERTICAL>(u, v, stride, bs, tc0, 256, 256);
+                let [u, v] = &mut want;
+                scalar::deblock_chroma_pair::<VERTICAL>(u, v, stride, bs, tc0, 256, 256);
+                assert_eq!(got, want, "vertical={VERTICAL} stride={stride}");
+            }
+        }
+        let mut rng = Rng(0x5eed_3102);
+        for _ in 0..50 {
+            check::<true>(&mut rng);
+            check::<false>(&mut rng);
+        }
+    }
+
+    #[test]
+    #[should_panic(expected = "assertion failed")]
+    fn sse2_vertical_chroma_one_byte_short_is_refused() {
+        sse2_chroma_pair::<true>(&mut [0; 7 * 16 + 4], &mut [0; 7 * 16 + 3], 16, 0, 0, 1, 1);
+    }
+
+    #[test]
+    #[should_panic(expected = "assertion failed")]
+    fn sse2_horizontal_chroma_one_byte_short_is_refused() {
+        sse2_chroma_pair::<false>(&mut [0; 3 * 16 + 7], &mut [0; 3 * 16 + 8], 16, 0, 0, 1, 1);
+    }
+
     /// Whole pictures through the deblocking pass of the decoder: it does
     /// call the SSE2 kernel, and gives the samples of the scalar path.
     #[test]
@@ -1685,11 +2464,17 @@ mod tests {
                     bit_depth: 8,
                 };
                 filter_frame_params(&mut frame, &mbs, COLS, 0, 0, 0, 0);
-                ([frame.y, frame.u, frame.v], SSE2_EDGES.get() - before)
+                let after = SSE2_EDGES.get();
+                let edges = [after[0] - before[0], after[1] - before[1]];
+                ([frame.y, frame.u, frame.v], edges)
             });
-            assert!(none == 0 && edges > 0, "qp={qp_y}: {none}, then {edges} SSE2 edges");
+            assert!(
+                none == [0; 2] && edges[0] > 0 && edges[1] > 0,
+                "qp={qp_y}: {none:?}, then {edges:?} SSE2 edges"
+            );
             assert!(simd == reference, "qp={qp_y}");
-            assert!(qp_y < 40 || simd[0] != y, "nothing filtered at qp={qp_y}");
+            let same = simd[0] == y || simd[1] == u || simd[2] == v;
+            assert!(qp_y < 40 || !same, "a plane is unchanged at qp={qp_y}");
         }
     }
 }
