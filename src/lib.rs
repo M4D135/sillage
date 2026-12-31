@@ -12,6 +12,9 @@ pub use subtitles::Subtitles;
 mod dash;
 mod fragment;
 mod hls;
+#[cfg(any(test, target_os = "linux"))]
+#[allow(unsafe_code)]
+mod memory;
 mod timed_text;
 mod timing;
 mod transport;
@@ -1225,6 +1228,9 @@ impl Input {
         _ready: Option<&AtomicUsize>,
         mut deliver: impl FnMut(video::Picture) -> Result<bool>,
     ) -> Result<()> {
+        // Ouverte avant le décodeur, elle se ferme après lui.
+        #[cfg(target_os = "linux")]
+        let _blocks = memory::Session::open();
         let mut decoder = self.decoder()?;
         let pixels = self.local_pixels();
         let mut pace = adaptive_file(pixels).then(|| DecodePace {
