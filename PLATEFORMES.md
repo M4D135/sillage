@@ -133,7 +133,7 @@ La fluidité provient de 24 autres lectures. L’analyseur commun utilise les PT
 
 Le [correctif expérimental Rust](tools/residus/cabac-spark-16.patch) repose sur la révision `b86dfd4`. Il modifie le calcul des résidus H.264. Il garde la largeur de l’intervalle et la distance à sa borne supérieure dans des registres 64 bits, lit quatre octets d’avance et réutilise le tableau des coefficients pour leurs positions. Les entrées tronquées et le retour au décodeur 16 bits sont vérifiés par comparaison avec le chemin de référence. Les licences du composant [rust_h264](codecs/ORIGINES.md) restent applicables. Le correctif n’est pas activé dans la distribution générale.
 
-Le [premier essai à deux](mesures/spark-cabac-duo-16.jsonl) donne 22,37 s contre 19,65 s, soit 13,8 % de CPU en plus que VLC. Le [contrôle à trois](mesures/spark-cabac-16.jsonl) inclut aussi le lecteur Rust sans correctif. Sur les trois passages à cadence normale, chaque lecteur occupe une fois chaque position dans l’ordre des essais. Le témoin sans correctif et le candidat utilisent le même profil, le même compilateur et la même cible. Le gain mesuré du correctif est de 2,8 %. Le temps CPU de VLC varie entre les deux séries. L’écart retenu pour le contrôle à trois est de 19,5 %. Le compteur de retard de ce banc porte uniquement sur les deux versions Rust.
+Le [premier essai à deux](mesures/spark-cabac-duo-16.jsonl) donne 22,37 s contre 19,65 s, soit 13,8 % de CPU en plus que VLC. Le [contrôle à trois](mesures/spark-cabac-16.jsonl) inclut aussi le lecteur Rust sans correctif. Les deux campagnes de ce paragraphe portent sur le seul film H.264 4K. Sur les trois passages à cadence normale, chaque lecteur occupe une fois chaque position dans l’ordre des essais. Le témoin sans correctif et le candidat utilisent le même profil, le même compilateur et la même cible. Le gain mesuré du correctif est de 2,8 %. Le temps CPU de VLC varie entre les deux séries. L’écart retenu pour le contrôle à trois est de 19,5 %. Le compteur de retard de ce banc porte uniquement sur les deux versions Rust.
 
 Pour reproduire le contrôle, conserver les exécutables `perf` des deux compilations séparément. Vérifier le [corpus amont](codecs/ORIGINES.md#tests-avec-les-corpus-amont) et les [empreintes](mesures/plateformes-16.json). Depuis une copie propre de la révision de base, avec les chemins absolus du banc Linux et le fichier du correctif disponibles, appliquer le correctif avant de compiler le candidat.
 
@@ -143,6 +143,9 @@ git apply "$PATCH_CABAC"
 export SILLAGE_BASELINE="$AVANT/perf" SILLAGE_TEMOIN=Rust-public
 export SILLAGE_CHECK="$APRES/sillage" SILLAGE_PERF="$APRES/perf" SILLAGE_FILM=1
 python3 -B tools/comparer-perf.py "$VLC_PLUGIN_PATH" "$FILMS/video" 264-2160.mp4
+python3 -B tools/comparer-perf.py "$VLC_PLUGIN_PATH" "$FILMS/video" 264-1080.mp4 265-1080.mp4 265-2160.mp4
 ```
+
+Le [complément sur les trois autres films](mesures/spark-cabac-suite-16.jsonl) utilise les mêmes exécutables. Les fichiers identifient le candidat par `Sillage`, la référence Rust par `Rust-public` et VLC par `libVLC`. Les lignes `trial=0` correspondent au préchauffage. La commande `python3 -B tools/retards/bilan-cabac.py` vérifie les empreintes des films, les sorties des contrôles vidéo, le nombre de livraisons et la rotation des trois lecteurs avant de recalculer les tableaux.
 
 Le contrôle sur le Spark couvre 295 tests du codec AVC, 175 du lecteur et du banc, cinq contrôles du paquet et les quatre films. Le binaire de l’essai cible le Spark ARM64. Les résultats Windows et Mac concernent le lecteur sans ce correctif.
