@@ -473,7 +473,7 @@ mod tests {
         unsafe {
             let mut l = layout(sizes[0]);
             let mut b = r.alloc(l);
-            let byte = |i: usize| (i * 31 >> 3) as u8;
+            let byte = |i: usize| ((i * 31) >> 3) as u8;
             (0..l.size()).for_each(|i| *b.add(i) = byte(i));
             for &size in &sizes[1..] {
                 b = r.realloc(b, l, size);
