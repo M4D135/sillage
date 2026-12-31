@@ -35,8 +35,8 @@ Chaque ligne couvre une famille de l’inventaire. Les détails de chaque greffo
 | `modules/hw`, VideoToolbox, MediaCodec | — | Détection matérielle effective, surfaces, copie, repli logiciel, chauffe et budget par image. Aucun décodeur matériel HEVC créé sur A8 |
 | `modules/codec` audio | PCM, AAC, ALAC, FLAC, MP3 et Vorbis sur témoins | AC-3/E-AC-3, DTS, TrueHD, Opus, multicanal, MIDI, retards d’encodeur, passthrough et changements en continu |
 | `src/audio_output`, `modules/audio_mixer`, `audio_filter` | Mono vers stéréo, conversion linéaire à phase continue, correction PCR bornée et sourdine | Routage, gain, volume mémorisé, spatialisation, égaliseur, tempo, normalisation et qualité du rééchantillonnage |
-| `modules/audio_output` | CoreAudio local et WAV | Windows WASAPI, ALSA, Pulse, JACK, Android, iOS, sorties mémoire, perte de périphérique et latence mesurée |
-| `src/video_output`, `modules/video_chroma` | YUV vers RGB, fenêtre Mac, image PPM | Rendu sur chaque plateforme, surfaces intégrées, accélération, HDR, gammes et matrices, ratio de pixel, rotation et plein écran |
+| `modules/audio_output` | CoreAudio local, WAV, ALSA en sourdine sur le Spark | Windows WASAPI, écoute et latence ALSA, Pulse, JACK, Android, iOS, sorties mémoire, perte de périphérique et latence mesurée |
+| `src/video_output`, `modules/video_chroma` | YUV vers RGB, fenêtre Mac et X11 virtuel, image PPM | Rendu sur chaque plateforme, surfaces intégrées, accélération, HDR, gammes et matrices, ratio de pixel, rotation et plein écran |
 | `modules/video_filter`, `video_splitter`, `visualization` | Niveaux de gris | Comparaisons d’images, désentrelacement, redimensionnement, correction, projection, panorama, clones et visualiseurs |
 | `src/input/subtitles.c`, `modules/demux/subtitle.c` | SRT externe UTF-8, WebVTT HLS et DASH, carte 90 kHz, wvtt et stpp en fMP4 | Détection et choix, encodages, ASS, TTML complet, WebVTT enrichi, DVB, VobSub, CC, PGS, décalage et raccords |
 | `modules/spu`, `text_renderer`, `src/video_output/vout_subpictures.c` | Texte bitmap latin et chevauchements WebVTT simples | Polices, typographie complexe, styles, bidirectionnel, surimpressions, OSD, zones et chevauchements |
@@ -58,8 +58,8 @@ Chaque ligne couvre une famille de l’inventaire. Les détails de chaque greffo
 | Famille | Cibles et bancs |
 |---|---|
 | Apple | macOS arm64 local partiel. macOS x86_64 et iOS restent ouverts. [Banc tvOS sur Apple TV HD](../CHAMBRE.md) en mémoire, avec décodage logiciel de fichiers. L’interface de lecture, la sortie HDMI et le son synchronisé sur tvOS restent ouverts. |
-| Microsoft | Win32, Win64, Windows ARM64 et conditions Windows Store. Contrôler Direct3D, DXVA, audio, raccourcis et installation. |
-| Linux et BSD | X11, Wayland, framebuffer, ALSA, Pulse et VA-API, FreeBSD, OpenBSD, NetBSD et DragonFly. |
+| Microsoft | [Windows x64 GNU compilé](../PLATEFORMES.md). Exécution sur PC à valider. Win32, Windows ARM64 et conditions Windows Store restent ouverts. Contrôler Direct3D, DXVA, audio, raccourcis et installation. |
+| Linux et BSD | [Linux ARM64](../PLATEFORMES.md) en mémoire et X11 virtuel avec ALSA en sourdine. Restent notamment écran physique, Linux x86_64, Wayland, framebuffer, ALSA, Pulse et VA-API, FreeBSD, OpenBSD, NetBSD et DragonFly. |
 | Android | ABI ARM et x86 pertinentes, MediaCodec, AudioTrack, cycle de vie, télécommande et Android TV. |
 | Autres configurations du source | Vérifier les branches BSDi, Solaris, QNX, HP-UX, OS/2, NaCl, matériel embarqué et variantes historiques. Le fait qu’une branche soit présente ne prouve pas qu’elle soit encore distribuée. |
 

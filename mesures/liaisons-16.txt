@@ -1,0 +1,25 @@
+macOS M5 · otool -L
+sillage
+/System/Library/Frameworks/CoreGraphics.framework/Versions/A/CoreGraphics /System/Library/Frameworks/Security.framework/Versions/A/Security /System/Library/Frameworks/ApplicationServices.framework/Versions/A/ApplicationServices /System/Library/Frameworks/CoreVideo.framework/Versions/A/CoreVideo /System/Library/Frameworks/Carbon.framework/Versions/A/Carbon /System/Library/Frameworks/CoreFoundation.framework/Versions/A/CoreFoundation /System/Library/Frameworks/AppKit.framework/Versions/C/AppKit /System/Library/Frameworks/Foundation.framework/Versions/C/Foundation /usr/lib/libSystem.B.dylib /usr/lib/libobjc.A.dylib /System/Library/Frameworks/QuartzCore.framework/Versions/A/QuartzCore /System/Library/Frameworks/IOSurface.framework/Versions/A/IOSurface /usr/lib/libiconv.2.dylib /System/Library/Frameworks/AudioToolbox.framework/Versions/A/AudioToolbox /System/Library/Frameworks/CoreAudio.framework/Versions/A/CoreAudio /System/Library/Frameworks/ColorSync.framework/Versions/A/ColorSync /System/Library/Frameworks/CoreServices.framework/Versions/A/CoreServices
+sillage-mesure
+/System/Library/Frameworks/Security.framework/Versions/A/Security /System/Library/Frameworks/ApplicationServices.framework/Versions/A/ApplicationServices /System/Library/Frameworks/CoreGraphics.framework/Versions/A/CoreGraphics /System/Library/Frameworks/CoreVideo.framework/Versions/A/CoreVideo /System/Library/Frameworks/Carbon.framework/Versions/A/Carbon /System/Library/Frameworks/CoreFoundation.framework/Versions/A/CoreFoundation /System/Library/Frameworks/AppKit.framework/Versions/C/AppKit /System/Library/Frameworks/Foundation.framework/Versions/C/Foundation /usr/lib/libSystem.B.dylib /usr/lib/libobjc.A.dylib /System/Library/Frameworks/QuartzCore.framework/Versions/A/QuartzCore /System/Library/Frameworks/IOSurface.framework/Versions/A/IOSurface /usr/lib/libiconv.2.dylib /System/Library/Frameworks/ColorSync.framework/Versions/A/ColorSync /System/Library/Frameworks/CoreServices.framework/Versions/A/CoreServices
+sillage-verifier
+/usr/lib/libSystem.B.dylib
+
+Linux ARM64 · ldd avec les dépendances transitives
+sillage
+/lib/ld-linux-aarch64.so.1 libasound.so.2 libbsd.so.0 libc.so.6 libcrypto.so.3 libgcc_s.so.1 libm.so.6 libmd.so.0 libssl.so.3 libX11-xcb.so.1 libX11.so.6 libXau.so.6 libxcb.so.1 libXdmcp.so.6 linux-vdso.so.1
+examples/chambre
+/lib/ld-linux-aarch64.so.1 libc.so.6 libcrypto.so.3 libgcc_s.so.1 libm.so.6 libssl.so.3 linux-vdso.so.1
+examples/verification
+/lib/ld-linux-aarch64.so.1 libc.so.6 libgcc_s.so.1 linux-vdso.so.1
+
+Windows x64 · table des imports PE, objdump -p
+sillage.exe
+advapi32.dll api-ms-win-core-synch-l1-2-0.dll api-ms-win-core-winrt-l1-1-0.dll bcryptprimitives.dll crypt32.dll dwmapi.dll gdi32.dll imm32.dll kernel32.dll msvcrt.dll ncrypt.dll ntdll.dll ole32.dll oleaut32.dll propsys.dll secur32.dll shell32.dll user32.dll userenv.dll uxtheme.dll ws2_32.dll
+examples/chambre.exe
+advapi32.dll api-ms-win-core-synch-l1-2-0.dll bcryptprimitives.dll crypt32.dll kernel32.dll msvcrt.dll ncrypt.dll ntdll.dll secur32.dll USERENV.dll WS2_32.dll
+examples/verification.exe
+api-ms-win-core-synch-l1-2-0.dll bcryptprimitives.dll KERNEL32.dll msvcrt.dll ntdll.dll USERENV.dll WS2_32.dll
+
+chambre = sillage-mesure, verification = sillage-verifier

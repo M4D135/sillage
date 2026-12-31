@@ -10,10 +10,18 @@ import time
 
 base = Path(__file__).resolve().parent
 release, media, lab = map(lambda x: Path(x).resolve(), sys.argv[1:4])
-modes = sys.argv[4:] or ["son", "video"]
+linux = sys.platform.startswith("linux")
+modes = sys.argv[4:] or (["video"] if linux else ["son", "video"])
+if linux and modes != ["video"]:
+    raise SystemExit("Banc Linux disponible uniquement en mémoire")
+
 manifest = json.loads((base.parent.parent / "mesures/film-av-15.json").read_text())
 ref = {r["media"]: r for r in map(json.loads, (lab / "frames.jsonl").read_text().splitlines())}
-env = dict(os.environ, VLC_PLUGIN_PATH=f"{release}/sondes:{release}/all",
+plugins = os.environ.get("VLC_PLUGIN_PATH", "") if linux else release / "all"
+paths = [release / "sondes"]
+if plugins:
+    paths.append(plugins)
+env = dict(os.environ, VLC_PLUGIN_PATH=os.pathsep.join(map(str, paths)),
            SILLAGE_MESURE_AV="1", SILLAGE_DATES="1")
 resource.setrlimit(resource.RLIMIT_CORE, (0, 0))
 
@@ -59,7 +67,7 @@ def run(clip, mode, player, trial):
     item = dict(media=clip.name, sha256=sha, mode=mode, player=player, trial=trial,
                 ready_us=first, wall_s=round(elapsed, 6), load_start=load,
                 load_end=round(os.getloadavg()[0], 2), user_s=round(usage.ru_utime, 6),
-                sys_s=round(usage.ru_stime, 6), rss_bytes=usage.ru_maxrss)
+                sys_s=round(usage.ru_stime, 6), rss_bytes=usage.ru_maxrss * (1024 if linux else 1))
     (lab / f"{tag}.json").write_text(json.dumps(item))
     print(tag, load, round(elapsed, 2), first, sum(r.startswith((b"@s ", b"@v ", b"@m ")) for r in log), flush=True)
 

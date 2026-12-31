@@ -1,4 +1,4 @@
-// Banc externe libVLC 3.0.24. Jamais lié au lecteur Rust.
+// Banc externe libVLC 3.0.x. Jamais lié au lecteur Rust.
 // Une seule piste de chaque type par processus, aucun accès aux autres applis.
 #include <vlc_common.h>
 #include <vlc_plugin.h>
@@ -9,14 +9,17 @@
 #include <vlc_vout_display.h>
 #include <vlc_mtime.h>
 
+#ifdef __APPLE__
 static int video_open(vlc_object_t *);
 static void video_close(vlc_object_t *);
 static int audio_open(vlc_object_t *);
 static void audio_close(vlc_object_t *);
+#endif
 static int identify_open(vlc_object_t *);
 
 vlc_module_begin()
     set_description("Sillage timing probe (libVLC only)")
+#ifdef __APPLE__
     set_capability("vout display", 1000)
     add_shortcut("chronovideo")
     set_callbacks(video_open, video_close)
@@ -25,11 +28,13 @@ vlc_module_begin()
     add_shortcut("chronoson")
     set_callbacks(audio_open, audio_close)
     add_submodule()
+#endif
     set_capability("video filter", 0)
     add_shortcut("chronoimage")
     set_callbacks(identify_open, NULL)
 vlc_module_end()
 
+#ifdef __APPLE__
 static module_t *video, *audio;
 static void (*display_frame)(vout_display_t *, picture_t *, subpicture_t *);
 static int (*start_audio)(audio_output_t *, audio_sample_format_t *);
@@ -58,6 +63,8 @@ static void video_close(vlc_object_t *obj) {
     video = NULL;
 }
 
+#endif
+
 static picture_t *identify(filter_t *filter, picture_t *pic) {
     (void)filter;
     const video_format_t *f = &pic->format;
@@ -81,6 +88,7 @@ static int identify_open(vlc_object_t *obj) {
     return VLC_SUCCESS;
 }
 
+#ifdef __APPLE__
 static int start(audio_output_t *a, audio_sample_format_t *fmt) {
     int r = start_audio(a, fmt);
     if (!r) fprintf(stderr, "@hz %u %u\n", fmt->i_rate, fmt->i_channels);
@@ -110,3 +118,4 @@ static void audio_close(vlc_object_t *obj) {
     module_unneed(obj, audio);
     audio = NULL;
 }
+#endif

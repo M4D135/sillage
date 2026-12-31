@@ -1,5 +1,7 @@
 # [Sillage Rust](GUIDE.md) vs [VLC](TIERS.md)
 
+[Comparatif sur le Spark Linux ARM64](#spark-linux-arm64)
+
 ## [Comparatif sur Mac M5](LECTURE-4K.md)
 
 **Dernier comparatif complet, sous charge variable.** La [série 26](LECTURE-4K.md#série-26) compare Sillage `538cb9a` à libVLC 3.0.24. Les lectures en mémoire ont coïncidé avec d’autres compilations. Les [mesures précédentes](LECTURE-4K.md#série-25) et le [contrôle de la version suivante](LECTURE-4K.md#contrôle-de-la-version-suivante) restent séparés.
@@ -248,6 +250,35 @@ Les deux modes utilisent la session ouverte. La [série 26](LECTURE-4K.md#série
 | HEVC 4K | 3 | 🟢 **3,55** / 4,01 | 🟢 **5,33** / 7,07 | 650 / 773 | 949 / 815 | 200 / 167 | 0 / 0 |
 
 </details>
+
+### Spark Linux ARM64
+
+**En mémoire, Sillage 0.16.0 utilise 9,7 % de CPU en moins que VLC et gagne 8 duels sur 12.** Le H.264 4K lui coûte encore 20,1 % de CPU en plus. Les deux lecteurs ont livré les 2 400 images attendues pendant les mesures CPU.
+
+| CPU stabilisé cumulé | Sillage | VLC 3.0.20 | Sillage face à VLC | Duels gagnés par Sillage |
+|---|---:|---:|---:|---:|
+| H.264 1080p | 🟢 **5,26 s** | 5,30 s | 0,8 % de moins | 2/3 |
+| HEVC 1080p | 🟢 **4,89 s** | 8,63 s | 43,3 % de moins | 3/3 |
+| H.264 4K | 22,89 s | 🟢 **19,06 s** | 20,1 % de plus | 0/3 |
+| HEVC 4K | 🟢 **21,71 s** | 27,61 s | 21,4 % de moins | 3/3 |
+| **Total** | 🟢 **54,75 s** | 60,60 s | 9,7 % de moins | 8/12 |
+
+| Autres mesures en mémoire | Sillage | VLC 3.0.20 | Sillage face à VLC |
+|---|---:|---:|---:|
+| CPU total, démarrage inclus | 🟢 **65,92 s** | 84,22 s | 21,7 % de moins |
+| Première image, médiane | 🟢 **202,1 ms** | 248,9 ms | 18,8 % de moins |
+| Pic de mémoire sur les 12 lectures | 🟢 **387,4 Mio** | 763,7 Mio | 49,3 % de moins |
+| Images manquantes | 0 | 0 | égalité |
+| Images répétées | 0 | 0 | égalité |
+| Retards ≥ 40 ms sur l’horloge du lecteur | 0 | 0 | égalité |
+| Retards ≥ 40 ms à 25 images/s | 0 | 0 | égalité |
+| Avances ≥ 40 ms à 25 images/s | 0 | 0 | égalité |
+| Retard maximal sur l’horloge du lecteur | 8,958 ms | 🟢 **0,823 ms** | 988,5 % de plus |
+| Écart absolu à 25 images/s, médiane | 🟢 **0,178 ms** | 4,854 ms | 96,3 % de moins |
+| Écart absolu à 25 images/s, 95ᵉ percentile | 🟢 **0,499 ms** | 16,151 ms | 96,9 % de moins |
+| Écart absolu maximal à 25 images/s | 🟢 **8,957 ms** | 16,301 ms | 45,1 % de moins |
+
+Même Spark, quatre films, trois passages par film. La fluidité est mesurée séparément sur 2 400 images par lecteur. Les essais en fenêtre virtuelle sur Linux concernent uniquement Sillage. [Protocole](PLATEFORMES.md#essais-sur-le-spark) · [CPU](mesures/spark-perf-16.jsonl) · [Horodatages](mesures/spark-retards-16.jsonl) · [Calcul du tableau](tools/retards/bilan-linux.py)
 
 ### Apple TV HD · Chambre
 

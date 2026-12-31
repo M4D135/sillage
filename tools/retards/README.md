@@ -71,3 +71,7 @@ python3 tools/residus/charge-avc.py "$TEMOIN" "$CANDIDAT" "$FILMS" --workers 6
 ```
 
 Le [script](../residus/charge-avc.py) vérifie les empreintes des fichiers, puis contrôle le RVB sur une lecture séparée de chaque version. Pendant les quatre lectures cadencées en mémoire (A, B, B, A), chaque tâche de fond décode en boucle le H.264 1080p avec le témoin. Une première lecture complète de chaque tâche précède le départ. La colonne `background_passes` donne le nombre de lectures de fond terminées par tâche pendant le passage. Le lecteur principal doit rendre 200 images avec les dates attendues. Un retard de 40 ms reste enregistré dans le résultat. Cette épreuve mesure la robustesse de Sillage. Elle ne sert pas au classement face à VLC.
+
+## Linux ARM64
+
+Le [protocole Linux](../../PLATEFORMES.md#reproduire-les-duels-linux) utilise le même analyseur pour la mémoire seule. Le témoin libVLC est compilé avec les en-têtes de la distribution. Les modules macOS pour la fenêtre et le son ne sont pas chargés sous Linux. Pour recalculer le tableau publié avec les traces du dépôt, exécuter `python3 -B tools/retards/bilan-linux.py`.

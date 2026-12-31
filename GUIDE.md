@@ -1,8 +1,8 @@
 # Sillage
 
-Lecteur multimédia expérimental en Rust pour **macOS arm64**, avec un banc de mesure sur Apple TV HD. Le projet indépendant vise la couverture de VLC et de libVLC. [La matrice de parité](parite/ecarts.tsv) répertorie les fonctions et les écarts. Le lecteur ne charge ni VLC, ni libVLC, ni FFmpeg. Les décodeurs vidéo intégrés travaillent en logiciel. Le rendu et le son utilisent les API du système.
+Lecteur multimédia expérimental en Rust pour **macOS et Linux ARM64**, également compilé pour **Windows x64**, avec un banc de mesure sur Apple TV HD. Le projet indépendant vise la couverture de VLC et de libVLC. [La matrice de parité](parite/ecarts.tsv) répertorie les fonctions et les écarts. Le lecteur ne charge ni VLC, ni libVLC, ni FFmpeg. Les décodeurs vidéo intégrés travaillent en logiciel. Le rendu et le son utilisent les API du système.
 
-[Comparatif avec VLC](README.md) · [Plan par fonction et plateforme](parite/PLAN.md) · [Résultats sur Apple TV HD](DEMARRAGE.md) · [Protocole Mac](LECTURE-4K.md) · [Empreintes Mac](mesures/provenance-20.json) · [Empreintes tvOS](mesures/provenance-18.json) · [Origines et licences](TIERS.md)
+[Comparatif avec VLC](README.md) · [Paquets et tests par système](PLATEFORMES.md) · [Plan par fonction et plateforme](parite/PLAN.md) · [Résultats sur Apple TV HD](DEMARRAGE.md) · [Protocole Mac](LECTURE-4K.md) · [Empreintes Mac](mesures/provenance-20.json) · [Empreintes tvOS](mesures/provenance-18.json) · [Origines et licences](TIERS.md)
 
 ## Sources et licences
 
@@ -10,9 +10,9 @@ Le dépôt contient le lecteur, les tests, les mires synthétiques et les outils
 
 ## Essayer
 
-Si vous avez décompressé le ZIP Mac arm64, ouvrez un terminal dans son dossier et lancez directement `./sillage play tests/flux/master.m3u8 --mute`. Aucune installation ni connexion au réseau n'est nécessaire pour lire la mire. Ce paquet de développement local n'est pas notarié. Le ZIP fournit aussi `./sillage-m5`, réservé au M5. La commande `./sillage` utilise le binaire arm64 générique.
+Décompressez le paquet local correspondant à votre machine. Dans son dossier, lancez `./sillage-verifier` ou `.\sillage-verifier.exe` dans PowerShell pour contrôler cinq mires sans connexion. Ouvrez ensuite `./sillage tests/media/avc.mp4 --mute` ou `.\sillage.exe tests\media\avc.mp4 --mute`. Un chemin de fichier seul lance la lecture. La commande `play` reste disponible. Consultez [les limites par plateforme](PLATEFORMES.md) pour les prérequis, la compatibilité des processeurs et les tests effectués.
 
-Avec Rust et la chaîne de compilation macOS, depuis la racine du dépôt, exécuter les commandes suivantes. Le premier lancement de Cargo peut télécharger les dépendances verrouillées. Les tests utilisent les médias synthétiques fournis.
+Avec Rust et la chaîne de compilation de la plateforme, depuis la racine du dépôt, exécuter les commandes suivantes. Le premier lancement de Cargo peut télécharger les dépendances verrouillées. Les tests utilisent les médias synthétiques fournis.
 
 ```sh
 cargo build --release --locked

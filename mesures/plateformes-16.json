@@ -1,0 +1,53 @@
+{
+  "date": "2026-12-31",
+  "version": "0.16.0",
+  "source": "d566991aff8aec819e0ff4b6a0b9d4df10c66718",
+  "rustc": "1.96.1",
+  "platforms": {
+    "macOS-M5": {
+      "target": "aarch64-apple-darwin",
+      "tests_passed": 179,
+      "package_checks": 5,
+      "cpu": "apple-m5",
+      "pgo": true
+    },
+    "Linux-arm64": {
+      "target": "aarch64-unknown-linux-gnu",
+      "tests_passed": 175,
+      "package_checks": 5,
+      "system": "Ubuntu 24.04.5 LTS",
+      "vlc": "3.0.20-3build6",
+      "ticks_per_second": 100
+    },
+    "Windows-x64": {
+      "target": "x86_64-pc-windows-gnu",
+      "tests_passed": null,
+      "package_checks": null,
+      "executed": false
+    }
+  },
+  "binaries_sha256": {
+    "Linux-arm64/sillage": "baafa0b928b14fe4b22eccaf6269df92895402ad604660b726e6ddc9edd93f5e",
+    "Linux-arm64/sillage-mesure": "d2afebd9447e3537144bcfac08228e111ce493b2cca25bb071d619214d2c1ff5",
+    "Linux-arm64/sillage-verifier": "db7577b8f11ce077b568f8f59296048807c4ed7ef9ef78c2cd98e2731d186284",
+    "Windows-x64/sillage-mesure.exe": "a48352707ada0517b7375496dd62a8205b40b429b6b7938f79a9f524936d9cd0",
+    "Windows-x64/sillage-verifier.exe": "eda6b3b9b85d5c39076e41b6265fdea13da0053129c23e1647066bd0ab0afcf3",
+    "Windows-x64/sillage.exe": "f3b089ce4f2b3c86762a087cdbc4a17c953c50ff5fa9d980d843c4d689485799",
+    "macOS-M5/sillage": "b1aaf89021a0babded5a71504e025b5c1244f6c62a72ae315eedf1766aacd678",
+    "macOS-M5/sillage-mesure": "7c5ce8c6d3fa82d9414914818885eff00421f30274a3680c8bfa8c81494cfa98",
+    "macOS-M5/sillage-verifier": "7ad4924b4cfd2a40f2f40eed17de9d42436fe6c1b78f24f3a2b86fd23af6d95a"
+  },
+  "linux_comparison_sha256": {
+    "target/release/perf-vlc": "9d9b00edfed5597b8ee48a5cbdffe1e49bf8349ae3e85801f0d673e310972ecf",
+    "target/release/examples/perf": "57a5ef5a5dd757e451f2607bed0f8fbcc12170df2b20e1d76077515a747d6274",
+    "target/release/perf-chrono": "94fd575cf3c83c03fe1de8a71bb2baed99ade4f516a4a51fe3c6de3b041a0f1b",
+    "target/release/sondes/libsillagetime_plugin.so": "04631e106666c0ae61df78202ca7150b49794931f4889d6b67c94a30ad0f37cf"
+  },
+  "results_sha256": {
+    "mesures/liaisons-16.txt": "51ebf69a550c01fd090ecea49c70b584e5ede99c732020216508dfa81934fac7",
+    "mesures/spark-fenetre-16.jsonl": "2e107cd663f69ccda24095bc13442643e35022954edbf2411428b223a7e153e6",
+    "mesures/spark-perf-16.jsonl": "16420ea16606577193c543ae1bd94a71b5f7825e6220c41c705e2fa835c01688",
+    "mesures/spark-pixels-16.jsonl": "0c6180748df878a52d01d12b4a4a1d427b686569e21fcc9c0c65be49474b6161",
+    "mesures/spark-retards-16.jsonl": "26fe2a93ff26152a8e108a2ae74913d3f0e5a3af5c530f05de00d04b95d53c7f"
+  }
+}
