@@ -2087,14 +2087,14 @@ mod tests {
             // coefficients, 1 where only the motion changes
             let mbs: Vec<MbInfo> = (0..COLS * ROWS)
                 .map(|_| MbInfo {
-                    mb_type: if rng.next_u32() % 4 == 0 {
+                    mb_type: if rng.next_u32().is_multiple_of(4) {
                         MbType::Intra
                     } else {
                         MbType::Inter
                     },
                     qp_y,
                     coded: (rng.next_u32() & rng.next_u32()) as u16,
-                    is_8x8dct: rng.next_u32() % 2 == 0,
+                    is_8x8dct: rng.next_u32().is_multiple_of(2),
                     ..Default::default()
                 })
                 .collect();

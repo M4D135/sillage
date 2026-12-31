@@ -9,7 +9,9 @@ pub(crate) mod filters;
 pub(crate) mod inter;
 pub(crate) mod transform;
 
-pub(crate) use inter::{SLACK, interpolate};
+#[cfg(test)]
+pub(crate) use inter::SLACK;
+pub(crate) use inter::interpolate;
 
 /// Whether the kernels can run: known when building for x86-64-v3, looked
 /// up once otherwise.
