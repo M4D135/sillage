@@ -1747,7 +1747,7 @@ checksum = "f8fadd59c855ef2080decdef8ff161eb6661b86933c9d82e5ba29dc602a55aba"
 
 [[package]]
 name = "sillage"
-version = "0.15.0"
+version = "0.16.0"
 dependencies = [
  "anyhow",
  "bytemuck",
@@ -1772,6 +1772,7 @@ dependencies = [
  "tempfile",
  "ureq",
  "url",
+ "windows-sys 0.61.2",
  "winit",
 ]
 

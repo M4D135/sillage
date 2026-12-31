@@ -7,6 +7,13 @@
 #include <time.h>
 #include <unistd.h>
 
+// Même origine monotone et même unité pour les témoins Mac et Linux.
+static uint64_t monotonic_ns(void) {
+    struct timespec now;
+    if (clock_gettime(CLOCK_MONOTONIC, &now) != 0) abort();
+    return (uint64_t)now.tv_sec * 1000000000ULL + (uint64_t)now.tv_nsec;
+}
+
 #ifdef SILLAGE_DATES
 extern int64_t mdate(void);
 #endif
@@ -28,7 +35,7 @@ static void unlock(void *opaque, void *picture, void *const *planes) {
 }
 static void display(void *opaque, void *picture) {
     (void)opaque;
-    uint64_t now = clock_gettime_nsec_np(CLOCK_MONOTONIC);
+    uint64_t now = monotonic_ns();
 #ifdef SILLAGE_DATES
     fprintf(stderr, "@m %lld\n", (long long)mdate());
 #endif
@@ -44,7 +51,7 @@ int main(int argc, char **argv) {
     height = atoi(argv[2]);
     if (height!=720 && height!=1080 && height!=2160) return 2;
     width = height*16/9;
-    origin = clock_gettime_nsec_np(CLOCK_MONOTONIC);
+    origin = monotonic_ns();
     const char *args[]={"--ignore-config","--no-metadata-network-access","--quiet",
         "--no-audio","--no-spu","--no-video-title-show","--no-osd","--avcodec-hw=none",
 #ifdef SILLAGE_DATES
@@ -62,8 +69,8 @@ int main(int argc, char **argv) {
     libvlc_video_set_format(p,"RV32",width,height,width*4);
     if (libvlc_media_player_set_rate(p,atof(argv[3])) || libvlc_media_player_play(p)) return 6;
     libvlc_state_t state=libvlc_NothingSpecial;
-    uint64_t playing = clock_gettime_nsec_np(CLOCK_MONOTONIC);
-    while ((clock_gettime_nsec_np(CLOCK_MONOTONIC)-playing)<60000000000ULL) {
+    uint64_t playing = monotonic_ns();
+    while ((monotonic_ns()-playing)<60000000000ULL) {
         usleep(10000);
         state=libvlc_media_player_get_state(p);
         if (state==libvlc_Ended || state==libvlc_Error) break;

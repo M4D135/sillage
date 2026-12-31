@@ -140,6 +140,8 @@ impl Sound {
             .context("Pas de sortie audio")?;
         let live = control.live.is_some();
         let bench = control.live.as_ref().is_some_and(|l| l.bench);
+        // Seul le banc Mac impose les haut-parleurs internes du MacBook Air.
+        #[cfg(target_os = "macos")]
         if bench || std::env::var_os("SILLAGE_MESURE_AV").is_some() {
             ensure!(
                 matches!(

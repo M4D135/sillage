@@ -1,4 +1,4 @@
-"""Comparer sur Mac les sorties RV32 en mémoire, sans audio ni écran."""
+"""Comparer sur Mac ou Linux les sorties RV32 en mémoire, sans audio ni écran."""
 from pathlib import Path
 import hashlib
 import json
@@ -9,7 +9,9 @@ import sys
 import time
 
 app, folder = map(Path, sys.argv[1:3])
-os.environ['VLC_PLUGIN_PATH'] = str(app.resolve()/'Contents/MacOS/plugins')
+linux = sys.platform.startswith("linux")
+plugins = app.resolve() if linux else app.resolve() / "Contents/MacOS/plugins"
+os.environ["VLC_PLUGIN_PATH"] = str(plugins)
 resource.setrlimit(resource.RLIMIT_CORE, (0,0))
 release = Path(os.environ.get("CARGO_TARGET_DIR","target")) / "release"
 bins = {'Sillage':Path(os.environ.get("SILLAGE_PERF", release/"examples/perf")),'libVLC':release/"perf-vlc"}
@@ -18,6 +20,11 @@ if baseline := os.environ.get("SILLAGE_BASELINE"):
 
 
 def cpu(pid):
+    if linux:
+        # /proc/PID/stat, champs 14 et 15. Le nom entre parenthèses
+        # peut contenir des espaces, voire une parenthèse fermante.
+        tail = Path(f"/proc/{pid}/stat").read_bytes().rpartition(b") ")[2].split()
+        return (int(tail[11]) + int(tail[12])) / os.sysconf("SC_CLK_TCK")
     raw = subprocess.check_output(['ps','-p',str(pid),'-o','time='],text=True).strip()
     mins,secs=raw.split(':')
     return int(mins)*60+float(secs)
@@ -53,7 +60,7 @@ def run(name, media, rate):
                 load_start=round(load,2),load_end=round(os.getloadavg()[0],2),
                 fps_10_185=round(175e6/(t[185]-t[10]),2) if 185 in t else None,
                 cpu_10_185_s=round(clocks[185]-clocks[10],3) if clocks else None,
-                user_s=round(r.ru_utime,4),sys_s=round(r.ru_stime,4),rss_bytes=r.ru_maxrss,**deadlines)
+                user_s=round(r.ru_utime,4),sys_s=round(r.ru_stime,4),rss_bytes=r.ru_maxrss * (1024 if linux else 1),**deadlines)
 
 
 film = os.environ.get("SILLAGE_FILM") == "1"

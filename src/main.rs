@@ -19,6 +19,7 @@ const HELP: &str = "Sillage · lecteur multimédia expérimental
   sillage pcr - PID [SORTIE_NS]             Direct TS, enregistrement des temps facultatif
   sillage probe MÉDIA                         Conteneur et pistes
   sillage check MÉDIA                         Décodage complet et mesures JSON
+  sillage FICHIER [--mute]                  Lecture directe d’un fichier local
   sillage play MÉDIA [--mute]                 Lecture locale, HLS ou DASH
   sillage wav MÉDIA SORTIE.wav               Export stéréo PCM 16 bits
   sillage ppm MÉDIA SORTIE.ppm [TEMPS_MS]    Première image à partir du temps demandé
@@ -36,17 +37,41 @@ const HELP: &str = "Sillage · lecteur multimédia expérimental
   Espace pause/reprise, M sourdine, Échap quitter la fenêtre.
   Les exports refusent d’écraser un fichier existant.";
 
+// Le glisser-déposer sur l’exécutable fournit un chemin sans commande.
+// Conserver les chemins natifs, notamment les noms non UTF-8 sous Linux.
+fn fichier_direct(arg: &std::ffi::OsStr) -> bool {
+    cfg!(feature = "desktop")
+        && !matches!(
+            arg.to_str(),
+            Some("play" | "direct" | "pcr" | "probe" | "check" | "wav" | "ppm")
+        )
+        && Path::new(arg).is_file()
+}
+
 fn main() -> Result<()> {
     let mut args = std::env::args_os().skip(1);
     let Some(command) = args.next() else {
         println!("{HELP}");
         return Ok(());
     };
+    if command == "--version" || command == "-V" {
+        println!(
+            "Sillage {} · {} {}",
+            env!("CARGO_PKG_VERSION"),
+            std::env::consts::OS,
+            std::env::consts::ARCH
+        );
+        return Ok(());
+    }
     if command == "--help" || command == "-h" {
         println!("{HELP}");
         return Ok(());
     }
-    let file = args.next().context(HELP)?;
+    let (command, file) = if fichier_direct(&command) {
+        (std::ffi::OsString::from("play"), command)
+    } else {
+        (command, args.next().context(HELP)?)
+    };
     let path = Path::new(&file);
     #[cfg(feature = "desktop")]
     if command == "direct" {
@@ -476,4 +501,18 @@ fn crc_rgb24_preserves_partial_blocks() {
         }
         assert_eq!(crc.finalize(), previous.finalize());
     }
+}
+
+#[test]
+fn direct_file_preserves_commands_and_native_paths() -> Result<()> {
+    for name in ["play", "check", "probe", "pcr", "direct", "ppm", "wav"] {
+        assert!(!fichier_direct(name.as_ref()));
+    }
+    let dir = tempfile::tempdir()?;
+    let path = dir.path().join("été au lac.mp4");
+    assert!(!fichier_direct(dir.path().as_os_str()));
+    assert!(!fichier_direct(path.as_os_str()));
+    std::fs::write(&path, [])?;
+    assert_eq!(fichier_direct(path.as_os_str()), cfg!(feature = "desktop"));
+    Ok(())
 }

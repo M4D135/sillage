@@ -1,4 +1,4 @@
-//! Même banc en mémoire sur le Mac et sur l’Apple TV. Aucune entrée réseau.
+//! Même banc en mémoire sur macOS, Linux, Windows et tvOS. Aucune entrée réseau.
 #![deny(unsafe_op_in_unsafe_fn)]
 use anyhow::{Context, Result, ensure};
 use crc32fast::Hasher;
@@ -13,7 +13,7 @@ use symphonia::core::formats::TrackType::{Audio, Video};
 #[path = "chambre/tvos.rs"]
 mod tvos;
 
-#[cfg(any(target_os = "tvos", target_os = "macos"))]
+#[cfg(any(target_os = "tvos", target_os = "macos", target_os = "linux"))]
 fn usage() -> Result<(f64, i64)> {
     let mut info = std::mem::MaybeUninit::uninit();
     // SAFETY: getrusage initialise la structure uniquement en cas de succès.
@@ -24,13 +24,66 @@ fn usage() -> Result<(f64, i64)> {
         );
         info.assume_init()
     };
+    #[cfg(target_os = "linux")]
+    let seconds = |t: libc::timeval| t.tv_sec as f64 + (t.tv_usec as f64) * 1e-6;
+    #[cfg(not(target_os = "linux"))]
     let seconds = |t: libc::timeval| t.tv_sec as f64 + f64::from(t.tv_usec) * 1e-6;
-    Ok((seconds(r.ru_utime) + seconds(r.ru_stime), r.ru_maxrss))
+    // Darwin expose des octets, Linux des Kio.
+    #[cfg(target_os = "linux")]
+    let peak = i64::from(r.ru_maxrss)
+        .checked_mul(1024)
+        .context("Pic RSS hors limites")?;
+    #[cfg(not(target_os = "linux"))]
+    let peak = r.ru_maxrss;
+    Ok((seconds(r.ru_utime) + seconds(r.ru_stime), peak))
 }
 
-#[cfg(not(any(target_os = "tvos", target_os = "macos")))]
+#[cfg(windows)]
 fn usage() -> Result<(f64, i64)> {
-    anyhow::bail!("Mesures disponibles sur macOS et tvOS")
+    use windows_sys::Win32::{
+        Foundation::FILETIME,
+        System::{
+            ProcessStatus::{K32GetProcessMemoryInfo, PROCESS_MEMORY_COUNTERS},
+            Threading::{GetCurrentProcess, GetProcessTimes},
+        },
+    };
+    let [mut start, mut exit, mut kernel, mut user] = [FILETIME::default(); 4];
+    let mut memory = PROCESS_MEMORY_COUNTERS {
+        cb: size_of::<PROCESS_MEMORY_COUNTERS>() as u32,
+        ..Default::default()
+    };
+    // SAFETY: pseudo-handle du processus courant, structures distinctes,
+    // correctement dimensionnées et valides pendant les deux appels.
+    unsafe {
+        let process = GetCurrentProcess();
+        if GetProcessTimes(process, &mut start, &mut exit, &mut kernel, &mut user) == 0 {
+            return Err(std::io::Error::last_os_error()).context("Temps CPU");
+        }
+        let size = memory.cb;
+        if K32GetProcessMemoryInfo(process, &mut memory, size) == 0 {
+            return Err(std::io::Error::last_os_error()).context("Pic mémoire");
+        }
+    }
+    let ticks = |v: FILETIME| (u64::from(v.dwHighDateTime) << 32) | u64::from(v.dwLowDateTime);
+    Ok((
+        (ticks(kernel) as f64 + ticks(user) as f64) * 1e-7,
+        memory.PeakWorkingSetSize.try_into()?,
+    ))
+}
+
+#[cfg(not(any(target_os = "tvos", target_os = "macos", target_os = "linux", windows)))]
+fn usage() -> Result<(f64, i64)> {
+    anyhow::bail!("Mesures disponibles sur macOS, Linux, Windows et tvOS")
+}
+
+#[cfg(all(test, any(target_os = "macos", target_os = "linux", windows)))]
+#[test]
+fn process_usage_is_monotone_and_in_bytes() {
+    let (a, first) = usage().unwrap();
+    let data = std::hint::black_box(vec![7u8; 2 * 1024 * 1024]);
+    let (b, peak) = usage().unwrap();
+    assert!(a >= 0.0 && b >= a);
+    assert!(peak >= first && peak >= i64::try_from(data.len()).unwrap());
 }
 
 // Une seule chronologie de deux minutes, sans réinitialiser la réserve.
