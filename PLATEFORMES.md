@@ -26,7 +26,7 @@ Sous Linux et macOS, utiliser les commandes suivantes.
 ./sillage tests/media/avc.mp4 --mute
 ```
 
-On peut aussi passer le chemin d’un film, entre guillemets s’il contient des espaces. La commande `play` reste disponible pour les URL. `sillage-mesure FILM paced` mesure la restitution d’un fichier en mémoire, sans fenêtre. Aucun paquet ne contient les films du comparatif.
+On peut aussi passer le chemin d’un film, entre guillemets s’il contient des espaces. La commande `play` reste disponible pour les URL. Pour un fichier quelconque, `sillage check FILM` produit le diagnostic JSON sans ouvrir de fenêtre. Le banc `sillage-mesure FILM paced` est réservé aux films de référence à 25 images/s, à partir de zéro, de 200 images chacun ou de 3 000 pour `264-1080-long.mp4`. Il refuse les mires plus courtes du paquet. Aucun paquet ne contient les films du comparatif.
 
 Le [vérificateur](examples/verification.rs) lance le programme voisin et contrôle cinq lectures sans réseau. Il vérifie la version et la plateforme, le nombre d’images, les empreintes des pixels et des horodatages ainsi que le nombre de trames audio et leur fréquence, le cas échéant. Les mires couvrent H.264, HEVC, HLS avec MPEG-TS et deux présentations DASH. Un écart provoque un code de sortie non nul. Il ne teste ni l’écran ni les haut-parleurs.
 
