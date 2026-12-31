@@ -287,7 +287,15 @@ Les deux lecteurs décodent en logiciel sur le même PC sous Windows 11, sans fe
 
 ### Spark Linux ARM64
 
-**Nouvel essai avec profilage de compilation.** Sillage gagne **6 duels sur 12** et fait jeu égal sur un autre. Les douze lectures utilisent 59,73 s de CPU contre 63,03 s pour VLC, soit 5,2 % de moins. En H.264 4K, Sillage utilise **23,7 % de plus** (25,27 s contre 20,43 s). [Relevé des 12 duels](mesures/spark-pgo-16.jsonl). Les tableaux ci-dessous restent ceux de la version sans profilage.
+**H.264 4K à 25 images/s, dernier essai sur le Spark.** Le [correctif CABAC expérimental](PLATEFORMES.md#variante-cabac-du-spark) réduit le temps CPU de Sillage de **2,8 %**. Il reste **19,5 % au-dessus de VLC**. Les trois lecteurs livrent 600 images chacun. Les deux versions Rust n’en livrent aucune en retard. [Trois passages par lecteur](mesures/spark-cabac-16.jsonl).
+
+| Essai H.264 4K en mémoire | Sillage avec correctif | Sillage sans correctif | VLC 3.0.20 |
+|---|---:|---:|---:|
+| CPU stabilisé cumulé | 23,70 s | 24,38 s | 🟢 **19,84 s** |
+| Première image médiane | 🟢 **285,0 ms** | 288,9 ms | 332,8 ms |
+| Pic de mémoire | 320,2 Mio | 🟢 **319,8 Mio** | 623,6 Mio |
+
+**Nouvel essai avec profilage de compilation.** Sillage gagne **6 duels sur 12** et fait jeu égal sur un autre. Les douze lectures utilisent 59,73 s de CPU contre 63,03 s pour VLC, soit 5,2 % de moins. En H.264 4K, Sillage utilise **23,7 % de plus** (25,27 s contre 20,43 s). [Relevé des 12 duels](mesures/spark-pgo-16.jsonl). Les tableaux suivants concernent la version sans profilage.
 
 **Sans profilage, Sillage 0.16.0 utilise 9,7 % de CPU en moins que VLC et gagne 8 duels sur 12.** Le H.264 4K lui coûte encore 20,1 % de CPU en plus. Les deux lecteurs ont livré les 2 400 images attendues pendant les mesures CPU.
 

@@ -53,7 +53,9 @@
     "mesures/windows-perf-16.jsonl": "26749bc5a06d23a049bc619bc751ba2d87bd262b37754fae56d7d1b0b579aa50",
     "mesures/windows-pixels-16.jsonl": "a5cd55371da661737c465c533add490044746f273dac1dabb6aafd5d8272e89b",
     "mesures/windows-retards-16.jsonl": "345b2fb2f30134988795f99400dfd87d36ce3c1ebfa7694ebcd520f267e21ccd",
-    "mesures/spark-pgo-16.jsonl": "15be1581fdcfe4c367edf35beadb368e2e8721c58f1593cc51e5658818b1e446"
+    "mesures/spark-pgo-16.jsonl": "15be1581fdcfe4c367edf35beadb368e2e8721c58f1593cc51e5658818b1e446",
+    "mesures/spark-cabac-16.jsonl": "1ed4220bee60850d7d190cdfe92e51e5179f4cd2dc4c30595e0dc6765f59b4d4",
+    "mesures/spark-cabac-duo-16.jsonl": "965169573aa03d2abc96a058f4f3e132849e28bf7be9b375ea5e2f5c0701433a"
   },
   "windows_comparison": {
     "source": "0dd12cb3f6f6a9291ad6c4d7610a95b9053abf99",
@@ -100,6 +102,30 @@
       "target/spark.profdata": "fbe2cde2eb12e7cfabc8a41ef6d9a97d88d5fd1317bdcc6309d03a52e9038894",
       "training/264.mp4": "98270753026959c8ee18d44c79b088721f84921a9152965fd29734c08ef8ea22",
       "training/265.mp4": "2cc66aba86b1c2a0d39395c42c7e79aead35e5e9bb464188dbb2c5a7486a3470"
+    }
+  },
+  "spark_cabac_experiment": {
+    "base": "b86dfd40aabd5df6e03f0019d3b976535c1a4a83",
+    "patch_sha256": "039253f5bb64ab5945aa30aa0da0e7a7f22f755420ea95c384863e8a818d15ca",
+    "cabac_sha256": "38349233e8842973cc361ea710e387c3ee2f3a26868183c0201a0a8490b5313d",
+    "compiler_target": "cortex-x925",
+    "decoder_tests": 295,
+    "player_tests": 175,
+    "package_checks": 5,
+    "benchmark_sha256": {
+      "public29/sillage": "034072bb654de4f0015812e33a4b149da23f9cb2ae2db2904e1a46d882678bc1",
+      "public29/perf": "fb3525278806591bc1e331295ce612fc18736e7f570794d367d8b13c72d437f5",
+      "neat/sillage": "a6b567cfbc7abfe04090d57f0b3e7cbedfb3f3c89905713fa7d2fd18d8839be6",
+      "neat/perf": "bc078c7b956e19585bffc3586b32646fece71b2480a4eb06ca1091773da801cd",
+      "target/release/perf-vlc": "dd80e99cea809b1ad19df72472958ae0516656cced87e1422457b4c5e0d2d3c0",
+      "target/spark.profdata": "fbe2cde2eb12e7cfabc8a41ef6d9a97d88d5fd1317bdcc6309d03a52e9038894",
+      "training/264.mp4": "98270753026959c8ee18d44c79b088721f84921a9152965fd29734c08ef8ea22",
+      "training/265.mp4": "2cc66aba86b1c2a0d39395c42c7e79aead35e5e9bb464188dbb2c5a7486a3470"
+    },
+    "package_sha256": {
+      "sillage": "a6b567cfbc7abfe04090d57f0b3e7cbedfb3f3c89905713fa7d2fd18d8839be6",
+      "sillage-mesure": "04f479064a47588bee50722ce8316475632b7e8aebf0aa14393ad07935ab998a",
+      "sillage-verifier": "3a83acace1dfc4712ce7bc11b0e3044f14255cadb5fd0a28ca6f843fe8a16171"
     }
   }
 }
