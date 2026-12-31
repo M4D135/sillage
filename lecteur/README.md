@@ -58,4 +58,10 @@ rust_h265 = { opt-level = 3, codegen-units = 1 }
 sillage = { opt-level = 3, codegen-units = 1 }
 ```
 
+## Licences
+
+[LICENCES.txt](LICENCES.txt), aussi donné par la constante `LICENCES`, réunit les textes à joindre à une application qui contient ce moteur. `python3 tools/notices.py` le régénère.
+
+## Essais
+
 `cargo test -p sillage-lecteur` lit les mires du dépôt avec une horloge système, sans ouvrir de carte son. Sur Mac, `cargo test -p sillage --features materiel hardware` compare la puce au décodeur Rust. `SILLAGE_CORPUS=1` y ajoute les longs flux du corpus.

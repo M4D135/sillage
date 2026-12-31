@@ -128,6 +128,6 @@ Le [témoin C](tools/perf-vlc.c) et [la sonde](tools/retards/sonde.c) appartienn
 
 ## Moteur intégrable
 
-Le [paquet `sillage-lecteur`](lecteur/README.md) reprend les bibliothèques du lecteur, sans fenêtre ni transport HTTP. Le son passe par CPAL sur macOS et Windows. Sur Linux, [libloading 0.8](https://docs.rs/libloading/0.8.9/libloading/) ouvre la bibliothèque ALSA du système au premier son, à travers son API publique. Aucun en-tête ni aucune copie d’ALSA n’est distribué. Le mélange, l’horloge et le [rééchantillonnage](lecteur/src/resample.rs) sont écrits en Rust dans ce dépôt.
+Le [paquet `sillage-lecteur`](lecteur/README.md) reprend les bibliothèques du lecteur, sans fenêtre ni transport HTTP. Le son passe par CPAL sur macOS et Windows. Sur Linux, [libloading 0.8](https://docs.rs/libloading/0.8.9/libloading/) ouvre la bibliothèque ALSA du système au premier son, à travers son API publique. Aucun en-tête ni aucune copie d’ALSA n’est distribué. Le mélange, l’horloge et le [rééchantillonnage](lecteur/src/resample.rs) sont écrits en Rust dans ce dépôt. [LICENCES.txt](lecteur/LICENCES.txt) réunit les notices à joindre à une application qui emploie ce paquet.
 
 Sur macOS, ce paquet active la fonction `materiel`. Le [décodage par la puce](src/hardware.rs) appelle alors VideoToolbox, CoreMedia, CoreVideo et CoreFoundation, fournis par le système, à travers leurs API publiques déclarées en Rust. Le lecteur de bureau des comparatifs n’active pas cette fonction et garde ses décodeurs Rust.

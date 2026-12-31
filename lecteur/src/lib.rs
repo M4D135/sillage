@@ -21,6 +21,9 @@ use std::sync::atomic::{
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError, mpsc};
 use std::time::Duration;
 
+/// Notices à joindre à toute application qui contient ce moteur.
+pub const LICENCES: &str = include_str!("../LICENCES.txt");
+
 /// Direct en cours de réception. Tous ses lecteurs commencent au même octet et
 /// avancent seuls. Une lecture vide signale la fin.
 pub trait Feed: Send + Sync {
