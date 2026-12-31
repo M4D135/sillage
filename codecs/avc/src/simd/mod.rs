@@ -237,6 +237,37 @@ mod tests {
         }
     }
 
+    #[test]
+    fn diagonal_minimal_input_and_strided_output() {
+        let mut seed = 0x330d_7124_9efb_0da3;
+        for (w, h) in [(8, 4), (8, 16), (16, 8), (16, 16)] {
+            // Exactly five extra samples per dimension. The last vector
+            // touches the last byte of each buffer, with no trailing padding.
+            let stride = w + 5;
+            let src = random_bytes(&mut seed, stride * (h + 5));
+            let pitch = w + 3;
+            for (dx, dy) in [(2, 1), (2, 2), (2, 3), (1, 2), (3, 2)] {
+                let mut expected = alloc::vec![0xa5; pitch * h];
+                let mut actual = expected.clone();
+                super::scalar::luma_mc_block(
+                    &src,
+                    stride,
+                    2,
+                    2,
+                    w,
+                    h,
+                    dx,
+                    dy,
+                    &mut expected,
+                    3,
+                    pitch,
+                );
+                super::luma_mc_block(&src, stride, 2, 2, w, h, dx, dy, &mut actual, 3, pitch);
+                assert_eq!(actual, expected, "{w}x{h} at {dx},{dy}");
+            }
+        }
+    }
+
     /// Differential test for block-level luma MC (all 16 fractional positions,
     /// standard & non-standard sizes, strided destination with sentinel bytes)
     /// and weighted uni/bi-prediction kernels against `scalar`.

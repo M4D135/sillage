@@ -25,7 +25,10 @@ pub struct Frame {
 
 #[inline]
 fn row(luma: &[u8], cb: &[u8], cr: &[u8], rgb: &mut [u32]) {
-    #[cfg(all(target_arch = "aarch64", target_feature = "neon"))]
+    #[cfg(any(
+        target_arch = "x86_64",
+        all(target_arch = "aarch64", target_feature = "neon")
+    ))]
     let (luma, cb, cr, rgb) = {
         let (ys, tail) = luma.as_chunks::<16>();
         let (blocks, rest) = rgb.as_chunks_mut::<16>();
@@ -35,7 +38,7 @@ fn row(luma: &[u8], cb: &[u8], cr: &[u8], rgb: &mut [u32]) {
             .zip(cb.as_chunks::<8>().0)
             .zip(cr.as_chunks::<8>().0)
         {
-            *dst = neon_rgb([*y], *u, *v)[0];
+            *dst = block_rgb([*y], *u, *v)[0];
         }
         let n = 8 * ys.len();
         (tail, &cb[n..], &cr[n..], rest)
@@ -48,7 +51,10 @@ fn row(luma: &[u8], cb: &[u8], cr: &[u8], rgb: &mut [u32]) {
 // En 4:2:0, les deux lignes partagent les mêmes échantillons de chrominance.
 #[inline]
 fn rows(y: &[u8], next: &[u8], cb: &[u8], cr: &[u8], top: &mut [u32], bot: &mut [u32]) {
-    #[cfg(all(target_arch = "aarch64", target_feature = "neon"))]
+    #[cfg(any(
+        target_arch = "x86_64",
+        all(target_arch = "aarch64", target_feature = "neon")
+    ))]
     if !bot.is_empty() {
         let n = y.len() / 16 * 16;
         let (a, b) = (
@@ -61,7 +67,7 @@ fn rows(y: &[u8], next: &[u8], cb: &[u8], cr: &[u8], top: &mut [u32], bot: &mut 
             cr[..n / 2].as_chunks::<8>().0,
         );
         for i in 0..n / 16 {
-            [a[i], b[i]] = neon_rgb([l[i], r[i]], u[i], v[i]);
+            [a[i], b[i]] = block_rgb([l[i], r[i]], u[i], v[i]);
         }
         if n < y.len() {
             row(&y[n..], &cb[n / 2..], &cr[n / 2..], &mut top[n..]);
@@ -92,7 +98,7 @@ fn convert(pts: i64, w: usize, h: usize, y: &[u8], u: &[u8], v: &[u8]) -> Result
 // Le demi-pas de la référence scalaire est inclus avant saturation.
 #[cfg(all(target_arch = "aarch64", target_feature = "neon"))]
 #[inline]
-fn neon_rgb<const N: usize>(lines: [[u8; 16]; N], u: [u8; 8], v: [u8; 8]) -> [[u32; 16]; N] {
+fn block_rgb<const N: usize>(lines: [[u8; 16]; N], u: [u8; 8], v: [u8; 8]) -> [[u32; 16]; N] {
     // SAFETY: ce chemin n'existe que si la cible de compilation garantit NEON.
     // Les entrées et sorties sont des tableaux par valeur, sans pointeur brut.
     #[allow(unsafe_code)]
@@ -152,6 +158,69 @@ fn rgb16<const N: usize>(lines: [[u8; 16]; N], u: [u8; 8], v: [u8; 8]) -> [[u32;
             vzip2q_u32(b, d),
         ])
     })
+}
+
+// x86-64 garantit SSE2. Chaque paire horizontale reçoit la même chroma.
+// La décomposition entière est celle du noyau NEON, arrondis compris.
+#[cfg(target_arch = "x86_64")]
+#[inline]
+fn block_rgb<const N: usize>(lines: [[u8; 16]; N], u: [u8; 8], v: [u8; 8]) -> [[u32; 16]; N] {
+    use core::arch::x86_64::*;
+    // SAFETY: les chargements non alignés lisent exactement les 8 ou 16 octets
+    // de chaque tableau. Les quatre écritures de 16 octets sont disjointes
+    // et recouvrent les 16 pixels du tableau résultat.
+    #[allow(unsafe_code)]
+    unsafe {
+        let zero = _mm_setzero_si128();
+        let k = |x| _mm_set1_epi16(x);
+        let center = |p: [u8; 8]| {
+            let bytes = _mm_loadl_epi64(p.as_ptr().cast());
+            _mm_sub_epi16(_mm_unpacklo_epi8(bytes, zero), k(128))
+        };
+        let (u, v) = (center(u), center(v));
+        const BIAS: i16 = 5504;
+        let offset = k(BIAS + 64 - 149 * 16);
+        let mul_add = |base, x, scale| _mm_add_epi16(base, _mm_mullo_epi16(x, k(scale)));
+        let r = mul_add(_mm_add_epi16(offset, _mm_srai_epi16::<1>(v)), v, 204);
+        let g = mul_add(mul_add(offset, u, -50), v, -104);
+        let hi = _mm_slli_epi16::<8>(u);
+        let lo = mul_add(offset, u, 2);
+        // Une voie par paire. La saturation signée garde les dépassements
+        // du bleu hors de la plage de sortie, comme dans la version ARM.
+        let channels = |y| {
+            let c = mul_add(k(-BIAS), y, 149);
+            let pack = |x, term| _mm_srai_epi16::<7>(_mm_adds_epi16(x, term));
+            [pack(_mm_adds_epi16(c, hi), lo), pack(c, g), pack(c, r)]
+        };
+        lines.map(|line| {
+            let y = _mm_loadu_si128(line.as_ptr().cast());
+            let even = channels(_mm_and_si128(y, k(255)));
+            let odd = channels(_mm_srli_epi16::<8>(y));
+            let join = |i: usize| {
+                let both = _mm_packus_epi16(even[i], odd[i]);
+                _mm_unpacklo_epi8(both, _mm_srli_si128::<8>(both))
+            };
+            let (blue, green, red) = (join(0), join(1), join(2));
+            let mut out = [0u32; 16];
+            let dst = out.as_mut_ptr().cast::<__m128i>();
+            for (i, bg, ra) in [
+                (
+                    0,
+                    _mm_unpacklo_epi8(blue, green),
+                    _mm_unpacklo_epi8(red, zero),
+                ),
+                (
+                    2,
+                    _mm_unpackhi_epi8(blue, green),
+                    _mm_unpackhi_epi8(red, zero),
+                ),
+            ] {
+                _mm_storeu_si128(dst.add(i), _mm_unpacklo_epi16(bg, ra));
+                _mm_storeu_si128(dst.add(i + 1), _mm_unpackhi_epi16(bg, ra));
+            }
+            out
+        })
+    }
 }
 
 #[inline]
@@ -279,7 +348,7 @@ impl Prepared {
             let (top, bottom) = pixels[tile.offset as usize..].split_at_mut(width);
             #[cfg(all(target_arch = "aarch64", target_feature = "neon"))]
             {
-                let [a, b] = neon_rgb([tile.top, tile.bottom], tile.u, tile.v);
+                let [a, b] = block_rgb([tile.top, tile.bottom], tile.u, tile.v);
                 top[..16].copy_from_slice(&a);
                 bottom[..16].copy_from_slice(&b);
             }
@@ -410,7 +479,7 @@ impl Picture {
             let (u, v) = (u.as_chunks::<8>().0, v.as_chunks::<8>().0);
             for i in 0..w / 16 {
                 #[cfg(all(target_arch = "aarch64", target_feature = "neon"))]
-                let [x, y] = neon_rgb([l[i], r[i]], u[i], v[i]);
+                let [x, y] = block_rgb([l[i], r[i]], u[i], v[i]);
                 #[cfg(not(all(target_arch = "aarch64", target_feature = "neon")))]
                 let [x, y] = [l[i], r[i]].map(|line| {
                     let mut rgb = [0; 16];

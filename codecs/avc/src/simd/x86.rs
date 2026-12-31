@@ -656,6 +656,52 @@ pub fn luma_mc_block(
         ]
     };
 
+    // Diagonal half-pel is shared by five fractional positions. Advancing
+    // one output row only changes one of the six horizontal filter sums.
+    // Keep them unrounded until the vertical pass (H.264 8.4.2.2.1).
+    if matches!(w, 8 | 16) && h != 0 && matches!((frac_x, frac_y), (2, 1..=3) | (1 | 3, 2)) {
+        for col in (0..w).step_by(8) {
+            let horizontal = |r: isize| {
+                let src = row(r, col as isize - 2, 13);
+                // SAFETY: eight samples plus five taps in the bounded slice.
+                unsafe { fir6_h8(src, 0) }
+            };
+            let mut sums = [
+                horizontal(-2),
+                horizontal(-1),
+                horizontal(0),
+                horizontal(1),
+                horizontal(2),
+                horizontal(3),
+            ];
+            for r in 0..h {
+                if r > 0 {
+                    sums.rotate_left(1);
+                    sums[5] = horizontal(r as isize + 3);
+                }
+                let off = dst_off + r * dst_stride + col;
+                let dst8 = &mut dst[off..off + 8];
+                // SAFETY: SSE2 is always present on x86-64. The six input
+                // slices for the vertical quarter-pel are exactly 8 bytes,
+                // and dst8 covers the entire 8-byte store even on the last row.
+                unsafe {
+                    let hv = hv_vertical(&sums);
+                    let value = match (frac_x, frac_y) {
+                        (2, 2) => hv,
+                        (2, fy) => _mm_avg_epu8(hv, round_pack5(sums[2 + usize::from(fy == 3)])),
+                        (fx, _) => {
+                            let dx = col as isize + isize::from(fx == 3);
+                            let v = fir6_v8(vrows(dx, r as isize, 8), 0);
+                            _mm_avg_epu8(hv, round_pack5(v))
+                        }
+                    };
+                    store8(dst8, 0, value);
+                }
+            }
+        }
+        return;
+    }
+
     match (frac_x, frac_y) {
         (0, 0) => {
             for r in 0..h {

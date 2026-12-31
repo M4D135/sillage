@@ -297,6 +297,14 @@ fn adaptive_file(pixels: u32) -> bool {
 }
 
 fn file_workers(pixels: u32, hevc: bool) -> usize {
+    // Sur les PC x64, deux images en vol peuvent ne pas tenir la cadence
+    // UHD. Les flux en direct, les fragments et les images HD gardent leur
+    // limite actuelle. Respecter le nombre de cœurs disponibles.
+    #[cfg(all(windows, target_arch = "x86_64"))]
+    if pixels == UHD {
+        let cap = if hevc { 3 } else { 5 };
+        return std::thread::available_parallelism().map_or(2, |n| n.get().min(cap));
+    }
     if adaptive_file(pixels) {
         return 1;
     }
@@ -934,11 +942,21 @@ impl Input {
             .as_ref()
             .and_then(|p| p.video())
             .map(|p| p.codec);
+        // Sur Windows x64, livrer ensuite chaque image dès sa disponibilité
+        // au lieu de bloquer la présentation sur la fin du lot suivant.
+        let pc_uhd = cfg!(all(windows, target_arch = "x86_64"))
+            && reuse
+            && pixels == UHD
+            && matches!(codec, Some(CODEC_ID_H264 | CODEC_ID_HEVC));
         let avc_uhd = mac_uhd && pixels == UHD && codec == Some(CODEC_ID_H264);
         let hevc_uhd = mac_uhd && pixels == UHD && codec == Some(CODEC_ID_HEVC);
         let avc_full_hd = full_hd && codec == Some(CODEC_ID_H264);
         // La taille du canal en régime établi est distincte du premier lot.
-        let slots = if group.is_some() {
+        let slots = if pc_uhd {
+            // Le premier lot et la file partagent les mêmes places.
+            // HEVC garde deux périodes de plus pour les changements de plan.
+            if codec == Some(CODEC_ID_HEVC) { 11 } else { 9 }
+        } else if group.is_some() {
             2
         } else if full_hd {
             24
@@ -964,7 +982,9 @@ impl Input {
                     apple_clock::video_worker();
                     // Budget de départ, ajustable une seule fois sur Mac.
                     let mib = 1024 * 1024;
-                    let mut budget = if avc_uhd {
+                    let mut budget = if pc_uhd {
+                        ((slots + 1) * UHD as usize * 3 / 2).div_ceil(mib)
+                    } else if avc_uhd {
                         2 * UHD_BYTES / mib
                     } else if full_hd {
                         72
@@ -979,7 +999,9 @@ impl Input {
                     let mut batch = Vec::new();
                     let mut bytes = 0;
                     // En lecture sans réemploi, livrer immédiatement.
-                    let mut limit = if avc_uhd {
+                    let mut limit = if pc_uhd {
+                        slots + 1
+                    } else if avc_uhd {
                         AVC_PRIME
                     } else if uhd {
                         // Sur A8, attendre une autre image UHD coûte plusieurs périodes.
@@ -1034,13 +1056,13 @@ impl Input {
                             // recevoir le lot avant le retour de send.
                             ready.fetch_add(count, AtomicOrder::Relaxed);
                         }
-                        let split = avc_uhd || (hevc_uhd && count > 10);
+                        let split = pc_uhd || avc_uhd || (hevc_uhd && count > 10);
                         send_video_batch(queue.as_ref()?, batch, split.then_some(per_slot))?;
                         if hd {
                             *budget = if full_hd { 3 } else { 6 } * mib;
                         }
                         Some((
-                            if full_hd || uhd || mac_uhd {
+                            if full_hd || uhd || mac_uhd || pc_uhd {
                                 // Une file basse doit pouvoir être alimentée
                                 // sans attendre l’image suivante.
                                 if ready.is_some_and(|q| q.load(AtomicOrder::Relaxed) < 3) {
@@ -1134,7 +1156,9 @@ impl Input {
                             }
                         }
                         let deadline = *due.get_or_insert_with(|| {
-                            now + std::time::Duration::from_millis(if avc_uhd || hevc_uhd {
+                            now + std::time::Duration::from_millis(if pc_uhd {
+                                500
+                            } else if avc_uhd || hevc_uhd {
                                 UHD_START_CAP_MS
                             } else if avc_full_hd {
                                 2000

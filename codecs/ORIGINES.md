@@ -62,6 +62,11 @@ Les autres architectures, les échantillons de 10 et 12 bits et les largeurs non
 - Dans `avc/src/deblock.rs`, `decoder.rs`, `dpb.rs` et `mv_pred.rs`, le décodeur publie les quatre indicateurs de mouvement quasi nul par macrobloc avec les lignes de référence terminées. Une prédiction spatiale directe peut les consulter sans attendre l’image complète. Cela concerne les références progressives à tranche unique avec inférence 8×8. La prédiction temporelle et les cas sans indicateur continuent de consulter la table complète.
 - Dans `avc/src/threading.rs`, les images progressives à tranche unique qui ne servent pas de référence évitent une seconde allocation des plans. Le filtrage des arêtes reste actif. Un test différentiel vérifie les quatre coins, les deux listes de prédiction et l’abandon d’une image. Le lecteur Mac utilise `with_spatial_rows(false)` pour éviter le surcoût observé en lecture 4K à vitesse normale. Sur tvOS la publication par ligne reste active. Les deux modes sont confrontés au décodeur série sur le corpus amont. Voir les [mesures AVC](../AVC-CHAMBRE.md).
 
+### Sillage 0.16, essais sur PC
+
+- Dans `avc/src/simd/x86.rs`, le filtrage diagonal H.264 par SSE2 conserve les six sommes horizontales non arrondies. Une seule nouvelle ligne est filtrée à chaque descente. Le mélange au quart de pixel et la saturation finale suivent le calcul scalaire.
+- Dans `avc/src/simd/mod.rs`, un test compare les cinq positions fractionnaires concernées pour quatre géométries, jusqu’au dernier octet accessible avec un pas de sortie différent de la largeur. Les licences et les attributions du décodeur restent inchangées.
+
 ### Sillage 0.15
 
 Les bases et les licences restent celles du tableau ci-dessus. Les adaptations portent sur les fichiers suivants.
