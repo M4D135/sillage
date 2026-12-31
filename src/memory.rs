@@ -305,7 +305,7 @@ unsafe impl GlobalAlloc for Reserve {
     }
 }
 
-#[cfg(target_os = "linux")]
+#[cfg(any(target_os = "linux", windows))]
 #[global_allocator]
 static RESERVE: Reserve = Reserve::new();
 
@@ -314,7 +314,7 @@ static RESERVE: Reserve = Reserve::new();
 pub(crate) struct Session(&'static Reserve);
 
 impl Session {
-    #[cfg(target_os = "linux")]
+    #[cfg(any(target_os = "linux", windows))]
     pub(crate) fn open() -> Self {
         Self::of(&RESERVE)
     }
