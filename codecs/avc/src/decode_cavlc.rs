@@ -887,128 +887,7 @@ impl<P: Pixel> SliceContext<'_, P> {
                 }
             }
 
-            // Luma MC + residual for each sub-partition
-            for sub_part in &sub_parts {
-                let mut luma_pred = [P::default(); 256];
-
-                if sub_part.pred_l0 && sub_part.pred_l1 {
-                    // Bi-prediction: average L0 and L1
-                    let mut pred_l0 = vec![P::default(); sub_part.w * sub_part.h];
-                    let mut pred_l1 = vec![P::default(); sub_part.w * sub_part.h];
-                    let ref_l0 = ref_pic_safe(sp.ref_pic_list_l0, fri(sub_part.ref_idx_l0))
-                        .ok_or(DecodeError::InvalidSyntax("empty ref list"))?;
-                    let (
-                        mc_y_l0,
-                        ref_stride_l0,
-                        ref_y_off_l0,
-                        _mc_cy_l0,
-                        _c_ref_stride_l0,
-                        _c_ref_off_l0,
-                    ) = self.mc_params(mb_idx, mb_y, ref_l0.width as usize, sub_part.ref_idx_l0);
-                    P::luma_mc(
-                        ref_l0,
-                        (mb_x + sub_part.x) as i32,
-                        mc_y_l0 + sub_part.y as i32,
-                        sub_part.mv_l0[0] as i32,
-                        sub_part.mv_l0[1] as i32,
-                        sub_part.w,
-                        sub_part.h,
-                        &mut pred_l0,
-                        ref_stride_l0,
-                        ref_y_off_l0,
-                    );
-                    let ref_l1 = ref_pic_safe(sp.ref_pic_list_l1, fri(sub_part.ref_idx_l1))
-                        .ok_or(DecodeError::InvalidSyntax("empty ref list"))?;
-                    let (
-                        mc_y_l1,
-                        ref_stride_l1,
-                        ref_y_off_l1,
-                        _mc_cy_l1,
-                        _c_ref_stride_l1,
-                        _c_ref_off_l1,
-                    ) = self.mc_params(mb_idx, mb_y, ref_l1.width as usize, sub_part.ref_idx_l1);
-                    P::luma_mc(
-                        ref_l1,
-                        (mb_x + sub_part.x) as i32,
-                        mc_y_l1 + sub_part.y as i32,
-                        sub_part.mv_l1[0] as i32,
-                        sub_part.mv_l1[1] as i32,
-                        sub_part.w,
-                        sub_part.h,
-                        &mut pred_l1,
-                        ref_stride_l1,
-                        ref_y_off_l1,
-                    );
-                    sp.wctx
-                        .mb(self.mbaff && self.mb_field_decoding[mb_idx / 2], mb_idx)
-                        .apply_bi(
-                            &pred_l0,
-                            &pred_l1,
-                            &mut luma_pred,
-                            sub_part.ref_idx_l0 as usize,
-                            sub_part.ref_idx_l1 as usize,
-                            false,
-                            0,
-                        );
-                } else if sub_part.pred_l0 {
-                    let ref_pic = ref_pic_safe(sp.ref_pic_list_l0, fri(sub_part.ref_idx_l0))
-                        .ok_or(DecodeError::InvalidSyntax("empty ref list"))?;
-                    let (mc_y, ref_stride, ref_y_off, _mc_cy, _c_ref_stride, _c_ref_off) =
-                        self.mc_params(mb_idx, mb_y, ref_pic.width as usize, sub_part.ref_idx_l0);
-                    P::luma_mc(
-                        ref_pic,
-                        (mb_x + sub_part.x) as i32,
-                        mc_y + sub_part.y as i32,
-                        sub_part.mv_l0[0] as i32,
-                        sub_part.mv_l0[1] as i32,
-                        sub_part.w,
-                        sub_part.h,
-                        &mut luma_pred,
-                        ref_stride,
-                        ref_y_off,
-                    );
-                    if sp.use_weight == 1 {
-                        sp.wctx
-                            .mb(self.mbaff && self.mb_field_decoding[mb_idx / 2], mb_idx)
-                            .apply_uni(&mut luma_pred, 0, sub_part.ref_idx_l0 as usize, false, 0);
-                    }
-                } else if sub_part.pred_l1 {
-                    let ref_pic = ref_pic_safe(sp.ref_pic_list_l1, fri(sub_part.ref_idx_l1))
-                        .ok_or(DecodeError::InvalidSyntax("empty ref list"))?;
-                    let (mc_y, ref_stride, ref_y_off, _mc_cy, _c_ref_stride, _c_ref_off) =
-                        self.mc_params(mb_idx, mb_y, ref_pic.width as usize, sub_part.ref_idx_l1);
-                    P::luma_mc(
-                        ref_pic,
-                        (mb_x + sub_part.x) as i32,
-                        mc_y + sub_part.y as i32,
-                        sub_part.mv_l1[0] as i32,
-                        sub_part.mv_l1[1] as i32,
-                        sub_part.w,
-                        sub_part.h,
-                        &mut luma_pred,
-                        ref_stride,
-                        ref_y_off,
-                    );
-                    if sp.use_weight == 1 {
-                        sp.wctx
-                            .mb(self.mbaff && self.mb_field_decoding[mb_idx / 2], mb_idx)
-                            .apply_uni(&mut luma_pred, 1, sub_part.ref_idx_l1 as usize, false, 0);
-                    }
-                }
-
-                crate::residual::put_pred_residual(
-                    &mut self.frame.y,
-                    self.ly_offset + sub_part.y * self.ly_stride + mb_x + sub_part.x,
-                    self.ly_stride,
-                    &luma_pred,
-                    sub_part.w,
-                    &luma_residual[sub_part.y * 16 + sub_part.x..],
-                    16,
-                    (sub_part.w, sub_part.h),
-                );
-            }
-
-            // Chroma
+            // Motion compensation for all sub-partitions, then the residual
             for sub_part in sub_parts.iter() {
                 let m0 = if sub_part.pred_l0 {
                     let pic = ref_pic_safe(sp.ref_pic_list_l0, fri(sub_part.ref_idx_l0))
@@ -1024,7 +903,7 @@ impl<P: Pixel> SliceContext<'_, P> {
                 } else {
                     None
                 };
-                self.predict_chroma_part(
+                self.predict_part(
                     mb_idx,
                     mb_x,
                     mb_y,
@@ -1034,6 +913,7 @@ impl<P: Pixel> SliceContext<'_, P> {
                     m1,
                 );
             }
+            self.add_luma_residual(mb_x, &luma_residual);
             self.decode_chroma_residual_cavlc(reader, mb_idx, mb_x, cbp_chroma, qp_y, false, sp)?;
 
             self.mb_info[mb_idx] = MbInfo {
@@ -1337,58 +1217,16 @@ impl<P: Pixel> SliceContext<'_, P> {
                 }
             } // close if use_8x8_dct else
 
-            // Motion compensate and add residual for each sub-partition
-            for sub_part in sub_parts.iter().take(sub_part_count) {
-                let fri = self.frame_ref_idx(mb_idx, sub_part.ref_idx);
-                let ref_pic = sp
-                    .ref_pic_list
-                    .get(fri as usize)
-                    .or_else(|| sp.ref_pic_list.last())
-                    .ok_or(DecodeError::InvalidSyntax(
-                        "P sub-partition references empty ref_pic_list",
-                    ))?;
-                let (mc_y, ref_stride, ref_y_off, _mc_cy, _c_ref_stride, _c_ref_off) =
-                    self.mc_params(mb_idx, mb_y, ref_pic.width as usize, sub_part.ref_idx);
-                let mut luma_pred = [P::default(); 256];
-                P::luma_mc(
-                    ref_pic,
-                    (mb_x + sub_part.x) as i32,
-                    mc_y + sub_part.y as i32,
-                    sub_part.mv[0] as i32,
-                    sub_part.mv[1] as i32,
-                    sub_part.w,
-                    sub_part.h,
-                    &mut luma_pred,
-                    ref_stride,
-                    ref_y_off,
-                );
-                if sp.use_weight == 1 {
-                    sp.wctx
-                        .mb(self.mbaff && self.mb_field_decoding[mb_idx / 2], mb_idx)
-                        .apply_uni(&mut luma_pred, 0, sub_part.ref_idx as usize, false, 0);
-                }
-                crate::residual::put_pred_residual(
-                    &mut self.frame.y,
-                    self.ly_offset + sub_part.y * self.ly_stride + mb_x + sub_part.x,
-                    self.ly_stride,
-                    &luma_pred,
-                    sub_part.w,
-                    &luma_residual[sub_part.y * 16 + sub_part.x..],
-                    16,
-                    (sub_part.w, sub_part.h),
-                );
-            }
-
-            // Chroma (P-slice inter)
+            // Motion compensation for each sub-partition, then the residual
             for sub_part in sub_parts.iter().take(sub_part_count) {
                 let pic = sp
                     .ref_pic_list
                     .get(self.frame_ref_idx(mb_idx, sub_part.ref_idx) as usize)
                     .or_else(|| sp.ref_pic_list.last())
                     .ok_or(DecodeError::InvalidSyntax(
-                        "P sub-partition chroma references empty ref_pic_list",
+                        "P sub-partition references empty ref_pic_list",
                     ))?;
-                self.predict_chroma_part(
+                self.predict_part(
                     mb_idx,
                     mb_x,
                     mb_y,
@@ -1398,6 +1236,7 @@ impl<P: Pixel> SliceContext<'_, P> {
                     None,
                 );
             }
+            self.add_luma_residual(mb_x, &luma_residual);
             self.decode_chroma_residual_cavlc(reader, mb_idx, mb_x, cbp_chroma, qp_y, false, sp)?;
 
             self.mb_info[mb_idx] = MbInfo {

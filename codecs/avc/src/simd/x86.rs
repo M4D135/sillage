@@ -492,17 +492,6 @@ pub fn chroma_bilinear_block(
     out_stride: usize,
     weights: [u8; 4],
 ) {
-    // SAFETY: AVX2 was detected, or is a target feature of this build.
-    if has_avx2()
-        && unsafe {
-            avx2::chroma_block(
-                ref_plane, top_off, ref_width, block_w, block_h, output, out_off, out_stride,
-                weights,
-            )
-        }
-    {
-        return;
-    }
     if block_w == 0 || block_h == 0 {
         return;
     }
@@ -525,6 +514,60 @@ pub fn chroma_bilinear_block(
         scalar::chroma_bilinear_block(
             ref_plane, top_off, ref_width, block_w, block_h, output, out_off, out_stride, weights,
         );
+    }
+}
+
+/// Chroma interpolation of a `w` x `h` block in both planes; see
+/// `scalar::chroma_planes`. Without AVX2, a plane at a time.
+#[allow(clippy::too_many_arguments)]
+pub fn chroma_planes<const MEAN: bool>(
+    src: [&[u8]; 2],
+    first: usize,
+    stride: usize,
+    (w, h): (usize, usize),
+    weights: [u8; 4],
+    mut dst: [&mut [u8]; 2],
+    dst_off: usize,
+    dst_stride: usize,
+) {
+    // SAFETY: AVX2 was detected, or is a target feature of this build.
+    if has_avx2()
+        && unsafe {
+            avx2::chroma_planes::<MEAN>(
+                src,
+                first,
+                stride,
+                (w, h),
+                weights,
+                &mut dst,
+                dst_off,
+                dst_stride,
+            )
+        }
+    {
+        return;
+    }
+    if !matches!(w, 4 | 8) || h > 16 {
+        return scalar::chroma_planes::<MEAN>(
+            src,
+            first,
+            stride,
+            (w, h),
+            weights,
+            dst,
+            dst_off,
+            dst_stride,
+        );
+    }
+    for (src, dst) in src.into_iter().zip(dst) {
+        if MEAN {
+            let mut block = [0; 128];
+            let block = &mut block[..w * h];
+            chroma_bilinear_block(src, first, stride, w, h, block, 0, w, weights);
+            crate::inter_pred::average_block(dst, dst_off, dst_stride, block, w);
+        } else {
+            chroma_bilinear_block(src, first, stride, w, h, dst, dst_off, dst_stride, weights);
+        }
     }
 }
 
@@ -647,17 +690,16 @@ unsafe fn avx512_avg_bytes(a: &[u8], b: &[u8], out: &mut [u8], n: usize) {
 }
 
 /// Block-level in-bounds luma motion compensation writing directly to a strided
-/// destination buffer.
+/// destination buffer, or with `MEAN` averaging the block with what is there
+/// (rounding up). `first` is the sample the block starts from, moved by whole
+/// samples.
 #[allow(clippy::too_many_arguments)]
-pub fn luma_mc_block(
+pub fn luma_mc_block<const MEAN: bool>(
     ref_y: &[u8],
+    first: usize,
     src_stride: usize,
-    x: usize,
-    y: usize,
-    w: usize,
-    h: usize,
-    frac_x: i32,
-    frac_y: i32,
+    (w, h): (usize, usize),
+    (frac_x, frac_y): (i32, i32),
     dst: &mut [u8],
     dst_off: usize,
     dst_stride: usize,
@@ -665,16 +707,62 @@ pub fn luma_mc_block(
     // SAFETY: AVX2 was detected, or is a target feature of this build.
     if has_avx2()
         && unsafe {
-            avx2::luma_mc_block(
-                ref_y, src_stride, x, y, w, h, frac_x, frac_y, dst, dst_off, dst_stride,
+            avx2::luma_mc_block::<MEAN>(
+                ref_y,
+                first,
+                src_stride,
+                (w, h),
+                (frac_x, frac_y),
+                dst,
+                dst_off,
+                dst_stride,
             )
         }
     {
         return;
     }
+    if !MEAN {
+        return luma_mc_rows(
+            ref_y,
+            first,
+            src_stride,
+            (w, h),
+            (frac_x, frac_y),
+            dst,
+            dst_off,
+            dst_stride,
+        );
+    }
+    let mut block = [0; 256];
+    let block = &mut block[..w * h];
+    luma_mc_rows(
+        ref_y,
+        first,
+        src_stride,
+        (w, h),
+        (frac_x, frac_y),
+        block,
+        0,
+        w,
+    );
+    crate::inter_pred::average_block(dst, dst_off, dst_stride, block, w);
+}
+
+/// [`luma_mc_block`] without averaging, a row at a time.
+#[allow(clippy::too_many_arguments)]
+fn luma_mc_rows(
+    ref_y: &[u8],
+    first: usize,
+    src_stride: usize,
+    (w, h): (usize, usize),
+    (frac_x, frac_y): (i32, i32),
+    dst: &mut [u8],
+    dst_off: usize,
+    dst_stride: usize,
+) {
     let row = |dy: isize, dx: isize, len: usize| -> &[u8] {
-        let off = (y as isize + dy) as usize * src_stride + (x as isize + dx) as usize;
-        &ref_y[off..off + len]
+        let off = first.wrapping_add_signed(dy * src_stride as isize + dx);
+        &ref_y[off..][..len]
     };
     let vrows = |dx: isize, dy_base: isize, len: usize| -> [&[u8]; 6] {
         [

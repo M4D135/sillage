@@ -1,12 +1,10 @@
-//! Chroma macroblock decoding shared by the CAVLC and CABAC paths: inter
-//! prediction of a partition, residual parsing, and reconstruction.
+//! Chroma macroblock decoding shared by the CAVLC and CABAC paths: residual
+//! parsing and reconstruction.
 
 use crate::bitstream::BitstreamReader;
 use crate::cabac::CabacReader;
 use crate::cavlc::parse_residual_block_cavlc;
-use crate::dpb::DecodedPicture;
 use crate::error::DecodeError;
-use crate::inter_pred::ChromaBlock;
 use crate::neighbor::{cabac_neighbor_nz_chroma, compute_nc_chroma, dequant_4x4_ac_raster};
 use crate::pixel::Pixel;
 use crate::residual::{
@@ -15,171 +13,7 @@ use crate::residual::{
 };
 use crate::slice_context::{SliceContext, SliceParams};
 
-/// One list's motion for a partition: the reference picture, the ref_idx as
-/// coded (field units in an MBAFF field MB, for weights and field choice)
-/// and the motion vector.
-pub(crate) type PartMotion<'r> = (&'r DecodedPicture, i8, [i16; 2]);
-
 impl<P: Pixel> SliceContext<'_, P> {
-    /// Chroma inter prediction of the partition at luma offset `(x, y)`,
-    /// size `w` x `h`, of the current MB, written to both chroma planes:
-    /// motion compensation from each list used, then weighted (explicit
-    /// weights for one list, any weights or the average for two).
-    #[allow(clippy::too_many_arguments)]
-    pub(crate) fn predict_chroma_part(
-        &mut self,
-        mb_idx: usize,
-        mb_x: usize,
-        mb_y: usize,
-        sp: &SliceParams,
-        (x, y, w, h): (usize, usize, usize, usize),
-        l0: Option<PartMotion<'_>>,
-        l1: Option<PartMotion<'_>>,
-    ) {
-        let sy = self.chroma_shift_y();
-        let c422 = self.chroma_422();
-        let (cw, ch) = (w / 2, h >> sy);
-        let (cx, cy) = (mb_x / 2 + x / 2, y >> sy);
-        let n = cw * ch;
-        if n == 0 || n > 128 {
-            return;
-        }
-        if l0.is_none() && l1.is_none() {
-            return;
-        }
-        let weights = sp
-            .wctx
-            .mb(self.mbaff && self.mb_field_decoding[mb_idx / 2], mb_idx);
-        // Per list: reference, chroma row stride and offset, MC origin row
-        // and vertical MV. Vertical chroma MVs are in 1/8 sample units for
-        // 4:2:0 (with the field parity offset), 1/4 for 4:2:2 (spec 8.4.1.4,
-        // 8.4.2.2.2): doubled, they use the same filter.
-        let setup = |(pic, ref_idx, mv): PartMotion<'_>| {
-            let (_, _, _, mc_cy, c_stride, c_off) =
-                self.mc_params(mb_idx, mb_y, pic.width as usize, ref_idx);
-            let mv_y = if c422 {
-                mv[1] as i32 * 2
-            } else {
-                mv[1] as i32 + self.chroma_mv_offset(pic, c_off)
-            };
-            (c_stride, c_off, mc_cy + cy, mv[0] as i32, mv_y)
-        };
-        let m0 = l0.map(|m| (m.0, setup(m)));
-        let m1 = l1.map(|m| (m.0, setup(m)));
-        let ref_h = (self.height >> sy) as usize;
-        type McSetup<'r> = (&'r DecodedPicture, (usize, usize, usize, i32, i32));
-        let mc =
-            |(pic, (c_stride, c_off, y0, mvx, mvy)): McSetup<'_>, plane: usize, out: &mut [P]| {
-                P::chroma_mc(
-                    pic.chroma_ref(plane, c_off),
-                    c_stride,
-                    ref_h,
-                    cx as i32,
-                    y0 as i32,
-                    mvx,
-                    mvy,
-                    cw,
-                    ch,
-                    out,
-                );
-            };
-        let first = self.lc_offset + cy * self.lc_stride + cx;
-        if P::BYTES == 1 {
-            // Almost all blocks are inside their references, `Some(Some(_))`
-            let (x, size) = (cx as i32, (cw, ch));
-            let blocks = (
-                m0.map(|(pic, m)| ChromaBlock::locate(pic, ref_h, x, size, m)),
-                m1.map(|(pic, m)| ChromaBlock::locate(pic, ref_h, x, size, m)),
-            );
-            if !matches!(blocks, (Some(None), _) | (_, Some(None))) {
-                let blocks = (blocks.0.flatten(), blocks.1.flatten());
-                for (plane, dst) in [&mut self.frame.u, &mut self.frame.v]
-                    .into_iter()
-                    .enumerate()
-                {
-                    let refs = (l0.map_or(0, |m| m.1), l1.map_or(0, |m| m.1));
-                    match blocks {
-                        (Some(a), Some(b)) => {
-                            let (mut p0, mut p1) = ([0; 128], [0; 128]);
-                            a.predict(plane, &mut p0, 0, cw);
-                            b.predict(plane, &mut p1, 0, cw);
-                            weights.apply_bi_strided_u8(
-                                &p0[..n],
-                                &p1[..n],
-                                dst,
-                                first,
-                                self.lc_stride,
-                                cw,
-                                ch,
-                                refs.0 as usize,
-                                refs.1 as usize,
-                                true,
-                                plane,
-                            );
-                        }
-                        (Some(a), None) | (None, Some(a)) if sp.use_weight == 1 => {
-                            let (list, ref_idx) = match l0 {
-                                Some(_) => (0, refs.0),
-                                None => (1, refs.1),
-                            };
-                            let mut p = [0u8; 128];
-                            a.predict(plane, &mut p, 0, cw);
-                            weights.apply_uni(&mut p[..n], list, ref_idx as usize, true, plane);
-                            for r in 0..ch {
-                                let to = first + r * self.lc_stride;
-                                dst[to..to + cw].copy_from_slice(&p[r * cw..(r + 1) * cw]);
-                            }
-                        }
-                        (Some(a), None) | (None, Some(a)) => {
-                            a.predict(plane, dst, first, self.lc_stride);
-                        }
-                        (None, None) => {}
-                    }
-                }
-                return;
-            }
-        }
-        let mut pred = [P::default(); 128];
-        for plane in 0..2 {
-            match (m0, m1) {
-                (Some(a), Some(b)) => {
-                    let mut p0 = [P::default(); 128];
-                    let mut p1 = [P::default(); 128];
-                    mc(a, plane, &mut p0[..n]);
-                    mc(b, plane, &mut p1[..n]);
-                    weights.apply_bi(
-                        &p0[..n],
-                        &p1[..n],
-                        &mut pred[..n],
-                        l0.map_or(0, |m| m.1) as usize,
-                        l1.map_or(0, |m| m.1) as usize,
-                        true,
-                        plane,
-                    );
-                }
-                (Some(a), None) | (None, Some(a)) => {
-                    mc(a, plane, &mut pred[..n]);
-                    if sp.use_weight == 1 {
-                        let (list, ref_idx) = match l0 {
-                            Some(m) => (0, m.1),
-                            None => (1, l1.map_or(0, |m| m.1)),
-                        };
-                        weights.apply_uni(&mut pred[..n], list, ref_idx as usize, true, plane);
-                    }
-                }
-                (None, None) => return,
-            }
-            let dst = if plane == 0 {
-                &mut self.frame.u
-            } else {
-                &mut self.frame.v
-            };
-            for r in 0..ch {
-                P::store_row(dst, first + r * self.lc_stride, &pred[r * cw..(r + 1) * cw]);
-            }
-        }
-    }
-
     /// Chroma QP, scaling list and coefficient scan of `plane` for the
     /// residual of the current MB: lists 1/2 (intra) or 4/5 (inter); Cr
     /// takes the second chroma QP offset.

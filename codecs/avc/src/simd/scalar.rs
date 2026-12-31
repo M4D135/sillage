@@ -222,24 +222,62 @@ pub fn weighted_bi_implicit(pred_l0: &[u8], pred_l1: &[u8], output: &mut [u8], w
 }
 
 /// Block-level in-bounds luma motion compensation writing directly to a strided
-/// destination buffer.
+/// destination buffer, or with `MEAN` averaging the block with what is there
+/// (rounding up). `first` is the sample the block starts from, moved by whole
+/// samples.
 #[allow(clippy::too_many_arguments)]
-pub fn luma_mc_block(
+pub fn luma_mc_block<const MEAN: bool>(
     ref_y: &[u8],
+    first: usize,
     src_stride: usize,
-    x: usize,
-    y: usize,
-    w: usize,
-    h: usize,
-    frac_x: i32,
-    frac_y: i32,
+    (w, h): (usize, usize),
+    (frac_x, frac_y): (i32, i32),
+    dst: &mut [u8],
+    dst_off: usize,
+    dst_stride: usize,
+) {
+    if !MEAN {
+        return luma_mc_rows(
+            ref_y,
+            first,
+            src_stride,
+            (w, h),
+            (frac_x, frac_y),
+            dst,
+            dst_off,
+            dst_stride,
+        );
+    }
+    let mut block = [0; 256];
+    let block = &mut block[..w * h];
+    luma_mc_rows(
+        ref_y,
+        first,
+        src_stride,
+        (w, h),
+        (frac_x, frac_y),
+        block,
+        0,
+        w,
+    );
+    crate::inter_pred::average_block(dst, dst_off, dst_stride, block, w);
+}
+
+/// [`luma_mc_block`] without averaging, a row at a time.
+#[allow(clippy::too_many_arguments)]
+fn luma_mc_rows(
+    ref_y: &[u8],
+    first: usize,
+    src_stride: usize,
+    (w, h): (usize, usize),
+    (frac_x, frac_y): (i32, i32),
     dst: &mut [u8],
     dst_off: usize,
     dst_stride: usize,
 ) {
     let row = |dy: isize, dx: isize, len: usize| -> &[u8] {
-        let off = (y as isize + dy) as usize * src_stride + (x as isize + dx) as usize;
-        &ref_y[off..off + len]
+        let off = first.wrapping_add_signed(dy * src_stride as isize + dx);
+        &ref_y[off..][..len]
     };
     let vrows = |dx: isize, dy_base: isize, len: usize| -> [&[u8]; 6] {
         [
@@ -626,6 +664,41 @@ pub fn deblock_chroma_pair<const VERTICAL: bool>(
         } else {
             for k in [1, 2] {
                 plane[k * stride..][..8].copy_from_slice(&s[2 + k][base..base + 8]);
+            }
+        }
+    }
+}
+
+/// Chroma interpolation of a `w` x `h` block in both planes, as
+/// [`chroma_bilinear_block`]. With `MEAN` it is averaged with the samples of
+/// `dst`, rounding up. The planes of each pair have the same layout.
+#[allow(clippy::too_many_arguments)]
+pub fn chroma_planes<const MEAN: bool>(
+    src: [&[u8]; 2],
+    first: usize,
+    stride: usize,
+    (w, h): (usize, usize),
+    weights: [u8; 4],
+    dst: [&mut [u8]; 2],
+    dst_off: usize,
+    dst_stride: usize,
+) {
+    for (src, dst) in src.into_iter().zip(dst) {
+        for r in 0..h {
+            let row = |r: usize| &src[first + r * stride..][..w + 1];
+            let (above, below) = (row(r), row(r + 1));
+            let out = &mut dst[dst_off + r * dst_stride..][..w];
+            for (c, out) in out.iter_mut().enumerate() {
+                let around = [above[c], above[c + 1], below[c], below[c + 1]];
+                let sum: u32 = (0..4)
+                    .map(|i| u32::from(weights[i]) * u32::from(around[i]))
+                    .sum();
+                let sample = ((sum + 32) >> 6) as u8;
+                *out = if MEAN {
+                    ((u16::from(*out) + u16::from(sample) + 1) >> 1) as u8
+                } else {
+                    sample
+                };
             }
         }
     }

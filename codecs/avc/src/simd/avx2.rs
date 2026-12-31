@@ -224,10 +224,16 @@ unsafe fn bytes<const W: usize>(p: *const u8) -> __m128i {
     }
 }
 
-/// Store the first `W` bytes of `v`.
+/// Store the first `W` bytes of `v`, or with `MEAN` their rounded mean with
+/// those at `p`.
 #[target_feature(enable = "avx2")]
 #[inline]
-unsafe fn store<const W: usize>(p: *mut u8, v: __m128i) {
+unsafe fn store<const W: usize, const MEAN: bool>(p: *mut u8, v: __m128i) {
+    let v = match W {
+        _ if !MEAN => v,
+        4 => _mm_avg_epu8(v, _mm_cvtsi32_si128(p.cast::<i32>().read_unaligned())),
+        _ => _mm_avg_epu8(v, bytes::<W>(p)),
+    };
     match W {
         16 => _mm_storeu_si128(p.cast(), v),
         8 => _mm_storel_epi64(p.cast(), v),
@@ -239,7 +245,7 @@ unsafe fn store<const W: usize>(p: *mut u8, v: __m128i) {
 /// sees; five of them serve again for the next one.
 #[target_feature(enable = "avx2")]
 #[inline]
-unsafe fn rows<V: Words, const W: usize>(
+unsafe fn rows<V: Words, const W: usize, const MEAN: bool>(
     h: usize,
     out: impl Fn(usize) -> *mut u8,
     input: impl Fn(usize) -> V,
@@ -248,12 +254,13 @@ unsafe fn rows<V: Words, const W: usize>(
     let mut s = [input(0), input(1), input(2), input(3), input(4)];
     for r in 0..h {
         let last = input(r + 5);
-        store::<W>(out(r), row(r, [s[0], s[1], s[2], s[3], s[4], last]));
+        store::<W, MEAN>(out(r), row(r, [s[0], s[1], s[2], s[3], s[4], last]));
         s = [s[1], s[2], s[3], s[4], last];
     }
 }
 
 /// The block of `W` x `h` samples at `src`, moved by (`fx`, `fy`) quarters.
+/// With `MEAN` it is averaged with the samples of `dst`, rounding up.
 ///
 /// # Safety
 ///
@@ -262,7 +269,7 @@ unsafe fn rows<V: Words, const W: usize>(
 /// 0 to `V::SPAN - 2` from the first one. `dst` can be written for `h` rows.
 #[target_feature(enable = "avx2")]
 #[inline]
-unsafe fn interpolate<V: Words, const W: usize>(
+unsafe fn interpolate<V: Words, const W: usize, const MEAN: bool>(
     src: *const u8,
     stride: usize,
     dst: *mut u8,
@@ -276,7 +283,7 @@ unsafe fn interpolate<V: Words, const W: usize>(
     match (fx, fy) {
         (0, 0) => {
             for r in 0..h {
-                store::<W>(out(r), bytes::<W>(src.add(r * stride)));
+                store::<W, MEAN>(out(r), bytes::<W>(src.add(r * stride)));
             }
         }
         (_, 0) => {
@@ -287,13 +294,13 @@ unsafe fn interpolate<V: Words, const W: usize>(
                     2 => half,
                     _ => _mm_avg_epu8(half, bytes::<W>(p.add(next))),
                 };
-                store::<W>(out(r), v);
+                store::<W, MEAN>(out(r), v);
             }
         }
         (0, _) => {
             let top = src.sub(2 * stride);
             let input = |r: usize| V::load(top.add(r * stride));
-            rows::<V, W>(h, out, input, |r, s| {
+            rows::<V, W, MEAN>(h, out, input, |r, s| {
                 let half = V::vertical(s).half().clipped();
                 match fy {
                     2 => half,
@@ -304,7 +311,7 @@ unsafe fn interpolate<V: Words, const W: usize>(
         (2, _) => {
             let top = src.sub(2 * stride + 2);
             let input = |r: usize| V::six_tap(top.add(r * stride));
-            rows::<V, W>(h, out, input, |_, s| {
+            rows::<V, W, MEAN>(h, out, input, |_, s| {
                 let center = V::diagonal(s);
                 match fy {
                     2 => center.clipped(),
@@ -322,7 +329,7 @@ unsafe fn interpolate<V: Words, const W: usize>(
                 let (sum, sample) = (sums(r + 5), column(r + 5));
                 let center = V::diagonal([s[0], s[1], s[2], s[3], s[4], sum]);
                 let side = V::vertical([v[0], v[1], v[2], v[3], v[4], sample]).half();
-                store::<W>(out(r), center.clipped_mean(side));
+                store::<W, MEAN>(out(r), center.clipped_mean(side));
                 s = [s[1], s[2], s[3], s[4], sum];
                 v = [v[1], v[2], v[3], v[4], sample];
             }
@@ -330,7 +337,7 @@ unsafe fn interpolate<V: Words, const W: usize>(
         _ => {
             let top = src.sub(2 * stride);
             let input = |r: usize| V::load(top.add(r * stride + next));
-            rows::<V, W>(h, out, input, |r, s| {
+            rows::<V, W, MEAN>(h, out, input, |r, s| {
                 let across = V::six_tap(src.add((r + below) * stride).sub(2));
                 across.half().clipped_mean(V::vertical(s).half())
             });
@@ -344,15 +351,12 @@ unsafe fn interpolate<V: Words, const W: usize>(
 #[allow(clippy::too_many_arguments)]
 #[target_feature(enable = "avx2")]
 #[inline(never)]
-pub(super) fn luma_mc_block(
+pub(super) fn luma_mc_block<const MEAN: bool>(
     ref_y: &[u8],
+    first: usize,
     src_stride: usize,
-    x: usize,
-    y: usize,
-    w: usize,
-    h: usize,
-    frac_x: i32,
-    frac_y: i32,
+    (w, h): (usize, usize),
+    (frac_x, frac_y): (i32, i32),
     dst: &mut [u8],
     dst_off: usize,
     dst_stride: usize,
@@ -362,7 +366,8 @@ pub(super) fn luma_mc_block(
         4 | 8 => <__m128i as Words>::SPAN,
         _ => return false,
     };
-    if h == 0 || !(0..=3).contains(&frac_x) || !(0..=3).contains(&frac_y) {
+    let quarters = 0..=3;
+    if h == 0 || !quarters.contains(&frac_x) || !quarters.contains(&frac_y) {
         return false;
     }
     let before = if frac_x == 0 { 0 } else { 2 };
@@ -373,56 +378,46 @@ pub(super) fn luma_mc_block(
             .checked_add(first)?
             .checked_add(cols)
     };
-    let last_row = y.saturating_add(h - 1).saturating_add(below);
-    if x < before
-        || y < above
-        || end(last_row, src_stride, x, span - 2).is_none_or(|n| n > ref_y.len())
+    let last_row = (h - 1).saturating_add(below);
+    // Of the rows above, `end` has found that they are not too many
+    if end(last_row, src_stride, first, span - 2).is_none_or(|n| n > ref_y.len())
+        || first < above * src_stride + before
         || end(h - 1, dst_stride, dst_off, w).is_none_or(|n| n > dst.len())
     {
         return false;
     }
     // SAFETY: the function requires AVX2. The last row read ends inside
-    // `ref_y`, so all do. The first one starts in it, as y >= above and x >=
-    // before, and so does every row between the two. Likewise for `dst`.
+    // `ref_y`, so all do. The first one starts in it, `above` rows and
+    // `before` samples before `first`, and so does every row between the two.
+    // Likewise for `dst`.
     unsafe {
-        let src = ref_y.as_ptr().add(y * src_stride + x);
+        let src = ref_y.as_ptr().add(first);
         let dst = dst.as_mut_ptr().add(dst_off);
         let frac = (frac_x, frac_y);
         match w {
-            16 => interpolate::<__m256i, 16>(src, src_stride, dst, dst_stride, h, frac),
-            8 => interpolate::<__m128i, 8>(src, src_stride, dst, dst_stride, h, frac),
-            _ => interpolate::<__m128i, 4>(src, src_stride, dst, dst_stride, h, frac),
+            16 => interpolate::<__m256i, 16, MEAN>(src, src_stride, dst, dst_stride, h, frac),
+            8 => interpolate::<__m128i, 8, MEAN>(src, src_stride, dst, dst_stride, h, frac),
+            _ => interpolate::<__m128i, 4, MEAN>(src, src_stride, dst, dst_stride, h, frac),
         }
     }
     true
 }
 
-/// Two rows of a chroma block, each as pairs of neighbouring samples.
-#[target_feature(enable = "avx2")]
-#[inline]
-unsafe fn pair_rows(p: *const u8, stride: usize) -> __m256i {
-    let row = |r: usize| _mm_loadu_si128(p.add(r * stride).cast());
-    let rows = _mm256_inserti128_si256::<1>(_mm256_castsi128_si256(row(0)), row(1));
-    let pairs = _mm_loadu_si128(PAIRS[0].as_ptr().cast());
-    _mm256_shuffle_epi8(rows, _mm256_broadcastsi128_si256(pairs))
-}
-
-/// `chroma_bilinear_block` for blocks 4 or 8 samples wide with an even
-/// number of rows, two rows at a time. Returns false, without writing, for
-/// the others and for those too close to the end of `plane`.
+/// `chroma_planes` for blocks 4 or 8 samples wide with an even number of
+/// rows, two rows of both planes at a time. Returns false, without writing,
+/// for the others and for those too close to the end of the planes.
 #[allow(clippy::too_many_arguments)]
 #[target_feature(enable = "avx2")]
 #[inline(never)]
-pub(super) fn chroma_block(
-    plane: &[u8],
+pub(super) fn chroma_planes<const MEAN: bool>(
+    src: [&[u8]; 2],
     first: usize,
     stride: usize,
-    w: usize,
-    h: usize,
-    out: &mut [u8],
-    out_off: usize,
-    out_stride: usize,
+    (w, h): (usize, usize),
     [c00, c01, c10, c11]: [u8; 4],
+    dst: &mut [&mut [u8]; 2],
+    dst_off: usize,
+    dst_stride: usize,
 ) -> bool {
     // The first byte past the `cols` read or written from `first` on
     let end = |rows: usize, stride: usize, first: usize, cols: usize| {
@@ -433,46 +428,67 @@ pub(super) fn chroma_block(
     if !matches!(w, 4 | 8)
         || h == 0
         || !h.is_multiple_of(2)
-        || end(h, stride, first, 16).is_none_or(|n| n > plane.len())
-        || end(h - 1, out_stride, out_off, w).is_none_or(|n| n > out.len())
+        || end(h, stride, first, 16).is_none_or(|n| n > src[0].len().min(src[1].len()))
+        || end(h - 1, dst_stride, dst_off, w).is_none_or(|n| n > dst[0].len().min(dst[1].len()))
     {
         return false;
     }
-    let above_weights = _mm256_set1_epi16(i16::from_le_bytes([c00, c01]));
-    let below_weights = _mm256_set1_epi16(i16::from_le_bytes([c10, c11]));
-    // SAFETY: the function requires AVX2. Rows 0 to h of the block are read,
-    // 16 bytes each, the last of them inside `plane`. Rows 0 to h - 1 are
-    // written, `w` bytes each, the last of them inside `out`.
+    // SAFETY: the function requires AVX2. Rows 0 to h of the block are read
+    // in both planes, 16 bytes each, the last of them inside the planes. Rows
+    // 0 to h - 1 are written, `w` bytes each, the last of them inside `dst`.
     unsafe {
-        let src = plane.as_ptr().add(first);
-        let out = out.as_mut_ptr().add(out_off);
-        // The row above the first two, in the high half
-        let mut last = pair_rows(src, 0);
-        for r in (0..h).step_by(2) {
-            let below = pair_rows(src.add((r + 1) * stride), stride);
-            let above = _mm256_permute2x128_si256::<0x21>(last, below);
-            last = below;
+        let src = src.map(|plane| plane.as_ptr().add(first));
+        let dst = dst.each_mut().map(|plane| plane.as_mut_ptr().add(dst_off));
+        // Rows r and r + 1 of a plane, in the two halves of `v`
+        let put = |dst: *mut u8, r: usize, v: __m128i| {
+            let (even, odd) = (dst.add(r * dst_stride), dst.add((r + 1) * dst_stride));
+            if w == 8 {
+                let v = if MEAN {
+                    let old = _mm_loadl_epi64(even.cast());
+                    _mm_avg_epu8(v, _mm_unpacklo_epi64(old, _mm_loadl_epi64(odd.cast())))
+                } else {
+                    v
+                };
+                _mm_storel_epi64(even.cast(), v);
+                _mm_storel_epi64(odd.cast(), _mm_unpackhi_epi64(v, v));
+            } else {
+                store::<4, MEAN>(even, v);
+                store::<4, MEAN>(odd, _mm_unpackhi_epi64(v, v));
+            }
+        };
+        if c00 == 64 {
+            for (src, dst) in src.into_iter().zip(dst) {
+                for r in (0..h).step_by(2) {
+                    let row = |r: usize| _mm_loadl_epi64(src.add(r * stride).cast());
+                    put(dst, r, _mm_unpacklo_epi64(row(r), row(r + 1)));
+                }
+            }
+            return true;
+        }
+        let pairs = _mm256_broadcastsi128_si256(_mm_loadu_si128(PAIRS[0].as_ptr().cast()));
+        let above_weights = _mm256_set1_epi16(i16::from_le_bytes([c00, c01]));
+        let below_weights = _mm256_set1_epi16(i16::from_le_bytes([c10, c11]));
+        // Row r of each plane in a lane, as pairs of neighbouring samples
+        let row = |r: usize| {
+            let [u, v] = src.map(|plane| _mm_loadu_si128(plane.add(r * stride).cast()));
+            let both = _mm256_inserti128_si256::<1>(_mm256_castsi128_si256(u), v);
+            _mm256_shuffle_epi8(both, pairs)
+        };
+        let filter = |above: __m256i, below: __m256i| {
             // The weights add up to 64, so a sum fits a word
             let sum = _mm256_add_epi16(
                 _mm256_maddubs_epi16(above, above_weights),
                 _mm256_maddubs_epi16(below, below_weights),
             );
-            let words = _mm256_mulhrs_epi16(sum, _mm256_set1_epi16(1 << 9));
-            let bytes = _mm256_packus_epi16(words, words);
-            for (i, row) in [
-                _mm256_castsi256_si128(bytes),
-                _mm256_extracti128_si256::<1>(bytes),
-            ]
-            .into_iter()
-            .enumerate()
-            {
-                let to = out.add((r + i) * out_stride);
-                if w == 8 {
-                    store::<8>(to, row);
-                } else {
-                    store::<4>(to, row);
-                }
-            }
+            _mm256_mulhrs_epi16(sum, _mm256_set1_epi16(1 << 9))
+        };
+        let mut above = row(0);
+        for r in (0..h).step_by(2) {
+            let (middle, below) = (row(r + 1), row(r + 2));
+            let rows = _mm256_packus_epi16(filter(above, middle), filter(middle, below));
+            put(dst[0], r, _mm256_castsi256_si128(rows));
+            put(dst[1], r, _mm256_extracti128_si256::<1>(rows));
+            above = below;
         }
     }
     true
@@ -510,24 +526,38 @@ mod tests {
     }
 
     impl Luma {
+        /// The sample the block starts from.
+        fn first(&self) -> usize {
+            (self.at.1.wrapping_mul(self.stride)).wrapping_add(self.at.0)
+        }
+
         /// The kernel on `plane`: `None` if it refused, having left `dst`.
-        fn run(&self, plane: &[u8], dst: &mut [u8]) -> Option<()> {
+        fn run<const MEAN: bool>(&self, plane: &[u8], dst: &mut [u8]) -> Option<()> {
             let before = dst.to_vec();
-            let ((x, y), (w, h), (fx, fy), (off, pitch)) = (self.at, self.size, self.frac, self.to);
+            let (first, (off, pitch)) = (self.first(), self.to);
+            let (stride, size, frac) = (self.stride, self.size, self.frac);
             // SAFETY: the tests return early without AVX2.
             let done =
-                unsafe { luma_mc_block(plane, self.stride, x, y, w, h, fx, fy, dst, off, pitch) };
+                unsafe { luma_mc_block::<MEAN>(plane, first, stride, size, frac, dst, off, pitch) };
             assert!(done || before == dst, "{self:?} refused but written");
             done.then_some(())
         }
 
         fn check(&self, plane: &[u8], room: usize) {
-            let ((x, y), (w, h), (fx, fy), (off, pitch)) = (self.at, self.size, self.frac, self.to);
-            let (mut a, mut b) = (vec![0xa5; room], vec![0xa5; room]);
-            self.run(plane, &mut a).expect("a block for the kernel");
-            let s = self.stride;
-            scalar::luma_mc_block(plane, s, x, y, w, h, fx, fy, &mut b, off, pitch);
-            assert_eq!(a, b, "{self:?}");
+            self.check_as::<false>(plane, room);
+            self.check_as::<true>(plane, room);
+        }
+
+        fn check_as<const MEAN: bool>(&self, plane: &[u8], room: usize) {
+            let (first, (off, pitch)) = (self.first(), self.to);
+            let (stride, size, frac) = (self.stride, self.size, self.frac);
+            // A mean with 0 to 255 in turn rounds both ways
+            let mut a: Vec<u8> = (0..room).map(|i| (i * 83) as u8).collect();
+            let mut b = a.clone();
+            self.run::<MEAN>(plane, &mut a)
+                .expect("a block for the kernel");
+            scalar::luma_mc_block::<MEAN>(plane, first, stride, size, frac, &mut b, off, pitch);
+            assert_eq!(a, b, "{self:?} mean: {MEAN}");
         }
 
         /// The plane ends with the last byte that the kernel may read.
@@ -564,9 +594,9 @@ mod tests {
                 block.check(&plane, room);
                 // One byte less, on either side
                 let short = &plane[..plane.len() - 1];
-                assert_eq!(block.run(short, &mut vec![7; room]), None);
+                assert_eq!(block.run::<false>(short, &mut vec![7; room]), None);
                 let end = round + (size.1 - 1) * block.to.1 + size.0;
-                assert_eq!(block.run(&plane, &mut vec![7; end - 1]), None);
+                assert_eq!(block.run::<true>(&plane, &mut vec![7; end - 1]), None);
             }
         }
     }
@@ -613,7 +643,7 @@ mod tests {
             frac: (1, 1),
             to: (0, 16),
         };
-        let run = |b: Luma| b.run(&plane, &mut [0; 256]);
+        let run = |b: Luma| b.run::<false>(&plane, &mut [0; 256]);
         assert_eq!(run(block), Some(()));
         let widths = [0, 1, 2, 3, 5, 6, 7, 9, 12, 15, 17, 32, usize::MAX];
         let refused = widths
@@ -633,10 +663,8 @@ mod tests {
                 ..block
             }))
             .chain([(-1, 0), (4, 0), (0, -1), (0, 4)].map(|frac| Luma { frac, ..block }))
-            .chain(
-                [(1, 8), (8, 1), (0, 0), (usize::MAX, 8), (8, usize::MAX)]
-                    .map(|at| Luma { at, ..block }),
-            )
+            // The first sample that the filters read is before the plane
+            .chain([(1, 2), (8, 1), (0, 0), (8, usize::MAX)].map(|at| Luma { at, ..block }))
             .chain([usize::MAX, usize::MAX / 20 + 1].map(|stride| Luma { stride, ..block }))
             .chain(
                 [(1, 16), (usize::MAX, 16), (0, 17), (0, usize::MAX / 15 + 1)]
@@ -647,21 +675,39 @@ mod tests {
         }
     }
 
-    /// `chroma_block` against the reference, `None` if it refused.
+    /// `chroma_planes` against the reference, `None` if it refused.
     fn chroma(
-        plane: &[u8],
+        planes: [&[u8]; 2],
+        at: (usize, usize),
+        size: (usize, usize),
+        to: (usize, usize, usize),
+        weights: [u8; 4],
+    ) -> Option<()> {
+        let plain = chroma_as::<false>(planes, at, size, to, weights);
+        assert_eq!(chroma_as::<true>(planes, at, size, to, weights), plain);
+        plain
+    }
+
+    fn chroma_as<const MEAN: bool>(
+        planes: [&[u8]; 2],
         (first, stride): (usize, usize),
-        (w, h): (usize, usize),
+        size: (usize, usize),
         (off, pitch, room): (usize, usize, usize),
         weights: [u8; 4],
     ) -> Option<()> {
-        let (mut a, mut b) = (vec![0x5a; room], vec![0x5a; room]);
+        // A mean with 0 to 255 in turn rounds both ways
+        let before = [83, 149].map(|k| (0..room).map(|i| (i * k) as u8).collect::<Vec<u8>>());
+        let (mut a, mut b) = (before.clone(), before);
+        let mut out = a.each_mut().map(|plane| &mut plane[..]);
         // SAFETY: the tests return early without AVX2.
-        let done = unsafe { chroma_block(plane, first, stride, w, h, &mut a, off, pitch, weights) };
+        let done = unsafe {
+            chroma_planes::<MEAN>(planes, first, stride, size, weights, &mut out, off, pitch)
+        };
         if done {
-            scalar::chroma_bilinear_block(plane, first, stride, w, h, &mut b, off, pitch, weights);
+            let out = b.each_mut().map(|plane| &mut plane[..]);
+            scalar::chroma_planes::<MEAN>(planes, first, stride, size, weights, out, off, pitch);
         }
-        assert_eq!(a, b, "{w}x{h} {weights:?} written: {done}");
+        assert_eq!(a, b, "{size:?} {weights:?} mean: {MEAN} written: {done}");
         done.then_some(())
     }
 
@@ -677,17 +723,20 @@ mod tests {
             for (i, h) in [2, 4, 6, 8, 16].into_iter().enumerate() {
                 for w in [4, 8] {
                     let (first, stride) = (i, w + 1 + 5 * i);
-                    let mut plane = random_bytes(&mut seed, h * stride + first + 16);
+                    let len = h * stride + first + 16;
+                    let planes = [(); 2].map(|_| random_bytes(&mut seed, len));
+                    let [u, v] = planes.each_ref().map(|plane| &plane[..]);
                     let to = (i, w + i, i + (h - 1) * (w + i) + w);
                     let at = (first, stride);
-                    assert_eq!(chroma(&plane, at, (w, h), to, weights), Some(()));
+                    assert_eq!(chroma([u, v], at, (w, h), to, weights), Some(()));
                     let cramped = (to.0, to.1, to.2 - 1);
-                    assert_eq!(chroma(&plane, at, (w, h), cramped, weights), None);
-                    plane.pop();
-                    assert_eq!(chroma(&plane, at, (w, h), to, weights), None);
+                    assert_eq!(chroma([u, v], at, (w, h), cramped, weights), None);
+                    for short in [[&u[1..], v], [u, &v[1..]]] {
+                        assert_eq!(chroma(short, at, (w, h), to, weights), None);
+                    }
                     // White everywhere is the largest sum
-                    let white = vec![255; plane.len() + 1];
-                    assert_eq!(chroma(&white, at, (w, h), to, weights), Some(()));
+                    let white = vec![255; len];
+                    assert_eq!(chroma([&white; 2], at, (w, h), to, weights), Some(()));
                 }
             }
         }
@@ -699,7 +748,7 @@ mod tests {
             return;
         }
         let plane = vec![3; 32 * 32];
-        let run = |at, size, (off, pitch)| chroma(&plane, at, size, (off, pitch, 64), [16; 4]);
+        let run = |at, size, (off, pitch)| chroma([&plane; 2], at, size, (off, pitch, 64), [16; 4]);
         assert_eq!(run((0, 32), (8, 8), (0, 8)), Some(()));
         for w in [0, 1, 2, 3, 5, 7, 9, 16, usize::MAX] {
             assert_eq!(run((0, 32), (w, 2), (0, 8)), None);

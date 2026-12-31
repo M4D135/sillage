@@ -198,6 +198,41 @@ impl MbWeights<'_> {
         }
     }
 
+    /// Whether the prediction from one picture stays as it is: no explicit
+    /// weights, or some that change nothing.
+    #[inline]
+    pub(crate) fn keeps(&self, list: usize, ref_idx: usize, is_chroma: bool) -> bool {
+        let (1, Some(wt)) = (self.ctx.use_weight, self.ctx.wt) else {
+            return true;
+        };
+        let refs = if list == 0 { &wt.l0 } else { &wt.l1 };
+        refs.get(self.wp_idx(ref_idx)).is_none_or(|r| {
+            let same = |denom: u32, weight: i32, offset: i32| {
+                denom <= 7 && offset == 0 && weight == 1 << denom
+            };
+            if is_chroma {
+                let denom = wt.chroma_log2_weight_denom;
+                (0..2).all(|c| same(denom, r.chroma_weight[c], r.chroma_offset[c]))
+            } else {
+                same(wt.luma_log2_weight_denom, r.luma_weight, r.luma_offset)
+            }
+        })
+    }
+
+    /// Whether the prediction from these two pictures is their plain mean.
+    /// The explicit weights that come down to it aren't told apart.
+    #[inline]
+    pub(crate) fn averages(&self, ref_idx_l0: usize, ref_idx_l1: usize) -> bool {
+        let weights = match (self.ctx.use_weight, self.field) {
+            (1, _) => return self.ctx.wt.is_none(),
+            (2, Some(parity)) => &self.ctx.implicit_weights_field[parity][..],
+            (2, None) => self.ctx.implicit_weights,
+            _ => return true,
+        };
+        let w0 = weights.get(ref_idx_l0).and_then(|row| row.get(ref_idx_l1));
+        w0.is_none_or(|&w0| w0 == 32)
+    }
+
     /// Apply weighted uni-prediction in place. No-op if use_weight != 1.
     #[inline]
     pub(crate) fn apply_uni<P: Pixel>(

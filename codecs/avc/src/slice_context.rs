@@ -779,11 +779,6 @@ impl<P: Pixel> SliceContext<'_, P> {
         mb_y: usize,
         sp: &SliceParams,
     ) {
-        let ref_pic_list = sp.ref_pic_list;
-        let wctx = sp
-            .wctx
-            .mb(self.mbaff && self.mb_field_decoding[mb_idx / 2], mb_idx);
-        let use_weight = sp.use_weight;
         let (mvp_x, mvp_y) = predict_mv_skip(
             self.mv_store_l0,
             self.ref_idx_store_l0,
@@ -799,9 +794,9 @@ impl<P: Pixel> SliceContext<'_, P> {
         let base = mb_idx * 16;
         self.mv_store_l0[base..base + 16].fill([mvp_x, mvp_y]);
         self.ref_idx_store_l0[base..base + 16].fill(0);
-        if let Some(ref_pic) = ref_pic_list.first() {
+        if let Some(ref_pic) = sp.ref_pic_list.first() {
             if (mvp_x, mvp_y) == (0, 0) && !sp.monochrome {
-                let neutral = use_weight != 1
+                let neutral = sp.use_weight != 1
                     || sp.wctx.wt.is_none_or(|wt| {
                         wt.l0.first().is_none_or(|r| {
                             wt.luma_log2_weight_denom <= 7
@@ -816,47 +811,7 @@ impl<P: Pixel> SliceContext<'_, P> {
                     return;
                 }
             }
-            let (mc_y, ref_stride, ref_y_off, _, _, _) =
-                self.mc_params(mb_idx, mb_y, ref_pic.width as usize, 0i8);
-            // Luma MC
-            if P::BYTES == 1 && use_weight != 1 {
-                crate::inter_pred::luma_mc_strided_dst(
-                    ref_pic,
-                    mb_x as i32,
-                    mc_y,
-                    mvp_x as i32,
-                    mvp_y as i32,
-                    16,
-                    16,
-                    &mut self.frame.y,
-                    self.ly_offset + mb_x,
-                    self.ly_stride,
-                    ref_stride,
-                    ref_y_off,
-                );
-            } else {
-                let mut luma_pred = [P::default(); 256];
-                P::luma_mc(
-                    ref_pic,
-                    mb_x as i32,
-                    mc_y,
-                    mvp_x as i32,
-                    mvp_y as i32,
-                    16,
-                    16,
-                    &mut luma_pred,
-                    ref_stride,
-                    ref_y_off,
-                );
-                if use_weight == 1 {
-                    wctx.apply_uni(&mut luma_pred, 0, 0, false, 0);
-                }
-                for (r, row) in luma_pred.as_chunks::<16>().0.iter().enumerate() {
-                    let o = self.ly_offset + r * self.ly_stride + mb_x;
-                    P::store_row(&mut self.frame.y, o, row);
-                }
-            }
-            self.predict_chroma_part(
+            self.predict_part(
                 mb_idx,
                 mb_x,
                 mb_y,
@@ -1151,237 +1106,7 @@ impl<P: Pixel> SliceContext<'_, P> {
                 return true;
             }
         }
-        if P::BYTES == 1 && (ref_l0.is_some() || ref_l1.is_some()) {
-            let dst_off = self.ly_offset + mb_x;
-            match (ref_l0, ref_l1) {
-                (Some(ref0), Some(ref1)) => {
-                    let mut p0 = [0u8; 256];
-                    let mut p1 = [0u8; 256];
-                    let (mc_y_l0, ref_stride_l0, ref_y_off_l0, _, _, _) =
-                        self.mc_params(mb_idx, mb_y, ref0.width as usize, r0);
-                    let (mc_y_l1, ref_stride_l1, ref_y_off_l1, _, _, _) =
-                        self.mc_params(mb_idx, mb_y, ref1.width as usize, r1);
-                    crate::inter_pred::luma_mc_stride(
-                        ref0,
-                        mb_x as i32,
-                        mc_y_l0,
-                        mv0[0] as i32,
-                        mv0[1] as i32,
-                        16,
-                        16,
-                        &mut p0,
-                        ref_stride_l0,
-                        ref_y_off_l0,
-                    );
-                    crate::inter_pred::luma_mc_stride(
-                        ref1,
-                        mb_x as i32,
-                        mc_y_l1,
-                        mv1[0] as i32,
-                        mv1[1] as i32,
-                        16,
-                        16,
-                        &mut p1,
-                        ref_stride_l1,
-                        ref_y_off_l1,
-                    );
-                    sp.wctx
-                        .mb(self.mbaff && self.mb_field_decoding[mb_idx / 2], mb_idx)
-                        .apply_bi_strided_u8(
-                            &p0,
-                            &p1,
-                            &mut self.frame.y,
-                            dst_off,
-                            self.ly_stride,
-                            16,
-                            16,
-                            r0 as usize,
-                            r1 as usize,
-                            false,
-                            0,
-                        );
-                }
-                (Some(ref0), None) => {
-                    let (mc_y, ref_stride, ref_y_off, _, _, _) =
-                        self.mc_params(mb_idx, mb_y, ref0.width as usize, r0);
-                    if sp.use_weight != 1 {
-                        crate::inter_pred::luma_mc_strided_dst(
-                            ref0,
-                            mb_x as i32,
-                            mc_y,
-                            mv0[0] as i32,
-                            mv0[1] as i32,
-                            16,
-                            16,
-                            &mut self.frame.y,
-                            dst_off,
-                            self.ly_stride,
-                            ref_stride,
-                            ref_y_off,
-                        );
-                    } else {
-                        let mut luma_pred = [0u8; 256];
-                        crate::inter_pred::luma_mc_stride(
-                            ref0,
-                            mb_x as i32,
-                            mc_y,
-                            mv0[0] as i32,
-                            mv0[1] as i32,
-                            16,
-                            16,
-                            &mut luma_pred,
-                            ref_stride,
-                            ref_y_off,
-                        );
-                        sp.wctx
-                            .mb(self.mbaff && self.mb_field_decoding[mb_idx / 2], mb_idx)
-                            .apply_uni(&mut luma_pred, 0, r0 as usize, false, 0);
-                        crate::residual::put_block(
-                            &mut self.frame.y,
-                            dst_off,
-                            self.ly_stride,
-                            &luma_pred,
-                            16,
-                            (16, 16),
-                        );
-                    }
-                }
-                (None, Some(ref1)) => {
-                    let (mc_y, ref_stride, ref_y_off, _, _, _) =
-                        self.mc_params(mb_idx, mb_y, ref1.width as usize, r1);
-                    if sp.use_weight != 1 {
-                        crate::inter_pred::luma_mc_strided_dst(
-                            ref1,
-                            mb_x as i32,
-                            mc_y,
-                            mv1[0] as i32,
-                            mv1[1] as i32,
-                            16,
-                            16,
-                            &mut self.frame.y,
-                            dst_off,
-                            self.ly_stride,
-                            ref_stride,
-                            ref_y_off,
-                        );
-                    } else {
-                        let mut luma_pred = [0u8; 256];
-                        crate::inter_pred::luma_mc_stride(
-                            ref1,
-                            mb_x as i32,
-                            mc_y,
-                            mv1[0] as i32,
-                            mv1[1] as i32,
-                            16,
-                            16,
-                            &mut luma_pred,
-                            ref_stride,
-                            ref_y_off,
-                        );
-                        sp.wctx
-                            .mb(self.mbaff && self.mb_field_decoding[mb_idx / 2], mb_idx)
-                            .apply_uni(&mut luma_pred, 1, r1 as usize, false, 0);
-                        crate::residual::put_block(
-                            &mut self.frame.y,
-                            dst_off,
-                            self.ly_stride,
-                            &luma_pred,
-                            16,
-                            (16, 16),
-                        );
-                    }
-                }
-                (None, None) => unreachable!(),
-            }
-        } else {
-            let mut luma_pred = [P::default(); 256];
-            match (ref_l0, ref_l1) {
-                (Some(ref0), Some(ref1)) => {
-                    let mut p0 = [P::default(); 256];
-                    let mut p1 = [P::default(); 256];
-                    let (mc_y_l0, ref_stride_l0, ref_y_off_l0, _, _, _) =
-                        self.mc_params(mb_idx, mb_y, ref0.width as usize, r0);
-                    let (mc_y_l1, ref_stride_l1, ref_y_off_l1, _, _, _) =
-                        self.mc_params(mb_idx, mb_y, ref1.width as usize, r1);
-                    P::luma_mc(
-                        ref0,
-                        mb_x as i32,
-                        mc_y_l0,
-                        mv0[0] as i32,
-                        mv0[1] as i32,
-                        16,
-                        16,
-                        &mut p0,
-                        ref_stride_l0,
-                        ref_y_off_l0,
-                    );
-                    P::luma_mc(
-                        ref1,
-                        mb_x as i32,
-                        mc_y_l1,
-                        mv1[0] as i32,
-                        mv1[1] as i32,
-                        16,
-                        16,
-                        &mut p1,
-                        ref_stride_l1,
-                        ref_y_off_l1,
-                    );
-                    sp.wctx
-                        .mb(self.mbaff && self.mb_field_decoding[mb_idx / 2], mb_idx)
-                        .apply_bi(&p0, &p1, &mut luma_pred, r0 as usize, r1 as usize, false, 0);
-                }
-                (Some(ref0), None) => {
-                    let (mc_y, ref_stride, ref_y_off, _, _, _) =
-                        self.mc_params(mb_idx, mb_y, ref0.width as usize, r0);
-                    P::luma_mc(
-                        ref0,
-                        mb_x as i32,
-                        mc_y,
-                        mv0[0] as i32,
-                        mv0[1] as i32,
-                        16,
-                        16,
-                        &mut luma_pred,
-                        ref_stride,
-                        ref_y_off,
-                    );
-                    if sp.use_weight == 1 {
-                        sp.wctx
-                            .mb(self.mbaff && self.mb_field_decoding[mb_idx / 2], mb_idx)
-                            .apply_uni(&mut luma_pred, 0, r0 as usize, false, 0);
-                    }
-                }
-                (None, Some(ref1)) => {
-                    let (mc_y, ref_stride, ref_y_off, _, _, _) =
-                        self.mc_params(mb_idx, mb_y, ref1.width as usize, r1);
-                    P::luma_mc(
-                        ref1,
-                        mb_x as i32,
-                        mc_y,
-                        mv1[0] as i32,
-                        mv1[1] as i32,
-                        16,
-                        16,
-                        &mut luma_pred,
-                        ref_stride,
-                        ref_y_off,
-                    );
-                    if sp.use_weight == 1 {
-                        sp.wctx
-                            .mb(self.mbaff && self.mb_field_decoding[mb_idx / 2], mb_idx)
-                            .apply_uni(&mut luma_pred, 1, r1 as usize, false, 0);
-                    }
-                }
-                (None, None) => {}
-            }
-            for (r, row) in luma_pred.as_chunks::<16>().0.iter().enumerate() {
-                let o = self.ly_offset + r * self.ly_stride + mb_x;
-                P::store_row(&mut self.frame.y, o, row);
-            }
-        }
-
-        self.predict_chroma_part(
+        self.predict_part(
             mb_idx,
             mb_x,
             mb_y,
@@ -1396,8 +1121,6 @@ impl<P: Pixel> SliceContext<'_, P> {
 
     /// Decode a B-slice skip macroblock: spatial/temporal direct MV derivation,
     /// per-4x4-block MC (luma + chroma), no residual.
-    /// Decode a B-slice skip macroblock: spatial/temporal direct MV derivation,
-    /// per-4x4-block MC (luma + chroma), no residual.
     pub(crate) fn decode_b_skip_mb(
         &mut self,
         mb_idx: usize,
@@ -1405,12 +1128,6 @@ impl<P: Pixel> SliceContext<'_, P> {
         mb_y: usize,
         sp: &SliceParams,
     ) {
-        let ref_pic_list_l0 = sp.ref_pic_list_l0;
-        let ref_pic_list_l1 = sp.ref_pic_list_l1;
-        let wctx = sp
-            .wctx
-            .mb(self.mbaff && self.mb_field_decoding[mb_idx / 2], mb_idx);
-        let use_weight = sp.use_weight;
         // Derive MVs per 4x4 block via spatial or temporal direct mode
         let known_uniform = self.derive_direct_mvs(mb_idx, 0, 16, sp);
 
@@ -1449,198 +1166,26 @@ impl<P: Pixel> SliceContext<'_, P> {
                 }
             }
         }
-        // Luma MC per partition, straight into the frame
-        let mut p0_u8 = [0u8; 64];
-        let mut p1_u8 = [0u8; 64];
-        for &(blk, (px, py, pw, ph)) in &cparts[..n_cparts] {
-            let i = mb_idx * 16 + blk;
-            let (mv0, mv1) = (self.mv_store_l0[i], self.mv_store_l1[i]);
-            let (r0, r1) = (self.ref_idx_store_l0[i], self.ref_idx_store_l1[i]);
-            let n = pw * ph;
-            let dst_off = self.ly_offset + py * self.ly_stride + mb_x + px;
-            if P::BYTES == 1 && (r0 >= 0 || r1 >= 0) {
-                if r0 >= 0 && r1 >= 0 {
-                    let Some(pic0) = ref_pic_safe(ref_pic_list_l0, self.frame_ref_idx(mb_idx, r0))
-                    else {
-                        return;
-                    };
-                    let Some(pic1) = ref_pic_safe(ref_pic_list_l1, self.frame_ref_idx(mb_idx, r1))
-                    else {
-                        return;
-                    };
-                    let (mc_y0, rs0, ryo0, _, _, _) =
-                        self.mc_params(mb_idx, mb_y, pic0.width as usize, r0);
-                    let (mc_y1, rs1, ryo1, _, _, _) =
-                        self.mc_params(mb_idx, mb_y, pic1.width as usize, r1);
-                    crate::inter_pred::luma_mc_stride(
-                        pic0,
-                        (mb_x + px) as i32,
-                        mc_y0 + py as i32,
-                        mv0[0] as i32,
-                        mv0[1] as i32,
-                        pw,
-                        ph,
-                        &mut p0_u8[..n],
-                        rs0,
-                        ryo0,
-                    );
-                    crate::inter_pred::luma_mc_stride(
-                        pic1,
-                        (mb_x + px) as i32,
-                        mc_y1 + py as i32,
-                        mv1[0] as i32,
-                        mv1[1] as i32,
-                        pw,
-                        ph,
-                        &mut p1_u8[..n],
-                        rs1,
-                        ryo1,
-                    );
-                    wctx.apply_bi_strided_u8(
-                        &p0_u8[..n],
-                        &p1_u8[..n],
-                        &mut self.frame.y,
-                        dst_off,
-                        self.ly_stride,
-                        pw,
-                        ph,
-                        r0 as usize,
-                        r1 as usize,
-                        false,
-                        0,
-                    );
-                    continue;
-                }
-                let (list, r, mv, list_id) = if r0 >= 0 {
-                    (ref_pic_list_l0, r0, mv0, 0usize)
-                } else {
-                    (ref_pic_list_l1, r1, mv1, 1usize)
-                };
-                let Some(pic) = ref_pic_safe(list, self.frame_ref_idx(mb_idx, r)) else {
-                    return;
-                };
-                let (mc_y, ref_stride, ref_y_off, _, _, _) =
-                    self.mc_params(mb_idx, mb_y, pic.width as usize, r);
-                if use_weight != 1 {
-                    crate::inter_pred::luma_mc_strided_dst(
-                        pic,
-                        (mb_x + px) as i32,
-                        mc_y + py as i32,
-                        mv[0] as i32,
-                        mv[1] as i32,
-                        pw,
-                        ph,
-                        &mut self.frame.y,
-                        dst_off,
-                        self.ly_stride,
-                        ref_stride,
-                        ref_y_off,
-                    );
-                } else {
-                    crate::inter_pred::luma_mc_stride(
-                        pic,
-                        (mb_x + px) as i32,
-                        mc_y + py as i32,
-                        mv[0] as i32,
-                        mv[1] as i32,
-                        pw,
-                        ph,
-                        &mut p0_u8[..n],
-                        ref_stride,
-                        ref_y_off,
-                    );
-                    wctx.apply_uni(&mut p0_u8[..n], list_id, r as usize, false, 0);
-                    crate::residual::put_block(
-                        &mut self.frame.y,
-                        dst_off,
-                        self.ly_stride,
-                        &p0_u8[..n],
-                        pw,
-                        (pw, ph),
-                    );
-                }
-                continue;
-            }
-            let mut pred = [P::default(); 64];
-            let mc =
-                |ctx: &Self, list: &[Arc<DecodedPicture>], r: i8, mv: [i16; 2], out: &mut [P]| {
-                    let Some(pic) = ref_pic_safe(list, ctx.frame_ref_idx(mb_idx, r)) else {
-                        return false;
-                    };
-                    let (mc_y, ref_stride, ref_y_off, _, _, _) =
-                        ctx.mc_params(mb_idx, mb_y, pic.width as usize, r);
-                    P::luma_mc(
-                        pic,
-                        (mb_x + px) as i32,
-                        mc_y + py as i32,
-                        mv[0] as i32,
-                        mv[1] as i32,
-                        pw,
-                        ph,
-                        out,
-                        ref_stride,
-                        ref_y_off,
-                    );
-                    true
-                };
-            if r0 >= 0 && r1 >= 0 {
-                let mut p0 = [P::default(); 64];
-                let mut p1 = [P::default(); 64];
-                if !mc(self, ref_pic_list_l0, r0, mv0, &mut p0[..n])
-                    || !mc(self, ref_pic_list_l1, r1, mv1, &mut p1[..n])
-                {
-                    return;
-                }
-                wctx.apply_bi(
-                    &p0[..n],
-                    &p1[..n],
-                    &mut pred[..n],
-                    r0 as usize,
-                    r1 as usize,
-                    false,
-                    0,
-                );
-            } else if r0 >= 0 {
-                if !mc(self, ref_pic_list_l0, r0, mv0, &mut pred[..n]) {
-                    return;
-                }
-                if use_weight == 1 {
-                    wctx.apply_uni(&mut pred[..n], 0, r0 as usize, false, 0);
-                }
-            } else if r1 >= 0 {
-                if !mc(self, ref_pic_list_l1, r1, mv1, &mut pred[..n]) {
-                    return;
-                }
-                if use_weight == 1 {
-                    wctx.apply_uni(&mut pred[..n], 1, r1 as usize, false, 0);
-                }
-            }
-            for r in 0..ph {
-                let o = self.ly_offset + (py + r) * self.ly_stride + mb_x + px;
-                P::store_row(&mut self.frame.y, o, &pred[r * pw..(r + 1) * pw]);
-            }
-        }
-
         for &(luma_blk, rect) in &cparts[..n_cparts] {
             let i = mb_idx * 16 + luma_blk;
             let (r0, r1) = (self.ref_idx_store_l0[i], self.ref_idx_store_l1[i]);
             let mut m0 = None;
             let mut m1 = None;
             if r0 >= 0 {
-                let Some(pic) = ref_pic_safe(ref_pic_list_l0, self.frame_ref_idx(mb_idx, r0))
+                let Some(pic) = ref_pic_safe(sp.ref_pic_list_l0, self.frame_ref_idx(mb_idx, r0))
                 else {
                     return;
                 };
                 m0 = Some((&**pic, r0, self.mv_store_l0[i]));
             }
             if r1 >= 0 {
-                let Some(pic) = ref_pic_safe(ref_pic_list_l1, self.frame_ref_idx(mb_idx, r1))
+                let Some(pic) = ref_pic_safe(sp.ref_pic_list_l1, self.frame_ref_idx(mb_idx, r1))
                 else {
                     return;
                 };
                 m1 = Some((&**pic, r1, self.mv_store_l1[i]));
             }
-            self.predict_chroma_part(mb_idx, mb_x, mb_y, sp, rect, m0, m1);
+            self.predict_part(mb_idx, mb_x, mb_y, sp, rect, m0, m1);
         }
         self.mb_is_direct[mb_idx] = true;
         for blk in 0..16 {

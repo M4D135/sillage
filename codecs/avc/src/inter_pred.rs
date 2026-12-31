@@ -223,15 +223,12 @@ fn luma_mc_edge(
     ) else {
         return false;
     };
-    crate::simd::luma_mc_block(
+    crate::simd::luma_mc_block::<false>(
         win.as_flattened(),
+        2 * EDGE_STRIDE + col + 2,
         EDGE_STRIDE,
-        col + 2,
-        2,
-        block_w,
-        block_h,
-        frac_x,
-        frac_y,
+        (block_w, block_h),
+        (frac_x, frac_y),
         dst,
         dst_off,
         dst_stride,
@@ -400,15 +397,12 @@ pub(crate) fn luma_mc_strided_dst(
     ) {
         // Fast path: entire block + filter margins are in bounds.
         // Dispatch to block-level SIMD kernel directly into destination.
-        crate::simd::luma_mc_block(
+        crate::simd::luma_mc_block::<false>(
             ref_y,
+            y_int as usize * stride + x_int as usize,
             stride,
-            x_int as usize,
-            y_int as usize,
-            block_w,
-            block_h,
-            frac_x,
-            frac_y,
+            (block_w, block_h),
+            (frac_x, frac_y),
             dst,
             dst_off,
             dst_stride,
@@ -477,6 +471,23 @@ pub(crate) fn luma_mc_strided_dst(
     }
 }
 
+/// Averages a block with the samples of `dst`, rounding up. The rows of the
+/// block have `w` samples.
+pub(crate) fn average_block(
+    dst: &mut [u8],
+    dst_off: usize,
+    dst_stride: usize,
+    block: &[u8],
+    w: usize,
+) {
+    for (r, row) in block.chunks_exact(w).enumerate() {
+        let out = &mut dst[dst_off + r * dst_stride..][..w];
+        for (out, &sample) in out.iter_mut().zip(row) {
+            *out = avg(*out, sample);
+        }
+    }
+}
+
 /// Perform chroma motion compensation for one plane (U or V).
 ///
 /// Chroma MVs use the same quarter-pel values as luma, but since chroma is
@@ -526,86 +537,8 @@ pub(crate) fn chroma_mc(
 /// Weights of the samples around a chroma position in eighths (spec
 /// 8.4.2.2.2): top left, top right, bottom left and bottom right.
 #[inline(always)]
-fn chroma_weights(fx: i32, fy: i32) -> [u8; 4] {
+pub(crate) fn chroma_weights(fx: i32, fy: i32) -> [u8; 4] {
     [(8 - fx) * (8 - fy), fx * (8 - fy), (8 - fx) * fy, fx * fy].map(|w| w as u8)
-}
-
-/// A block of both chroma planes of an 8-bit reference picture. All it
-/// reads is published and inside the picture, the next column and the row
-/// below included, so that its bounds are checked once for the two planes.
-#[derive(Clone, Copy)]
-pub(crate) struct ChromaBlock<'a> {
-    planes: [&'a [u8]; 2],
-    first: usize,
-    stride: usize,
-    size: (usize, usize),
-    weights: [u8; 4],
-}
-
-impl<'a> ChromaBlock<'a> {
-    /// The `w` x `h` block at column `x`, once its rows are published. The
-    /// planes start at `offset`, with rows `stride` apart, `height` of them
-    /// at most; `y`, `dx` and `dy` are as for [`chroma_mc`]. `None` if the
-    /// block reaches outside the picture: `chroma_mc` repeats the edges.
-    pub(crate) fn locate(
-        pic: &'a DecodedPicture,
-        height: usize,
-        x: i32,
-        (w, h): (usize, usize),
-        (stride, offset, y, dx, dy): (usize, usize, usize, i32, i32),
-    ) -> Option<Self> {
-        let x = usize::try_from(x + (dx >> 3)).ok()?;
-        let y = y.checked_add_signed((dy >> 3) as isize)?;
-        let width = (pic.width / 2) as usize;
-        if x + w >= width || y + h >= height {
-            return None;
-        }
-        let first = y.checked_mul(stride)?.checked_add(offset + x)?;
-        let last = h.checked_mul(stride)?.checked_add(first + w)?;
-        // A field has half the rows: what is missing is past the plane
-        if last >= pic.chroma_len() {
-            return None;
-        }
-        let mut planes = [pic.chroma(0), pic.chroma(1)];
-        if planes.iter().any(|p| p.len() <= last) {
-            pic.wait_chroma(last + 1);
-            planes = [pic.chroma(0), pic.chroma(1)];
-            if planes.iter().any(|p| p.len() <= last) {
-                return None;
-            }
-        }
-        Some(Self {
-            planes,
-            first,
-            stride,
-            size: (w, h),
-            weights: chroma_weights(dx & 7, dy & 7),
-        })
-    }
-
-    /// Interpolates plane 0 (Cb) or 1 (Cr) into `dst`, from `dst_off` on.
-    #[inline]
-    pub(crate) fn predict(&self, plane: usize, dst: &mut [u8], dst_off: usize, dst_stride: usize) {
-        let (src, (w, h)) = (self.planes[plane], self.size);
-        if self.weights[0] == 64 {
-            for r in 0..h {
-                let (from, to) = (self.first + r * self.stride, dst_off + r * dst_stride);
-                copy_row(&mut dst[to..to + w], &src[from..from + w]);
-            }
-        } else {
-            crate::simd::chroma_bilinear_block(
-                src,
-                self.first,
-                self.stride,
-                w,
-                h,
-                dst,
-                dst_off,
-                dst_stride,
-                self.weights,
-            );
-        }
-    }
 }
 
 /// [`chroma_mc`] on a plain slice (complete data) whose row stride equals

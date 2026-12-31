@@ -634,6 +634,67 @@ pub fn row_avg_v_hv(rows_v: [&[u8]; 6], rows_hv: [&[u8]; 6], out: &mut [u8], w: 
     }
 }
 
+/// Chroma interpolation of `h` rows: `load(r, c)` gives the samples of row
+/// `r` from column `c` on, `store(r, _)` takes the result.
+///
+/// # Safety
+///
+/// Rows 0 to `h` can be loaded from columns 0 and 1 on.
+#[inline(always)]
+unsafe fn chroma_rows(
+    h: usize,
+    weights: [u8; 4],
+    load: impl Fn(usize, usize) -> uint8x8_t,
+    store: impl Fn(usize, uint8x8_t),
+) {
+    let [c00, c01, c10, c11] = weights;
+    let [k00, k01, k10, k11] = weights.map(|k| vdup_n_u8(k));
+    // One nonzero fractional axis needs only two source vectors.
+    // Keep the original /64 weights and rounding, including at ties.
+    if (c10 | c11) == 0 {
+        if c01 == 0 {
+            for r in 0..h {
+                store(r, load(r, 0));
+            }
+        } else if c00 == 32 {
+            for r in 0..h {
+                store(r, vrhadd_u8(load(r, 0), load(r, 1)));
+            }
+        } else {
+            for r in 0..h {
+                let acc = vmlal_u8(vmull_u8(load(r, 0), k00), load(r, 1), k01);
+                store(r, vrshrn_n_u16::<6>(acc));
+            }
+        }
+        return;
+    }
+    let mut top = load(0, 0);
+    if (c01 | c11) == 0 {
+        for r in 0..h {
+            let bot = load(r + 1, 0);
+            if c00 == 32 {
+                store(r, vrhadd_u8(top, bot));
+            } else {
+                let acc = vmlal_u8(vmull_u8(top, k00), bot, k10);
+                store(r, vrshrn_n_u16::<6>(acc));
+            }
+            top = bot;
+        }
+        return;
+    }
+    let mut top1 = load(0, 1);
+    for r in 0..h {
+        let (bot, bot1) = (load(r + 1, 0), load(r + 1, 1));
+        let mut acc = vmull_u8(top, k00);
+        acc = vmlal_u8(acc, top1, k01);
+        acc = vmlal_u8(acc, bot, k10);
+        acc = vmlal_u8(acc, bot1, k11);
+        // (val + 32) >> 6; the weights sum to 64, so it fits in u8
+        store(r, vrshrn_n_u16::<6>(acc));
+        (top, top1) = (bot, bot1);
+    }
+}
+
 /// Chroma bilinear interpolation for an in-bounds block: each output
 /// sample reads its own and the next column of its row and the row below.
 #[allow(clippy::too_many_arguments)]
@@ -649,101 +710,110 @@ pub fn chroma_bilinear_block(
     out_stride: usize,
     weights: [u8; 4],
 ) {
-    if block_w != 8 && block_w != 4 {
+    if !matches!(block_w, 4 | 8) || block_h == 0 {
         super::scalar::chroma_bilinear_block(
             ref_plane, top_off, ref_width, block_w, block_h, output, out_off, out_stride, weights,
         );
         return;
     }
-    if block_h == 0 {
-        return;
-    }
-    let [c00, c01, c10, c11] = weights;
-    // The last row reads columns up to block_w of the row below it, as the
-    // scalar kernel does
-    assert!(top_off + block_h * ref_width + block_w < ref_plane.len());
-    let last_out = (block_h - 1)
-        .checked_mul(out_stride)
-        .and_then(|n| n.checked_add(out_off)?.checked_add(block_w));
-    assert!(last_out.is_some_and(|n| n <= output.len()));
-    // SAFETY: every load below reads `block_w` bytes at offsets up to
-    // `row + 1` for rows top_off .. top_off + block_h * ref_width (the row
-    // below the last included), within ref_plane per the assert above;
-    // stores write block_w bytes per row within output.
+    assert!(block_end(block_h, ref_width, top_off, block_w + 1) <= ref_plane.len());
+    assert!(block_end(block_h - 1, out_stride, out_off, block_w) <= output.len());
+    // SAFETY: rows 0 to block_h of the source, the row below the last one
+    // included, hold block_w + 1 samples from top_off on, and rows 0 to
+    // block_h - 1 of the output block_w of them.
     unsafe {
-        let (k00, k01, k10, k11) = (
-            vdup_n_u8(c00),
-            vdup_n_u8(c01),
-            vdup_n_u8(c10),
-            vdup_n_u8(c11),
+        let src = ref_plane.as_ptr().add(top_off);
+        let out = output.as_mut_ptr().add(out_off);
+        if block_w == 8 {
+            let load = |r: usize, c: usize| vld1_u8(src.add(r * ref_width + c));
+            let store = |r: usize, px| vst1_u8(out.add(r * out_stride), px);
+            chroma_rows(block_h, weights, load, store);
+        } else {
+            let load = |r: usize, c: usize| load_u8x4(src.add(r * ref_width + c));
+            let store = |r: usize, px| store_u8x4(out.add(r * out_stride), px);
+            chroma_rows(block_h, weights, load, store);
+        }
+    }
+}
+
+/// The first byte past `cols` ones on row `last` of a plane, or the largest
+/// `usize` if there is no such byte.
+#[inline(always)]
+fn block_end(last: usize, stride: usize, first: usize, cols: usize) -> usize {
+    last.saturating_mul(stride)
+        .saturating_add(first)
+        .saturating_add(cols)
+}
+
+/// Chroma interpolation of a `w` x `h` block in both planes; see
+/// `scalar::chroma_planes`.
+#[allow(clippy::too_many_arguments)]
+#[inline(never)]
+pub fn chroma_planes<const MEAN: bool>(
+    src: [&[u8]; 2],
+    first: usize,
+    stride: usize,
+    (w, h): (usize, usize),
+    weights: [u8; 4],
+    dst: [&mut [u8]; 2],
+    dst_off: usize,
+    dst_stride: usize,
+) {
+    if !matches!(w, 4 | 8) || h == 0 {
+        return super::scalar::chroma_planes::<MEAN>(
+            src,
+            first,
+            stride,
+            (w, h),
+            weights,
+            dst,
+            dst_off,
+            dst_stride,
         );
-        let base = ref_plane.as_ptr().add(top_off);
-        let load = |p: *const u8| -> uint8x8_t {
-            if block_w == 8 {
-                vld1_u8(p)
-            } else {
-                vcreate_u8(
-                    u32::from_le_bytes(core::ptr::read_unaligned(p as *const [u8; 4])) as u64,
-                )
-            }
-        };
-        let mut store = |row: usize, px: uint8x8_t| {
-            let dst = output.as_mut_ptr().add(out_off + row * out_stride);
-            if block_w == 8 {
-                vst1_u8(dst, px);
-            } else {
-                vst1_lane_u32::<0>(dst as *mut u32, vreinterpret_u32_u8(px));
-            }
-        };
-        // One nonzero fractional axis needs only two source vectors.
-        // Keep the original /64 weights and rounding, including at ties.
-        if (c10 | c11) == 0 {
-            if c00 == 32 && c01 == 32 {
-                for row in 0..block_h {
-                    let ptr = base.add(row * ref_width);
-                    store(row, vrhadd_u8(load(ptr), load(ptr.add(1))));
-                }
-            } else {
-                for row in 0..block_h {
-                    let ptr = base.add(row * ref_width);
-                    let acc = vmlal_u8(vmull_u8(load(ptr), k00), load(ptr.add(1)), k01);
-                    store(row, vrshrn_n_u16::<6>(acc));
-                }
+    }
+    let last = block_end(h, stride, first, w + 1);
+    assert!(src.iter().all(|plane| last <= plane.len()));
+    let last = block_end(h - 1, dst_stride, dst_off, w);
+    assert!(dst.iter().all(|plane| last <= plane.len()));
+    // SAFETY: rows 0 to h of both sources, the row below the last one
+    // included, hold w + 1 samples from `first` on, and rows 0 to h - 1 of
+    // both destinations w of them from `dst_off` on.
+    unsafe {
+        let src = src.map(|plane| plane.as_ptr().add(first));
+        let dst = dst.map(|plane| plane.as_mut_ptr().add(dst_off));
+        if w == 8 {
+            for (src, dst) in src.into_iter().zip(dst) {
+                let load = |r: usize, c: usize| vld1_u8(src.add(r * stride + c));
+                let store = |r: usize, px| {
+                    let out = dst.add(r * dst_stride);
+                    let px = if MEAN {
+                        vrhadd_u8(vld1_u8(out), px)
+                    } else {
+                        px
+                    };
+                    vst1_u8(out, px);
+                };
+                chroma_rows(h, weights, load, store);
             }
             return;
         }
-        if (c01 | c11) == 0 {
-            let mut top = load(base);
-            if c00 == 32 && c10 == 32 {
-                for row in 0..block_h {
-                    let bot = load(base.add((row + 1) * ref_width));
-                    store(row, vrhadd_u8(top, bot));
-                    top = bot;
-                }
-            } else {
-                for row in 0..block_h {
-                    let bot = load(base.add((row + 1) * ref_width));
-                    let acc = vmlal_u8(vmull_u8(top, k00), bot, k10);
-                    store(row, vrshrn_n_u16::<6>(acc));
-                    top = bot;
-                }
-            }
-            return;
-        }
-        let mut top = load(base);
-        let mut top1 = load(base.add(1));
-        for row in 0..block_h {
-            let below = base.add((row + 1) * ref_width);
-            let (bot, bot1) = (load(below), load(below.add(1)));
-            let mut acc = vmull_u8(top, k00);
-            acc = vmlal_u8(acc, top1, k01);
-            acc = vmlal_u8(acc, bot, k10);
-            acc = vmlal_u8(acc, bot1, k11);
-            // (val + 32) >> 6; the weights sum to 64, so it fits in u8
-            let px = vrshrn_n_u16(acc, 6);
-            store(row, px);
-            (top, top1) = (bot, bot1);
-        }
+        // Four samples of each plane fit one register
+        let both = |u: *const u8, v: *const u8| {
+            let u = vld1_lane_u32::<0>(u.cast(), vdup_n_u32(0));
+            vreinterpret_u8_u32(vld1_lane_u32::<1>(v.cast(), u))
+        };
+        let load = |r: usize, c: usize| {
+            let at = r * stride + c;
+            both(src[0].add(at), src[1].add(at))
+        };
+        let store = |r: usize, px| {
+            let [u, v] = dst.map(|plane| plane.add(r * dst_stride));
+            let px = if MEAN { vrhadd_u8(both(u, v), px) } else { px };
+            let px = vreinterpret_u32_u8(px);
+            vst1_lane_u32::<0>(u.cast(), px);
+            vst1_lane_u32::<1>(v.cast(), px);
+        };
+        chroma_rows(h, weights, load, store);
     }
 }
 
@@ -953,34 +1023,43 @@ pub fn weighted_bi_strided(
 }
 
 /// Block-level 16-wide NEON luma MC for all 16 fractional positions.
-/// Caller guarantees all source margins and destination rows are in bounds and `1 <= h <= 16`.
+/// With `MEAN`, the block is averaged with the samples of `dst`, rounding up.
+/// `block` is its first sample, moved by whole samples. Caller guarantees all
+/// source margins and destination rows are in bounds and `1 <= h <= 16`.
 #[allow(clippy::too_many_arguments)]
 #[inline(never)]
-unsafe fn luma_mc_block_16(
-    ref_y: &[u8],
+unsafe fn luma_mc_block_16<const MEAN: bool>(
+    block: *const u8,
     src_stride: usize,
-    x: usize,
-    y: usize,
     h: usize,
-    frac_x: i32,
-    frac_y: i32,
+    (frac_x, frac_y): (i32, i32),
     dst: &mut [u8],
     dst_off: usize,
     dst_stride: usize,
 ) {
     let dst_ptr = dst.as_mut_ptr().add(dst_off);
+    let store = |p: *mut u8, px: uint8x16_t| {
+        vst1q_u8(
+            p,
+            if MEAN {
+                vrhaddq_u8(vld1q_u8(p), px)
+            } else {
+                px
+            },
+        );
+    };
     match (frac_x, frac_y) {
         (0, 0) => {
-            let src_ptr = ref_y.as_ptr().add(y * src_stride + x);
+            let src_ptr = block;
             for r in 0..h {
-                vst1q_u8(
+                store(
                     dst_ptr.add(r * dst_stride),
                     vld1q_u8(src_ptr.add(r * src_stride)),
                 );
             }
         }
         (2, 0) | (1, 0) | (3, 0) => {
-            let src_base = ref_y.as_ptr().add(y * src_stride + x - 2);
+            let src_base = block.sub(2);
             for r in 0..h {
                 let t = load_h16_taps(src_base.add(r * src_stride));
                 let hp = fir6_round_clip_16(t[0], t[1], t[2], t[3], t[4], t[5]);
@@ -989,11 +1068,11 @@ unsafe fn luma_mc_block_16(
                     1 => vrhaddq_u8(t[2], hp),
                     _ => vrhaddq_u8(hp, t[3]),
                 };
-                vst1q_u8(dst_ptr.add(r * dst_stride), out);
+                store(dst_ptr.add(r * dst_stride), out);
             }
         }
         (0, 2) | (0, 1) | (0, 3) => {
-            let src_base = ref_y.as_ptr().add((y - 2) * src_stride + x);
+            let src_base = block.sub(2 * src_stride);
             let mut r0 = vld1q_u8(src_base);
             let mut r1 = vld1q_u8(src_base.add(src_stride));
             let mut r2 = vld1q_u8(src_base.add(2 * src_stride));
@@ -1007,7 +1086,7 @@ unsafe fn luma_mc_block_16(
                     1 => vrhaddq_u8(r2, vp),
                     _ => vrhaddq_u8(vp, r3),
                 };
-                vst1q_u8(dst_ptr.add(r * dst_stride), out);
+                store(dst_ptr.add(r * dst_stride), out);
                 r0 = r1;
                 r1 = r2;
                 r2 = r3;
@@ -1016,7 +1095,7 @@ unsafe fn luma_mc_block_16(
             }
         }
         (2, 2) | (2, 1) | (2, 3) => {
-            let src_base = ref_y.as_ptr().add((y - 2) * src_stride + x - 2);
+            let src_base = block.sub(2 * src_stride + 2);
             // Unrounded horizontal sums of source row `r`; the vertical pass
             // needs only the six most recent rows
             let sums = |r: usize| {
@@ -1040,12 +1119,12 @@ unsafe fn luma_mc_block_16(
                     1 => vrhaddq_u8(hpel(s2), hv),
                     _ => vrhaddq_u8(hv, hpel(s3)),
                 };
-                vst1q_u8(dst_ptr.add(r * dst_stride), out);
+                store(dst_ptr.add(r * dst_stride), out);
                 (s0, s1, s2, s3, s4) = (s1, s2, s3, s4, s5);
             }
         }
         (1, 2) | (3, 2) => {
-            let src_base = ref_y.as_ptr().add((y - 2) * src_stride + x - 2);
+            let src_base = block.sub(2 * src_stride + 2);
             // Integer column the vertical half-pel starts from
             let v_base = src_base.add(if frac_x == 1 { 2 } else { 3 });
             // Unrounded horizontal sums of source row `r`, and its samples
@@ -1064,15 +1143,15 @@ unsafe fn luma_mc_block_16(
                     vfir6_i16_to_u8([s0.1, s1.1, s2.1, s3.1, s4.1, s5.1]),
                 );
                 let vv = fir6_round_clip_16(s0.2, s1.2, s2.2, s3.2, s4.2, s5.2);
-                vst1q_u8(dst_ptr.add(r * dst_stride), vrhaddq_u8(vv, hv));
+                store(dst_ptr.add(r * dst_stride), vrhaddq_u8(vv, hv));
                 (s0, s1, s2, s3, s4) = (s1, s2, s3, s4, s5);
             }
         }
         (1, 1) | (3, 1) | (1, 3) | (3, 3) => {
             let v_dx = if frac_x == 3 { 1usize } else { 0usize };
             let h_dy = if frac_y == 3 { 1usize } else { 0usize };
-            let v_base = ref_y.as_ptr().add((y - 2) * src_stride + x + v_dx);
-            let h_base = ref_y.as_ptr().add((y + h_dy) * src_stride + x - 2);
+            let v_base = block.sub(2 * src_stride).add(v_dx);
+            let h_base = block.add(h_dy * src_stride).sub(2);
             let mut r0 = vld1q_u8(v_base);
             let mut r1 = vld1q_u8(v_base.add(src_stride));
             let mut r2 = vld1q_u8(v_base.add(2 * src_stride));
@@ -1083,7 +1162,7 @@ unsafe fn luma_mc_block_16(
                 let vp = fir6_round_clip_16(r0, r1, r2, r3, r4, r5);
                 let t = load_h16_taps(h_base.add(r * src_stride));
                 let hp = fir6_round_clip_16(t[0], t[1], t[2], t[3], t[4], t[5]);
-                vst1q_u8(dst_ptr.add(r * dst_stride), vrhaddq_u8(hp, vp));
+                store(dst_ptr.add(r * dst_stride), vrhaddq_u8(hp, vp));
                 r0 = r1;
                 r1 = r2;
                 r2 = r3;
@@ -1097,16 +1176,14 @@ unsafe fn luma_mc_block_16(
 
 /// Block-level 8-wide or 4-wide NEON luma MC for all 16 fractional positions.
 /// `W` must be `8` or `4`; caller guarantees all bounds and `1 <= h <= 16`.
+/// `MEAN` is as for [`luma_mc_block_16`].
 #[allow(clippy::too_many_arguments)]
 #[inline(never)]
-unsafe fn luma_mc_block_narrow<const W: usize>(
-    ref_y: &[u8],
+unsafe fn luma_mc_block_narrow<const W: usize, const MEAN: bool>(
+    block: *const u8,
     src_stride: usize,
-    x: usize,
-    y: usize,
     h: usize,
-    frac_x: i32,
-    frac_y: i32,
+    (frac_x, frac_y): (i32, i32),
     dst: &mut [u8],
     dst_off: usize,
     dst_stride: usize,
@@ -1127,6 +1204,7 @@ unsafe fn luma_mc_block_narrow<const W: usize>(
         }
     };
     let store = |p: *mut u8, px: uint8x8_t| {
+        let px = if MEAN { vrhadd_u8(load_v(p), px) } else { px };
         if W == 8 {
             vst1_u8(p, px);
         } else {
@@ -1136,7 +1214,7 @@ unsafe fn luma_mc_block_narrow<const W: usize>(
 
     match (frac_x, frac_y) {
         (0, 0) => {
-            let src_ptr = ref_y.as_ptr().add(y * src_stride + x);
+            let src_ptr = block;
             for r in 0..h {
                 store(
                     dst_ptr.add(r * dst_stride),
@@ -1145,7 +1223,7 @@ unsafe fn luma_mc_block_narrow<const W: usize>(
             }
         }
         (2, 0) | (1, 0) | (3, 0) => {
-            let src_base = ref_y.as_ptr().add(y * src_stride + x - 2);
+            let src_base = block.sub(2);
             for r in 0..h {
                 let t = load_h(src_base.add(r * src_stride));
                 let hp = fir6_round_clip(t[0], t[1], t[2], t[3], t[4], t[5]);
@@ -1158,7 +1236,7 @@ unsafe fn luma_mc_block_narrow<const W: usize>(
             }
         }
         (0, 2) | (0, 1) | (0, 3) => {
-            let src_base = ref_y.as_ptr().add((y - 2) * src_stride + x);
+            let src_base = block.sub(2 * src_stride);
             let mut r0 = load_v(src_base);
             let mut r1 = load_v(src_base.add(src_stride));
             let mut r2 = load_v(src_base.add(2 * src_stride));
@@ -1181,7 +1259,7 @@ unsafe fn luma_mc_block_narrow<const W: usize>(
             }
         }
         (2, 2) | (2, 1) | (2, 3) => {
-            let src_base = ref_y.as_ptr().add((y - 2) * src_stride + x - 2);
+            let src_base = block.sub(2 * src_stride + 2);
             let mut tmp = [vdupq_n_s16(0); 21];
             for (r, slot) in tmp.iter_mut().enumerate().take(h + 5) {
                 let t = load_h(src_base.add(r * src_stride));
@@ -1205,7 +1283,7 @@ unsafe fn luma_mc_block_narrow<const W: usize>(
             }
         }
         (1, 2) | (3, 2) => {
-            let src_base = ref_y.as_ptr().add((y - 2) * src_stride + x - 2);
+            let src_base = block.sub(2 * src_stride + 2);
             let mut tmp = [vdupq_n_s16(0); 21];
             let mut v_src = [vdup_n_u8(0); 21];
             let tap_idx = if frac_x == 1 { 2 } else { 3 };
@@ -1237,8 +1315,8 @@ unsafe fn luma_mc_block_narrow<const W: usize>(
         (1, 1) | (3, 1) | (1, 3) | (3, 3) => {
             let v_dx = if frac_x == 3 { 1usize } else { 0usize };
             let h_dy = if frac_y == 3 { 1usize } else { 0usize };
-            let v_base = ref_y.as_ptr().add((y - 2) * src_stride + x + v_dx);
-            let h_base = ref_y.as_ptr().add((y + h_dy) * src_stride + x - 2);
+            let v_base = block.sub(2 * src_stride).add(v_dx);
+            let h_base = block.add(h_dy * src_stride).sub(2);
             let mut r0 = load_v(v_base);
             let mut r1 = load_v(v_base.add(src_stride));
             let mut r2 = load_v(v_base.add(2 * src_stride));
@@ -1262,19 +1340,18 @@ unsafe fn luma_mc_block_narrow<const W: usize>(
 }
 
 /// Block-level in-bounds luma motion compensation writing directly to a strided
-/// destination buffer. Uses separable 2D HV, sliding-window V, and 2-load H
-/// NEON kernels for standard H.264 block widths (`w ∈ {4, 8, 16}`, `h <= 16`).
+/// destination buffer, or with `MEAN` averaging the block with what is there.
+/// `first` is the sample the block starts from, moved by whole samples. Uses
+/// separable 2D HV, sliding-window V, and 2-load H NEON kernels for
+/// standard H.264 block widths (`w ∈ {4, 8, 16}`, `h <= 16`).
 #[allow(clippy::too_many_arguments)]
 #[inline]
-pub fn luma_mc_block(
+pub fn luma_mc_block<const MEAN: bool>(
     ref_y: &[u8],
+    first: usize,
     src_stride: usize,
-    x: usize,
-    y: usize,
-    w: usize,
-    h: usize,
-    frac_x: i32,
-    frac_y: i32,
+    (w, h): (usize, usize),
+    (frac_x, frac_y): (i32, i32),
     dst: &mut [u8],
     dst_off: usize,
     dst_stride: usize,
@@ -1283,32 +1360,40 @@ pub fn luma_mc_block(
         return;
     }
     if h <= 16 && matches!(w, 4 | 8 | 16) {
-        let x_read_end = if frac_x != 0 { x + w + 3 } else { x + w };
-        let last_src_row = if frac_y != 0 { y + h + 2 } else { y + h - 1 };
-        assert!(frac_x == 0 || x >= 2);
-        assert!(frac_y == 0 || y >= 2);
-        assert!(last_src_row * src_stride + x_read_end <= ref_y.len());
-        assert!(dst_off + (h - 1) * dst_stride + w <= dst.len());
+        let (before, after) = if frac_x != 0 { (2, 3) } else { (0, 0) };
+        let (above, below) = if frac_y != 0 { (2, 3) } else { (0, 0) };
+        assert!(block_end(h - 1 + below, src_stride, first, w + after) <= ref_y.len());
+        // Fewer rows than those just found to fit in `ref_y`
+        assert!(first >= above * src_stride + before);
+        assert!(block_end(h - 1, dst_stride, dst_off, w) <= dst.len());
+        let frac = (frac_x, frac_y);
         // SAFETY: all source margins and destination writes are verified by the
         // asserts above and `1 <= h <= 16`.
         unsafe {
+            let block = ref_y.as_ptr().add(first);
             match w {
-                16 => luma_mc_block_16(
-                    ref_y, src_stride, x, y, h, frac_x, frac_y, dst, dst_off, dst_stride,
+                16 => {
+                    luma_mc_block_16::<MEAN>(block, src_stride, h, frac, dst, dst_off, dst_stride)
+                }
+                8 => luma_mc_block_narrow::<8, MEAN>(
+                    block, src_stride, h, frac, dst, dst_off, dst_stride,
                 ),
-                8 => luma_mc_block_narrow::<8>(
-                    ref_y, src_stride, x, y, h, frac_x, frac_y, dst, dst_off, dst_stride,
+                _ => luma_mc_block_narrow::<4, MEAN>(
+                    block, src_stride, h, frac, dst, dst_off, dst_stride,
                 ),
-                4 => luma_mc_block_narrow::<4>(
-                    ref_y, src_stride, x, y, h, frac_x, frac_y, dst, dst_off, dst_stride,
-                ),
-                _ => unreachable!(),
             }
         }
         return;
     }
-    super::scalar::luma_mc_block(
-        ref_y, src_stride, x, y, w, h, frac_x, frac_y, dst, dst_off, dst_stride,
+    super::scalar::luma_mc_block::<MEAN>(
+        ref_y,
+        first,
+        src_stride,
+        (w, h),
+        (frac_x, frac_y),
+        dst,
+        dst_off,
+        dst_stride,
     );
 }
 

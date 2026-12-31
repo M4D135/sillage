@@ -261,6 +261,25 @@ mod tests {
                 super::chroma_bilinear_block(&plane, 0, stride, bw, bh, &mut a, 0, bw, c);
                 s::chroma_bilinear_block(&plane, 0, stride, bw, bh, &mut b, 0, bw, c);
                 assert_eq!(a, b, "chroma_bilinear_block {bw}x{bh} round={round}");
+                // Both planes at once, plain and averaged with the frame
+                let other = random_bytes(&mut seed, plane.len());
+                let planes = [&plane[..], &other[..]];
+                let pitch = bw + (seed % 3) as usize;
+                for mean in [false, true] {
+                    let mut a = [(); 2].map(|_| random_bytes(&mut seed, bh * pitch + 1));
+                    let mut b = a.clone();
+                    let [ours, theirs] =
+                        [&mut a, &mut b].map(|p| p.each_mut().map(|plane| &mut plane[..]));
+                    let size = (bw, bh);
+                    if mean {
+                        super::chroma_planes::<true>(planes, 0, stride, size, c, ours, 1, pitch);
+                        s::chroma_planes::<true>(planes, 0, stride, size, c, theirs, 1, pitch);
+                    } else {
+                        super::chroma_planes::<false>(planes, 0, stride, size, c, ours, 1, pitch);
+                        s::chroma_planes::<false>(planes, 0, stride, size, c, theirs, 1, pitch);
+                    }
+                    assert_eq!(a, b, "chroma_planes {bw}x{bh} {c:?} mean={mean}");
+                }
             }
         }
     }
@@ -289,20 +308,26 @@ mod tests {
             ] {
                 let mut expected = alloc::vec![0xa5; pitch * h];
                 let mut actual = expected.clone();
-                super::scalar::luma_mc_block(
+                super::scalar::luma_mc_block::<false>(
                     &src,
+                    2 * stride + 2,
                     stride,
-                    2,
-                    2,
-                    w,
-                    h,
-                    dx,
-                    dy,
+                    (w, h),
+                    (dx, dy),
                     &mut expected,
                     3,
                     pitch,
                 );
-                super::luma_mc_block(&src, stride, 2, 2, w, h, dx, dy, &mut actual, 3, pitch);
+                super::luma_mc_block::<false>(
+                    &src,
+                    2 * stride + 2,
+                    stride,
+                    (w, h),
+                    (dx, dy),
+                    &mut actual,
+                    3,
+                    pitch,
+                );
                 assert_eq!(actual, expected, "{w}x{h} at {dx},{dy}");
             }
         }
@@ -336,19 +361,22 @@ mod tests {
                 for frac_x in 0..4 {
                     let mut got = alloc::vec![0xA5u8; dst_len];
                     let mut expected = alloc::vec![0xA5u8; dst_len];
-                    super::luma_mc_block(
-                        &ref_y, src_stride, 3, 3, w, h, frac_x, frac_y, &mut got, dst_off,
+                    super::luma_mc_block::<false>(
+                        &ref_y,
+                        3 * src_stride + 3,
+                        src_stride,
+                        (w, h),
+                        (frac_x, frac_y),
+                        &mut got,
+                        dst_off,
                         dst_stride,
                     );
-                    s::luma_mc_block(
+                    s::luma_mc_block::<false>(
                         &ref_y,
+                        3 * src_stride + 3,
                         src_stride,
-                        3,
-                        3,
-                        w,
-                        h,
-                        frac_x,
-                        frac_y,
+                        (w, h),
+                        (frac_x, frac_y),
                         &mut expected,
                         dst_off,
                         dst_stride,
@@ -356,6 +384,29 @@ mod tests {
                     assert_eq!(
                         got, expected,
                         "luma_mc_block {w}x{h} frac=({frac_x},{frac_y})"
+                    );
+                    // The rounded mean with what the frame holds
+                    let mut mean = random_bytes(&mut seed, dst_len);
+                    let mut mean_expected = mean.clone();
+                    for r in 0..h {
+                        let row = dst_off + r * dst_stride..dst_off + r * dst_stride + w;
+                        for (out, &p) in mean_expected[row.clone()].iter_mut().zip(&expected[row]) {
+                            *out = ((u16::from(*out) + u16::from(p) + 1) >> 1) as u8;
+                        }
+                    }
+                    super::luma_mc_block::<true>(
+                        &ref_y,
+                        3 * src_stride + 3,
+                        src_stride,
+                        (w, h),
+                        (frac_x, frac_y),
+                        &mut mean,
+                        dst_off,
+                        dst_stride,
+                    );
+                    assert_eq!(
+                        mean, mean_expected,
+                        "luma mean {w}x{h} frac=({frac_x},{frac_y})"
                     );
                 }
             }

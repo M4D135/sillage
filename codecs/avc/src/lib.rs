@@ -96,6 +96,7 @@ mod mv_pred;
 pub mod nal;
 mod neighbor;
 mod once;
+mod partition;
 mod picture_sync;
 mod pixel;
 #[cfg(feature = "dev-internals")]

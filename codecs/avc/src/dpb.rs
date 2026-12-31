@@ -383,6 +383,25 @@ impl DecodedPicture {
         self.wait_plane_bytes(self.row_bytes() / 2, self.chroma_mb_rows(), end);
     }
 
+    /// The published part of the three planes, once luma lines `0..lines` of
+    /// the picture and the chroma lines beside them are final. The chroma
+    /// planes are given the same length.
+    #[inline]
+    pub(crate) fn wait_rows(&self, lines: usize) -> [&[u8]; 3] {
+        let need = lines.div_ceil(16).min(u32::MAX as usize) as u32;
+        let rows = self.progress.wait(need);
+        let [y, u, v] = &self.planes;
+        let (mut luma, mut chroma) = (y.len(), u.len().min(v.len()));
+        if rows < self.progress.total() {
+            let bytes = rows as usize * 16 * self.row_bytes();
+            luma = luma.min(bytes);
+            chroma = chroma.min(bytes >> if self.chroma_422 { 1 } else { 2 });
+        }
+        // SAFETY: as in `plane`: only published rows, which are never written
+        // again.
+        unsafe { [y.prefix(luma), u.prefix(chroma), v.prefix(chroma)] }
+    }
+
     /// Bytes per luma row.
     #[inline]
     pub(crate) fn row_bytes(&self) -> usize {
