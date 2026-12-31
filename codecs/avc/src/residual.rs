@@ -104,7 +104,7 @@ pub fn inverse_dct_4x4(block: &mut [i32; 16]) {
 /// 0: even row, even col — (0,0),(2,0),(0,2),(2,2)
 /// 1: mixed parity — (0,1),(1,0),(0,3),(2,1), etc.
 /// 2: odd row, odd col — (1,1),(3,1),(1,3),(3,3)
-const LEVEL_SCALE: [[i32; 3]; 6] = [
+pub(crate) const LEVEL_SCALE: [[i32; 3]; 6] = [
     [10, 13, 16],
     [11, 14, 18],
     [13, 16, 20],
@@ -115,7 +115,7 @@ const LEVEL_SCALE: [[i32; 3]; 6] = [
 
 /// Get the position category for a 4x4 block position (row, col).
 /// Per spec Table 8-13: 0=even-even, 1=mixed parity, 2=odd-odd.
-fn position_category(row: usize, col: usize) -> usize {
+pub(crate) fn position_category(row: usize, col: usize) -> usize {
     (row & 1) + (col & 1)
 }
 
@@ -266,25 +266,10 @@ pub const ZIGZAG_4X4_FIELD: [(usize, usize); 16] = [
     (3, 3),
 ];
 
-/// 8x8 field zigzag scan for CAVLC (spec Table 8-13, rearranged for CAVLC 4-quad decode).
-/// Like ZIGZAG_8X8_CAVLC but using field scan order. Each group of 16 corresponds to
-/// one 4x4 sub-block (TL, TR, BL, BR), with coefficients ordered by field scan position.
+/// 8x8 field zigzag scan (spec Table 8-13, field coding), value = row*8+col.
+/// CAVLC shares it out between four 4x4 blocks, position by position.
 #[rustfmt::skip]
-pub const ZIGZAG_8X8_CAVLC_FIELD: [usize; 64] = [
-     0,  9,  2, 56, 18, 26, 34, 27,
-    35, 28, 36, 29, 45,  7, 54, 39,
-     8, 24, 25, 33, 41, 11, 42, 12,
-    43, 13, 44, 14, 53, 15, 62, 47,
-    16, 32, 40, 10, 49,  4, 50,  5,
-    51,  6, 52, 22, 61, 38, 23, 55,
-     1, 17, 48,  3, 57, 19, 58, 20,
-    59, 21, 60, 37, 30, 46, 31, 63,
-];
-
-/// 8x8 field zigzag scan for CABAC (spec Table 8-13, field coding).
-/// Value = row*8+col.
-#[rustfmt::skip]
-pub const ZIGZAG_8X8_CABAC_FIELD: [usize; 64] = [
+pub const ZIGZAG_8X8_FIELD: [usize; 64] = [
      0,  8, 16,  1,  9, 24, 32, 17,
      2, 25, 40, 48, 56, 33, 10,  3,
     18, 41, 49, 57, 26, 11,  4, 19,
@@ -295,21 +280,10 @@ pub const ZIGZAG_8X8_CABAC_FIELD: [usize; 64] = [
     54, 62, 23, 31, 39, 47, 55, 63,
 ];
 
-/// 8x8 zigzag scan for CAVLC (spec Table 8-12, rearranged for CAVLC 4-quad decode).
-/// Structured as 4 groups of 16: each group is one 4x4 sub-block's scan positions
-/// within the full 8x8 block. Value = row * 8 + col.
+/// 8x8 zigzag scan, value = row*8+col. CAVLC shares it out between four 4x4
+/// blocks, position by position.
 #[rustfmt::skip]
-pub const ZIGZAG_8X8_CAVLC: [usize; 64] = [
-    // 4 groups of 16: each maps CAVLC scan position → raster position in 8x8
-     0,  9, 17, 18, 12, 40, 27,  7, 35, 57, 29, 30, 58, 38, 53, 47,
-     1,  2, 24, 11, 19, 48, 20, 14, 42, 50, 22, 37, 59, 31, 60, 55,
-     8,  3, 32,  4, 26, 41, 13, 21, 49, 43, 15, 44, 52, 39, 61, 62,
-    16, 10, 25,  5, 33, 34,  6, 28, 56, 36, 23, 51, 45, 46, 54, 63,
-];
-
-/// 8x8 zigzag scan for CABAC (standard zigzag, value = row*8+col).
-#[rustfmt::skip]
-pub const ZIGZAG_8X8_CABAC: [usize; 64] = [
+pub const ZIGZAG_8X8: [usize; 64] = [
      0,  1,  8, 16,  9,  2,  3, 10,
     17, 24, 32, 25, 18, 11,  4,  5,
     12, 19, 26, 33, 40, 48, 41, 34,
@@ -323,7 +297,7 @@ pub const ZIGZAG_8X8_CABAC: [usize; 64] = [
 /// LevelScale factors for 8x8 blocks (H.264 Table 8-14).
 /// Indexed by [qp_rem][position_category_8x8].
 /// 8x8 blocks have 6 position categories (vs 3 for 4x4).
-const LEVEL_SCALE_8X8: [[i32; 6]; 6] = [
+pub(crate) const LEVEL_SCALE_8X8: [[i32; 6]; 6] = [
     [20, 18, 32, 19, 25, 24],
     [22, 19, 35, 21, 28, 26],
     [26, 23, 42, 24, 33, 31],
@@ -334,16 +308,17 @@ const LEVEL_SCALE_8X8: [[i32; 6]; 6] = [
 
 /// Maps (row%4)*4 + (col%4) to one of 6 position categories for 8x8 dequant.
 /// From H.264 spec Table 8-14.
-const DEQUANT_8X8_POS_CAT: [usize; 16] = [0, 3, 4, 3, 3, 1, 5, 1, 4, 5, 2, 5, 3, 1, 5, 1];
+pub(crate) const DEQUANT_8X8_POS_CAT: [usize; 16] =
+    [0, 3, 4, 3, 3, 1, 5, 1, 4, 5, 2, 5, 3, 1, 5, 1];
 
 /// Zigzag scan index of each raster position of an 8x8 block: scaling
 /// matrices are coded in (frame) zigzag order, also for field MBs (spec
 /// 8.5.6).
-const RASTER_TO_ZIGZAG_8X8: [u8; 64] = {
+pub(crate) const RASTER_TO_ZIGZAG_8X8: [u8; 64] = {
     let mut t = [0u8; 64];
     let mut k = 0;
     while k < 64 {
-        t[ZIGZAG_8X8_CABAC[k]] = k as u8;
+        t[ZIGZAG_8X8[k]] = k as u8;
         k += 1;
     }
     t
@@ -352,7 +327,9 @@ const RASTER_TO_ZIGZAG_8X8: [u8; 64] = {
 /// Dequantize an 8x8 residual block in raster order.
 /// `block[r*8+c]` contains coefficients in raster positions.
 /// `scale` is the 8x8 scaling matrix in zigzag scan order.
-pub fn dequant_8x8(block: &mut [i32; 64], qp: i32, scale: &[u8; 64]) {
+/// The tests of `reconstruct` compare with it.
+#[cfg(test)]
+pub(crate) fn dequant_8x8(block: &mut [i32; 64], qp: i32, scale: &[u8; 64]) {
     let qp_per = qp / 6;
     let ls = LEVEL_SCALE_8X8[(qp % 6) as usize];
     // Branch-free over all 64 positions (a zero coefficient stays zero)
@@ -537,8 +514,6 @@ pub fn map_cbp(code: usize, intra: bool, monochrome: bool) -> Option<u8> {
     .copied()
 }
 
-/// Dequantize a full 4x4 block (including DC at position [0][0]) in raster order.
-/// `scale` is the scaling matrix in scan order; mapped to raster via ZIGZAG_4X4.
 /// Copy a `w` x `h` block (rows `src_stride` apart) into a plane at `off`
 /// (rows `stride` apart), a row at a time. Offsets and strides in samples.
 #[inline]
@@ -575,31 +550,6 @@ pub(crate) fn add_residual<P: Pixel>(
     }
 }
 
-/// `dst = clip(pred + res)` over a `w` x `h` block of a plane at `off` (rows
-/// `stride` apart; prediction rows `pred_stride` apart, residual rows
-/// `res_stride` apart), a row at a time.
-#[allow(clippy::too_many_arguments)]
-#[inline]
-pub(crate) fn put_pred_residual<P: Pixel>(
-    dst: &mut [u8],
-    off: usize,
-    stride: usize,
-    pred: &[P],
-    pred_stride: usize,
-    res: &[i32],
-    res_stride: usize,
-    (w, h): (usize, usize),
-) {
-    for r in 0..h {
-        P::put_pred_residual_row(
-            dst,
-            off + r * stride,
-            &pred[r * pred_stride..][..w],
-            &res[r * res_stride..][..w],
-        );
-    }
-}
-
 /// Zigzag scan index of each raster position of a 4x4 block (the inverse
 /// of `ZIGZAG_4X4`), for looking up scaling lists.
 pub(crate) const RASTER_TO_ZIGZAG_4X4: [u8; 16] = {
@@ -613,7 +563,11 @@ pub(crate) const RASTER_TO_ZIGZAG_4X4: [u8; 16] = {
     t
 };
 
-pub fn dequant_4x4_full(block: &mut [i32; 16], qp: i32, scale: &[u8; 16]) {
+/// Dequantize a full 4x4 block (including DC at position [0][0]) in raster order.
+/// `scale` is the scaling matrix in scan order; mapped to raster via ZIGZAG_4X4.
+/// The tests of `reconstruct` compare with it.
+#[cfg(test)]
+pub(crate) fn dequant_4x4_full(block: &mut [i32; 16], qp: i32, scale: &[u8; 16]) {
     let qp_per = qp / 6;
     let ls = LEVEL_SCALE[(qp % 6) as usize];
     // Branch-free over all 16 positions (a zero coefficient stays zero), so
@@ -634,173 +588,9 @@ pub fn dequant_4x4_full(block: &mut [i32; 16], qp: i32, scale: &[u8; 16]) {
     }
 }
 
-/// Residual of an 8x8 block from its coded levels, `(scan position, level)`:
-/// what [`dequant_8x8`] then [`inverse_dct_8x8`] give for the block holding
-/// them. A block has a handful of levels, so scale those alone and leave out
-/// the rows without any, which the first pass would keep at zero.
-pub(crate) fn residual_8x8(
-    levels: &[(usize, i32)],
-    zigzag: &[usize; 64],
-    qp: i32,
-    scale: &[u8; 64],
-) -> [i32; 64] {
-    let qp_per = qp / 6;
-    let ls = &LEVEL_SCALE_8X8[(qp % 6) as usize];
-    let scaled = |idx: usize, level: i32| {
-        let cat = DEQUANT_8X8_POS_CAT[((idx >> 3) & 3) * 4 + (idx & 3)];
-        let v = ls[cat] * scale[RASTER_TO_ZIGZAG_8X8[idx] as usize] as i32;
-        if qp_per >= 6 {
-            level.wrapping_mul(v).wrapping_shl((qp_per - 6) as u32)
-        } else {
-            level.wrapping_mul(v).wrapping_add(1 << (5 - qp_per)) >> (6 - qp_per)
-        }
-    };
-    if let &[(0, level)] = levels {
-        // DC alone: both passes copy it everywhere
-        return [scaled(0, level).wrapping_add(32) >> 6; 64];
-    }
-
-    let mut block = [0i32; 64];
-    let mut rows = 1u8; // the first one also carries the rounding term
-    for &(pos, level) in levels {
-        let idx = zigzag[pos];
-        block[idx] = scaled(idx, level);
-        rows |= 1 << (idx >> 3);
-    }
-    block[0] = block[0].wrapping_add(32);
-    for (r, row) in block.as_chunks_mut::<8>().0.iter_mut().enumerate() {
-        if rows & (1 << r) != 0 {
-            idct8_row(row);
-        }
-    }
-    idct8_columns(&mut block);
-    block
-}
-
-/// [`residual_8x8`] for a 4x4 block: what [`dequant_4x4_full`] then
-/// [`inverse_dct_4x4`] give.
-pub(crate) fn residual_4x4(
-    levels: &[(usize, i32)],
-    zigzag: &[(usize, usize); 16],
-    qp: i32,
-    scale: &[u8; 16],
-) -> [i32; 16] {
-    let qp_per = qp / 6;
-    let ls = &LEVEL_SCALE[(qp % 6) as usize];
-    let scaled = |idx: usize, level: i32| {
-        let cat = position_category(idx >> 2, idx & 3);
-        let v = ls[cat] * scale[RASTER_TO_ZIGZAG_4X4[idx] as usize] as i32;
-        if qp_per >= 4 {
-            level.wrapping_mul(v).wrapping_shl((qp_per - 4) as u32)
-        } else {
-            level.wrapping_mul(v).wrapping_add(1 << (3 - qp_per)) >> (4 - qp_per)
-        }
-    };
-    if let &[(0, level)] = levels {
-        return [scaled(0, level).wrapping_add(32) >> 6; 16];
-    }
-
-    let mut block = [0i32; 16];
-    for &(pos, level) in levels {
-        let (r, c) = zigzag[pos];
-        let idx = r * 4 + c;
-        block[idx] = scaled(idx, level);
-    }
-    inverse_dct_4x4(&mut block);
-    block
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
-
-    /// xorshift64
-    fn random(seed: &mut u64) -> u64 {
-        *seed ^= *seed << 13;
-        *seed ^= *seed >> 7;
-        *seed ^= *seed << 17;
-        *seed
-    }
-
-    /// `count` levels at distinct scan positions below `N`, in scan order:
-    /// small ones, large ones, or any 32-bit value as a corrupt stream gives.
-    fn random_levels<const N: usize>(seed: &mut u64, count: usize) -> ([(usize, i32); N], usize) {
-        let mut picked = [false; N];
-        for _ in 0..count {
-            picked[random(seed) as usize % N] = true;
-        }
-        let kind = random(seed) % 4;
-        let mut levels = [(0, 0); N];
-        let mut n = 0;
-        for (pos, _) in picked.iter().enumerate().filter(|p| *p.1) {
-            let v = random(seed) as i32;
-            let level = match kind {
-                0 | 1 => v % 4,
-                2 => v % 3000,
-                _ => v,
-            };
-            levels[n] = (pos, if level == 0 { 1 } else { level });
-            n += 1;
-        }
-        (levels, n)
-    }
-
-    /// Scaling and transforming the coded levels alone gives the residual of
-    /// the dense functions, at every QP of 8 and 10 bits, for both scans and
-    /// any scaling list, from the lone DC to the full block.
-    #[test]
-    fn sillage_sparse_residual_matches_dense() {
-        let mut seed = 0x5111_A6E8_0D07_4C41u64;
-        for qp in 0..=63 {
-            for round in 0..96 {
-                let field = round % 2 == 1;
-                let flat = round % 3 == 0;
-                let count = [0, 1, 1, 2, 3, 5, 12, 400][round % 8];
-
-                let scale: [u8; 64] = core::array::from_fn(|_| match random(&mut seed) as u8 {
-                    v if flat || v == 0 => 16,
-                    v => v,
-                });
-                let zigzag = if field {
-                    &ZIGZAG_8X8_CABAC_FIELD
-                } else {
-                    &ZIGZAG_8X8_CABAC
-                };
-                let (mut levels, n) = random_levels::<64>(&mut seed, count);
-                if round % 8 == 1 {
-                    levels[0].0 = 0; // the DC-only shortcut
-                }
-                let mut dense = [0i32; 64];
-                for &(pos, level) in &levels[..n] {
-                    dense[zigzag[pos]] = level;
-                }
-                dequant_8x8(&mut dense, qp, &scale);
-                inverse_dct_8x8(&mut dense);
-                let sparse = residual_8x8(&levels[..n], zigzag, qp, &scale);
-                assert_eq!(sparse, dense, "8x8 qp {qp} levels {:?}", &levels[..n]);
-
-                let scale: [u8; 16] = core::array::from_fn(|i| scale[i]);
-                let zigzag = if field {
-                    &ZIGZAG_4X4_FIELD
-                } else {
-                    &ZIGZAG_4X4
-                };
-                let (mut levels, n) = random_levels::<16>(&mut seed, count);
-                if round % 8 == 1 {
-                    levels[0].0 = 0;
-                }
-                let mut dense = [0i32; 16];
-                for &(pos, level) in &levels[..n] {
-                    let (r, c) = zigzag[pos];
-                    dense[r * 4 + c] = level;
-                }
-                dequant_4x4_full(&mut dense, qp, &scale);
-                inverse_dct_4x4(&mut dense);
-                let sparse = residual_4x4(&levels[..n], zigzag, qp, &scale);
-                assert_eq!(sparse, dense, "4x4 qp {qp} levels {:?}", &levels[..n]);
-            }
-        }
-    }
 
     #[test]
     fn test_inverse_hadamard_4x4_all_same() {

@@ -22,6 +22,7 @@ mod neon;
 mod portable;
 #[allow(dead_code)]
 pub(crate) mod scalar;
+mod transform;
 #[cfg(all(target_arch = "x86_64", not(feature = "portable-simd")))]
 mod x86;
 
@@ -37,6 +38,8 @@ pub use portable::*;
 pub use scalar::*;
 #[cfg(all(target_arch = "x86_64", not(feature = "portable-simd")))]
 pub use x86::*;
+
+pub(crate) use transform::{add_dc, add_dct4, add_dct8};
 
 /// Tell the processor that `lines` cache lines of `src`, `stride` bytes
 /// apart from `at` on, will be read soon. Lines outside `src` are left out.

@@ -2,69 +2,45 @@ use alloc::vec::Vec;
 
 use crate::bitstream::BitstreamReader;
 use crate::once::OnceLock;
+use crate::reconstruct::Level;
 
-/// Parse a CAVLC residual block.
-/// Returns total_coeff (needed for nC tracking of neighboring blocks).
-/// `coeffs` is filled with coefficients in scan order.
-/// `max_num_coeff` is 16 for DC blocks, 15 for AC blocks, 4 for chroma DC.
-pub fn parse_residual_block_cavlc(
+/// Parse a CAVLC residual block (spec 9.2). Its coded levels go to the first
+/// of `levels`, the last scan position first. Returns their number, which is
+/// needed for the nC of the neighbouring blocks.
+///
+/// `max_num_coeff` is 16 for whole and DC blocks, 15 for AC blocks, 4 or 8
+/// for chroma DC.
+pub(crate) fn parse_residual_block_cavlc(
     reader: &mut BitstreamReader,
-    coeffs: &mut [i32],
+    levels: &mut [Level; 16],
     max_num_coeff: usize,
     nc: i32,
-) -> Result<u8, &'static str> {
-    for c in coeffs.iter_mut() {
-        *c = 0;
-    }
-
+) -> Result<usize, &'static str> {
     let (total_coeff, trailing_ones) = parse_coeff_token(reader, nc)?;
-
-    if total_coeff == 0 {
+    let count = usize::from(total_coeff);
+    let levels = &mut levels[..count];
+    let (ones, others) = levels.split_at_mut(usize::from(trailing_ones));
+    let Some(last) = count.checked_sub(1) else {
         return Ok(0);
-    }
-
-    let tc = total_coeff as usize;
-
-    // Levels are stored in decode order, highest frequency first:
-    // - level[0..T1) = trailing ones (highest freq, decoded first)
-    // - level[T1..tc) = remaining levels (next highest freq toward DC)
-    // This ordering lets the placement loop walk from the highest scan
-    // position down to DC without reordering.
-
-    let mut levels = vec![0i32; tc];
-    let t1 = trailing_ones as usize;
-
-    // Trailing ones signs (highest freq first, stored at beginning)
-    for level in levels.iter_mut().take(t1) {
-        let sign_flag = reader.read_bit()?;
-        *level = if sign_flag != 0 { -1 } else { 1 };
-    }
-
-    // Remaining levels (parsed from high freq to DC)
-    let mut suffix_length: u32 = if total_coeff > 10 && trailing_ones < 3 {
-        1
-    } else {
-        0
     };
 
-    let remaining_count = tc - t1;
-
-    for i in 0..remaining_count {
-        let first_nontrailing = i == 0 && trailing_ones < 3;
-        let level = parse_level(reader, suffix_length, first_nontrailing)?;
-        levels[t1 + i] = level;
-
+    for (_, level) in ones {
+        *level = if reader.read_bit()? != 0 { -1 } else { 1 };
+    }
+    let mut suffix_length = u32::from(total_coeff > 10 && trailing_ones < 3);
+    for (i, (_, level)) in others.iter_mut().enumerate() {
+        *level = parse_level(reader, suffix_length, i == 0 && trailing_ones < 3)?;
         if suffix_length == 0 {
             suffix_length = 1;
         }
-        if levels[t1 + i].unsigned_abs() > (3 << (suffix_length - 1)) && suffix_length < 6 {
+        if level.unsigned_abs() > (3 << (suffix_length - 1)) && suffix_length < 6 {
             suffix_length += 1;
         }
     }
 
     // Total zeros: chroma DC (nC -1 for 4:2:0, -2 for 4:2:2) has its own
     // tables (spec Table 9-9)
-    let total_zeros = if total_coeff < max_num_coeff as u8 {
+    let total_zeros = if count < max_num_coeff {
         match nc {
             -1 => parse_total_zeros_chroma_dc(reader, total_coeff)?,
             -2 => parse_total_zeros_chroma_dc_422(reader, total_coeff)?,
@@ -74,37 +50,28 @@ pub fn parse_residual_block_cavlc(
         0
     };
 
-    // Place coefficients from highest frequency toward DC, parsing run_before inline.
-    // level[0] (highest freq) is placed at scan position (total_zeros + tc - 1).
-    // Each subsequent level is placed one position lower, minus any additional
-    // run_before zeros parsed from the bitstream (H.264 spec 9.2.3).
-    let mut zeros_left = total_zeros as i32;
-    let mut pos = (total_zeros as usize) + tc - 1;
-
-    // Place highest-frequency coefficient at the highest scan position
+    // The zeros are shared out from the last coefficient towards the first
+    // (spec 9.2.3): each run_before says how many precede a coefficient.
+    let mut zeros_left = total_zeros;
+    let mut pos = usize::from(total_zeros) + last;
     if pos >= max_num_coeff {
         return Err("CAVLC coefficient position out of range");
     }
-    coeffs[pos] = levels[0];
-
-    // Place remaining coefficients toward DC, parsing run_before for each
-    #[allow(clippy::needless_range_loop)]
-    for i in 1..tc {
-        let step = if zeros_left > 0 {
-            let rb = parse_run_before(reader, zeros_left as u8)? as i32;
-            zeros_left -= rb;
-            1 + rb as usize
-        } else {
-            1
-        };
-        if step > pos {
-            return Err("CAVLC coefficient position underflow");
+    for (i, slot) in levels.iter_mut().enumerate() {
+        if i > 0 {
+            let run = if zeros_left > 0 {
+                parse_run_before(reader, zeros_left)?
+            } else {
+                0
+            };
+            zeros_left = zeros_left.saturating_sub(run);
+            pos = pos
+                .checked_sub(1 + usize::from(run))
+                .ok_or("CAVLC coefficient position underflow")?;
         }
-        pos -= step;
-        coeffs[pos] = levels[i];
+        slot.0 = pos as u32;
     }
-
-    Ok(total_coeff)
+    Ok(count)
 }
 
 fn parse_coeff_token(reader: &mut BitstreamReader, nc: i32) -> Result<(u8, u8), &'static str> {

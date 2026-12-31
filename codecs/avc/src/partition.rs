@@ -4,7 +4,7 @@
 use crate::dpb::DecodedPicture;
 use crate::inter_pred::chroma_weights;
 use crate::pixel::Pixel;
-use crate::residual::{add_residual, put_block};
+use crate::residual::put_block;
 use crate::simd::{chroma_planes, luma_mc_block};
 use crate::slice_context::{SliceContext, SliceParams};
 
@@ -366,15 +366,6 @@ impl<P: Pixel> SliceContext<'_, P> {
                 (None, None) => return,
             }
             put_block(dst, first, dst_stride, &pred[..n], cw, (cw, ch));
-        }
-    }
-
-    /// Adds the luma residual of an inter MB to its prediction.
-    pub(crate) fn add_luma_residual(&mut self, mb_x: usize, residual: &[i32; 256]) {
-        if residual.iter().any(|&r| r != 0) {
-            let first = self.ly_offset + mb_x;
-            let stride = self.ly_stride;
-            add_residual::<P>(&mut self.frame.y, first, stride, residual, 16, (16, 16));
         }
     }
 }

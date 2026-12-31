@@ -899,14 +899,6 @@ pub(crate) fn compute_nc(
     }
 }
 
-/// Dequantize AC coefficients in a 4x4 block in raster order (skip DC at [0][0]).
-pub(crate) fn dequant_4x4_ac_raster(block: &mut [i32; 16], qp: i32, scale: &[u8; 16]) {
-    // The DC (position 0) is scaled separately; keep it as it is
-    let dc = block[0];
-    crate::residual::dequant_4x4_full(block, qp, scale);
-    block[0] = dc;
-}
-
 #[test]
 fn constrained_prediction_only_reads_intra_and_pcm_neighbors() {
     let blocks = [MbType::Intra, MbType::Inter, MbType::Ipcm].map(|mb_type| MbInfo {

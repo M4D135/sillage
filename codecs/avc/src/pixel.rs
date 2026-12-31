@@ -47,8 +47,6 @@ pub(crate) trait Pixel:
 
     /// `plane[i + k] = clip(plane[i + k] + res[k])`.
     fn add_residual_row(plane: &mut [u8], i: usize, res: &[i32]);
-    /// `plane[i + k] = clip(pred[k] + res[k])`.
-    fn put_pred_residual_row(plane: &mut [u8], i: usize, pred: &[Self], res: &[i32]);
 
     /// Luma motion compensation (see `inter_pred::luma_mc_stride`).
     #[allow(clippy::too_many_arguments)]
@@ -147,12 +145,6 @@ impl Pixel for u8 {
     fn add_residual_row(plane: &mut [u8], i: usize, res: &[i32]) {
         for (px, &v) in plane[i..i + res.len()].iter_mut().zip(res) {
             *px = (*px as i32 + v).clamp(0, 255) as u8;
-        }
-    }
-    #[inline(always)]
-    fn put_pred_residual_row(plane: &mut [u8], i: usize, pred: &[Self], res: &[i32]) {
-        for ((px, &a), &v) in plane[i..i + pred.len()].iter_mut().zip(pred).zip(res) {
-            *px = (a as i32 + v).clamp(0, 255) as u8;
         }
     }
     #[inline(always)]
@@ -292,11 +284,6 @@ impl Pixel for u16 {
         for (k, &v) in res.iter().enumerate() {
             let cur = Self::load(plane, i + k) as i32;
             Self::store(plane, i + k, Self::clip(cur + v));
-        }
-    }
-    fn put_pred_residual_row(plane: &mut [u8], i: usize, pred: &[Self], res: &[i32]) {
-        for (k, (&a, &v)) in pred.iter().zip(res).enumerate() {
-            Self::store(plane, i + k, Self::clip(a as i32 + v));
         }
     }
     fn luma_mc(

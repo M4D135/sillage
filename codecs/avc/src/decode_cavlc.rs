@@ -7,16 +7,112 @@ use crate::cavlc::parse_residual_block_cavlc;
 use crate::deblock::{MbInfo, MbType};
 use crate::error::DecodeError;
 use crate::mv_pred::{predict_mv, predict_mv_sub, ref_pic_safe, MbaffCtx};
-use crate::neighbor::{compute_nc, dequant_4x4_ac_raster, predict_i4x4_mode};
+use crate::neighbor::{compute_nc, predict_i4x4_mode};
 use crate::pixel::Pixel;
-use crate::residual::{
-    dequant_4x4_full, dequant_8x8, dequant_luma_dc_i16x16, inverse_dct_4x4, inverse_dct_8x8,
-    inverse_hadamard_4x4, BLOCK_INDEX_TO_OFFSET, OFFSET_TO_BLOCK, ZIGZAG_4X4, ZIGZAG_4X4_FIELD,
-    ZIGZAG_8X8_CAVLC, ZIGZAG_8X8_CAVLC_FIELD,
-};
+use crate::reconstruct::{add_4x4, add_8x8, Level, Quad, Scaling};
+use crate::residual::{BLOCK_INDEX_TO_OFFSET, OFFSET_TO_BLOCK};
 use crate::slice_context::{SliceContext, SliceParams};
 
 impl<P: Pixel> SliceContext<'_, P> {
+    /// Parse the 4x4 luma block `blk`, with room for `room` levels. They go
+    /// to the first of `levels`, and their number is returned.
+    fn parse_luma_block(
+        &mut self,
+        reader: &mut BitstreamReader,
+        levels: &mut [Level; 16],
+        mb_idx: usize,
+        blk: usize,
+        room: usize,
+    ) -> Result<usize, DecodeError> {
+        let nc = compute_nc(
+            self.nc_luma,
+            mb_idx,
+            self.mb_width as usize,
+            blk,
+            16,
+            self.mb_slice_id,
+            self.this_slice_id,
+            self.mbaff,
+            self.mb_field_decoding,
+        );
+        let count = parse_residual_block_cavlc(reader, levels, room, nc)?;
+        self.nc_luma[mb_idx * 16 + blk] = count as u8;
+        Ok(count)
+    }
+
+    /// Parse the 8x8 luma block `i8x8` and add it to the prediction, already
+    /// in the frame.
+    fn add_luma_8x8_cavlc(
+        &mut self,
+        reader: &mut BitstreamReader,
+        mb_idx: usize,
+        mb_x: usize,
+        i8x8: usize,
+        scaling: &Scaling<'_, 64>,
+    ) -> Result<(), DecodeError> {
+        // Its levels are shared out between four 4x4 blocks (spec 7.3.5.3.2)
+        let mut levels = [(0, 0); 64];
+        let mut count = 0;
+        for part in 0..4 {
+            let mut shared = [(0, 0); 16];
+            let blk = i8x8 * 4 + part;
+            let coded = self.parse_luma_block(reader, &mut shared, mb_idx, blk, 16)?;
+            for &(pos, level) in &shared[..coded] {
+                levels[count] = (4 * pos + part as u32, level);
+                count += 1;
+            }
+        }
+        let (first, stride) = (self.luma_block(mb_x, i8x8 * 4), self.ly_stride);
+        let levels = &levels[..count];
+        add_8x8::<P>(&mut self.frame.y, first, stride, levels, scaling);
+        Ok(())
+    }
+
+    /// Parse the luma residual of a P or B inter macroblock and add it to
+    /// the prediction, already in the frame. The 8x8 blocks whose CBP bit
+    /// is 0 have none.
+    #[allow(clippy::too_many_arguments)]
+    fn add_inter_luma_cavlc(
+        &mut self,
+        reader: &mut BitstreamReader,
+        mb_idx: usize,
+        mb_x: usize,
+        cbp_luma: u8,
+        use_8x8: bool,
+        qp_y: i32,
+        sp: &SliceParams,
+    ) -> Result<(), DecodeError> {
+        let field = self.is_field_scan(mb_idx);
+        let qp = qp_y + P::QP_BD_OFFSET;
+        let stride = self.ly_stride;
+        for i8x8 in (0..4).filter(|i8x8| cbp_luma & (1 << i8x8) != 0) {
+            if use_8x8 {
+                let scaling = sp.scales.eight(1, qp, field);
+                self.add_luma_8x8_cavlc(reader, mb_idx, mb_x, i8x8, &scaling)?;
+                continue;
+            }
+            let scaling = sp.scales.four(3, qp, field);
+            let first = self.luma_block(mb_x, i8x8 * 4);
+            let mut quad = Quad::new();
+            for blk in i8x8 * 4..i8x8 * 4 + 4 {
+                let mut levels = [(0, 0); 16];
+                let count = self.parse_luma_block(reader, &mut levels, mb_idx, blk, 16)?;
+                let levels = &levels[..count];
+                quad.block::<P>(
+                    blk,
+                    None,
+                    levels,
+                    &scaling,
+                    &mut self.frame.y,
+                    first,
+                    stride,
+                );
+            }
+            quad.add_to(&mut self.frame.y, first, stride);
+        }
+        Ok(())
+    }
+
     /// Decode a single non-skip CAVLC macroblock (P inter, B inter, or intra).
     #[allow(clippy::too_many_arguments)]
     #[allow(clippy::needless_range_loop)]
@@ -28,19 +124,6 @@ impl<P: Pixel> SliceContext<'_, P> {
         mb_y: usize,
         sp: &SliceParams,
     ) -> Result<(), DecodeError> {
-        // Select field or frame coefficient scan tables
-        let field_scan = self.is_field_scan(mb_idx);
-        let zigzag_4x4 = if field_scan {
-            &ZIGZAG_4X4_FIELD
-        } else {
-            &ZIGZAG_4X4
-        };
-        let zigzag_8x8_cavlc = if field_scan {
-            &ZIGZAG_8X8_CAVLC_FIELD
-        } else {
-            &ZIGZAG_8X8_CAVLC
-        };
-
         let raw_mb_type = reader.read_ue()?;
         // For P slices, mb_type >= 5 means intra (subtract 5)
         // For B slices, mb_type >= 23 means intra (subtract 23)
@@ -797,96 +880,6 @@ impl<P: Pixel> SliceContext<'_, P> {
             };
             self.prev_mb_qp = qp_y;
 
-            // Decode luma residual
-            let mut luma_residual = [0i32; 256];
-            if use_8x8_dct_b {
-                for i8x8 in 0..4 {
-                    if cbp_luma & (1 << i8x8) == 0 {
-                        for sub in 0..4 {
-                            self.nc_luma[mb_idx * 16 + i8x8 * 4 + sub] = 0;
-                        }
-                        continue;
-                    }
-                    let mut block_8x8 = [0i32; 64];
-                    // CAVLC: decode 4 groups of 16 coefficients (spec 7.3.5.3.2)
-                    for i4x4 in 0..4 {
-                        let blk = i8x8 * 4 + i4x4;
-                        let nc = compute_nc(
-                            self.nc_luma,
-                            mb_idx,
-                            self.mb_width as usize,
-                            blk,
-                            16,
-                            self.mb_slice_id,
-                            self.this_slice_id,
-                            self.mbaff,
-                            self.mb_field_decoding,
-                        );
-                        let mut quad_coeffs = [0i32; 16];
-                        let tc = parse_residual_block_cavlc(reader, &mut quad_coeffs, 16, nc)?;
-                        self.nc_luma[mb_idx * 16 + blk] = tc;
-                        let scan_base = i4x4 * 16;
-                        for k in 0..16 {
-                            if quad_coeffs[k] != 0 {
-                                block_8x8[zigzag_8x8_cavlc[scan_base + k]] = quad_coeffs[k];
-                            }
-                        }
-                    }
-                    dequant_8x8(
-                        &mut block_8x8,
-                        qp_y + P::QP_BD_OFFSET,
-                        &sp.scaling_list_8x8[1],
-                    );
-                    inverse_dct_8x8(&mut block_8x8);
-                    let row_off = (i8x8 / 2) * 8;
-                    let col_off = (i8x8 % 2) * 8;
-                    for r in 0..8 {
-                        for c in 0..8 {
-                            luma_residual[(row_off + r) * 16 + col_off + c] = block_8x8[r * 8 + c];
-                        }
-                    }
-                }
-            } else {
-                for blk in 0..16 {
-                    if cbp_luma & (1 << (blk / 4)) != 0 {
-                        let nc = compute_nc(
-                            self.nc_luma,
-                            mb_idx,
-                            self.mb_width as usize,
-                            blk,
-                            16,
-                            self.mb_slice_id,
-                            self.this_slice_id,
-                            self.mbaff,
-                            self.mb_field_decoding,
-                        );
-                        let mut block_coeffs = [0i32; 16];
-                        let tc = parse_residual_block_cavlc(reader, &mut block_coeffs, 16, nc)?;
-                        self.nc_luma[mb_idx * 16 + blk] = tc;
-
-                        let mut raster = [0i32; 16];
-                        for i in 0..16 {
-                            let (r, c) = zigzag_4x4[i];
-                            raster[r * 4 + c] = block_coeffs[i];
-                        }
-                        // Use inter scaling list (index 3) for luma
-                        dequant_4x4_full(
-                            &mut raster,
-                            qp_y + P::QP_BD_OFFSET,
-                            &sp.scaling_list_4x4[3],
-                        );
-                        inverse_dct_4x4(&mut raster);
-
-                        let (blk_row, blk_col) = BLOCK_INDEX_TO_OFFSET[blk];
-                        for r in 0..4 {
-                            for c in 0..4 {
-                                luma_residual[(blk_row + r) * 16 + blk_col + c] = raster[r * 4 + c];
-                            }
-                        }
-                    }
-                }
-            }
-
             // Motion compensation for all sub-partitions, then the residual
             for sub_part in sub_parts.iter() {
                 let m0 = if sub_part.pred_l0 {
@@ -913,7 +906,7 @@ impl<P: Pixel> SliceContext<'_, P> {
                     m1,
                 );
             }
-            self.add_luma_residual(mb_x, &luma_residual);
+            self.add_inter_luma_cavlc(reader, mb_idx, mb_x, cbp_luma, use_8x8_dct_b, qp_y, sp)?;
             self.decode_chroma_residual_cavlc(reader, mb_idx, mb_x, cbp_chroma, qp_y, false, sp)?;
 
             self.mb_info[mb_idx] = MbInfo {
@@ -1126,97 +1119,6 @@ impl<P: Pixel> SliceContext<'_, P> {
                 self.prev_mb_qp
             };
             self.prev_mb_qp = qp_y;
-            // Decode luma residual
-            let mut luma_residual = [0i32; 256];
-            if use_8x8_dct {
-                // 8x8 transform: 4 blocks of 64 coefficients each
-                let scale_8x8 = if is_inter {
-                    &sp.scaling_list_8x8[1]
-                } else {
-                    &sp.scaling_list_8x8[0]
-                };
-                for i8x8 in 0..4 {
-                    if cbp_luma & (1 << i8x8) == 0 {
-                        continue;
-                    }
-                    let mut block_8x8 = [0i32; 64];
-                    // Decode 4 groups of 16 coefficients via CAVLC
-                    for i4x4 in 0..4 {
-                        let blk = i8x8 * 4 + i4x4;
-                        let nc = compute_nc(
-                            self.nc_luma,
-                            mb_idx,
-                            self.mb_width as usize,
-                            blk,
-                            16,
-                            self.mb_slice_id,
-                            self.this_slice_id,
-                            self.mbaff,
-                            self.mb_field_decoding,
-                        );
-                        let mut quad_coeffs = [0i32; 16];
-                        let tc = parse_residual_block_cavlc(reader, &mut quad_coeffs, 16, nc)?;
-                        self.nc_luma[mb_idx * 16 + blk] = tc;
-                        // Place into 8x8 block using scan table
-                        let scan_base = i4x4 * 16;
-                        for k in 0..16 {
-                            if quad_coeffs[k] != 0 {
-                                block_8x8[zigzag_8x8_cavlc[scan_base + k]] = quad_coeffs[k];
-                            }
-                        }
-                    }
-                    dequant_8x8(&mut block_8x8, qp_y + P::QP_BD_OFFSET, scale_8x8);
-                    inverse_dct_8x8(&mut block_8x8);
-                    // Copy 8x8 residual into 16x16 luma residual
-                    let row_off = (i8x8 / 2) * 8;
-                    let col_off = (i8x8 % 2) * 8;
-                    for r in 0..8 {
-                        for c in 0..8 {
-                            luma_residual[(row_off + r) * 16 + col_off + c] = block_8x8[r * 8 + c];
-                        }
-                    }
-                }
-            } else {
-                // 4x4 transform (existing path)
-                for blk in 0..16 {
-                    if cbp_luma & (1 << (blk / 4)) != 0 {
-                        let nc = compute_nc(
-                            self.nc_luma,
-                            mb_idx,
-                            self.mb_width as usize,
-                            blk,
-                            16,
-                            self.mb_slice_id,
-                            self.this_slice_id,
-                            self.mbaff,
-                            self.mb_field_decoding,
-                        );
-                        let mut block_coeffs = [0i32; 16];
-                        let tc = parse_residual_block_cavlc(reader, &mut block_coeffs, 16, nc)?;
-                        self.nc_luma[mb_idx * 16 + blk] = tc;
-
-                        let mut raster = [0i32; 16];
-                        for i in 0..16 {
-                            let (r, c) = zigzag_4x4[i];
-                            raster[r * 4 + c] = block_coeffs[i];
-                        }
-                        dequant_4x4_full(
-                            &mut raster,
-                            qp_y + P::QP_BD_OFFSET,
-                            &sp.scaling_list_4x4[3],
-                        );
-                        inverse_dct_4x4(&mut raster);
-
-                        let (blk_row, blk_col) = BLOCK_INDEX_TO_OFFSET[blk];
-                        for r in 0..4 {
-                            for c in 0..4 {
-                                luma_residual[(blk_row + r) * 16 + blk_col + c] = raster[r * 4 + c];
-                            }
-                        }
-                    }
-                }
-            } // close if use_8x8_dct else
-
             // Motion compensation for each sub-partition, then the residual
             for sub_part in sub_parts.iter().take(sub_part_count) {
                 let pic = sp
@@ -1236,7 +1138,7 @@ impl<P: Pixel> SliceContext<'_, P> {
                     None,
                 );
             }
-            self.add_luma_residual(mb_x, &luma_residual);
+            self.add_inter_luma_cavlc(reader, mb_idx, mb_x, cbp_luma, use_8x8_dct, qp_y, sp)?;
             self.decode_chroma_residual_cavlc(reader, mb_idx, mb_x, cbp_chroma, qp_y, false, sp)?;
 
             self.mb_info[mb_idx] = MbInfo {
@@ -1258,6 +1160,8 @@ impl<P: Pixel> SliceContext<'_, P> {
         let left_mb_avail = left_halves[0] && left_halves[1];
         let above_left_mb_avail = self.intra_corner_avail(mb_idx, -1, -1, sp);
         let above_right_mb_avail = self.intra_corner_avail(mb_idx, 16, -1, sp);
+
+        let field = self.is_field_scan(mb_idx);
 
         // Variables shared between I4x4/I16x16 for chroma reconstruction
         let intra_chroma_pred_mode;
@@ -1330,127 +1234,52 @@ impl<P: Pixel> SliceContext<'_, P> {
             }
             self.prev_mb_qp = qp_y;
 
-            // Parse luma residual and reconstruct
-            if use_8x8_intra {
-                // I8x8: decode 4 8x8 blocks with 8x8 transform
-                let mut luma_residual = [0i32; 256];
-                for i8x8 in 0..4 {
-                    if cbp_luma & (1 << i8x8) == 0 {
-                        continue;
-                    }
-                    let mut block_8x8 = [0i32; 64];
-                    for i4x4 in 0..4 {
-                        let blk = i8x8 * 4 + i4x4;
-                        let nc = compute_nc(
-                            self.nc_luma,
-                            mb_idx,
-                            self.mb_width as usize,
-                            blk,
-                            16,
-                            self.mb_slice_id,
-                            self.this_slice_id,
-                            self.mbaff,
-                            self.mb_field_decoding,
-                        );
-                        let mut quad_coeffs = [0i32; 16];
-                        let tc = parse_residual_block_cavlc(reader, &mut quad_coeffs, 16, nc)?;
-                        self.nc_luma[mb_idx * 16 + blk] = tc;
-                        let scan_base = i4x4 * 16;
-                        for k in 0..16 {
-                            if quad_coeffs[k] != 0 {
-                                block_8x8[zigzag_8x8_cavlc[scan_base + k]] = quad_coeffs[k];
-                            }
-                        }
-                    }
-                    dequant_8x8(
-                        &mut block_8x8,
-                        qp_y + P::QP_BD_OFFSET,
-                        &sp.scaling_list_8x8[0],
-                    );
-                    inverse_dct_8x8(&mut block_8x8);
-
-                    let row_off = (i8x8 / 2) * 8;
-                    let col_off = (i8x8 % 2) * 8;
-                    for r in 0..8 {
-                        for c in 0..8 {
-                            luma_residual[(row_off + r) * 16 + col_off + c] = block_8x8[r * 8 + c];
-                        }
-                    }
-                }
-                // I8x8 prediction + residual reconstruction
-                for i8x8 in 0..4 {
-                    self.reconstruct_luma_8x8_block(
+            // Each block is predicted from the previous ones, reconstructed
+            let qp = qp_y + P::QP_BD_OFFSET;
+            for i8x8 in 0..4 {
+                let coded = cbp_luma & (1 << i8x8) != 0;
+                if use_8x8_intra {
+                    self.predict_luma_8x8(
                         i8x8,
                         mb_x,
                         pred_modes[i8x8 * 4],
-                        &luma_residual,
                         above_mb_avail,
                         left_halves,
                         above_left_mb_avail,
                         above_right_mb_avail,
                     );
-                }
-            } else {
-                // I4x4: existing 4x4 path
-                for blk in 0..16 {
-                    let (blk_row, blk_col) = BLOCK_INDEX_TO_OFFSET[blk];
-                    let px = mb_x + blk_col;
-                    let py = mb_y + blk_row;
-
-                    // Parse residual
-                    let mut block_coeffs = [0i32; 16];
-                    if cbp_luma & (1 << (blk / 4)) != 0 {
-                        let nc = compute_nc(
-                            self.nc_luma,
-                            mb_idx,
-                            self.mb_width as usize,
-                            blk,
-                            16,
-                            self.mb_slice_id,
-                            self.this_slice_id,
-                            self.mbaff,
-                            self.mb_field_decoding,
-                        );
-                        let tc = parse_residual_block_cavlc(reader, &mut block_coeffs, 16, nc)?;
-                        self.nc_luma[mb_idx * 16 + blk] = tc;
-
-                        // Unzigzag: convert from zigzag scan order to raster order
-                        let mut raster = [0i32; 16];
-                        for i in 0..16 {
-                            let (r, c) = zigzag_4x4[i];
-                            raster[r * 4 + c] = block_coeffs[i];
-                        }
-                        block_coeffs = raster;
-
-                        dequant_4x4_full(
-                            &mut block_coeffs,
-                            qp_y + P::QP_BD_OFFSET,
-                            &sp.scaling_list_4x4[0],
-                        );
+                    if coded {
+                        let scaling = sp.scales.eight(0, qp, field);
+                        self.add_luma_8x8_cavlc(reader, mb_idx, mb_x, i8x8, &scaling)?;
                     }
-                    inverse_dct_4x4(&mut block_coeffs);
-                    // I4x4 prediction + residual
-                    self.reconstruct_luma_4x4_block(
-                        px,
-                        py,
-                        mb_x,
-                        mb_y,
+                    continue;
+                }
+                let scaling = sp.scales.four(0, qp, field);
+                for blk in i8x8 * 4..i8x8 * 4 + 4 {
+                    self.predict_luma_4x4(
                         blk,
+                        mb_x,
                         pred_modes[blk],
-                        &block_coeffs,
                         above_mb_avail,
                         left_halves,
                         above_left_mb_avail,
                         above_right_mb_avail,
                     );
+                    if coded {
+                        let mut levels = [(0, 0); 16];
+                        let count = self.parse_luma_block(reader, &mut levels, mb_idx, blk, 16)?;
+                        let (first, stride) = (self.luma_block(mb_x, blk), self.ly_stride);
+                        let levels = &levels[..count];
+                        add_4x4::<P>(&mut self.frame.y, first, stride, levels, &scaling);
+                    }
                 }
-            } // close if use_8x8_intra else
+            }
         } else if mb_type <= 24 {
             // === I16x16 macroblock ===
             let mt = mb_type - 1;
             let intra16x16_pred_mode = (mt % 4) as u8;
             cbp_chroma = ((mt / 4) % 3) as u8;
-            let cbp_luma = if mt >= 12 { 15u8 } else { 0u8 };
+            let cbp_luma = if mt >= 12 { 15 } else { 0 };
 
             intra_chroma_pred_mode = if sp.monochrome {
                 0
@@ -1462,8 +1291,8 @@ impl<P: Pixel> SliceContext<'_, P> {
             qp_y = self.next_qp(mb_qp_delta);
             self.prev_mb_qp = qp_y;
 
-            // Parse luma DC
-            let mut luma_dc = [0i32; 16];
+            // Luma DCs, parsed with the nC of block 0, which they do not set
+            let mut levels = [(0, 0); 16];
             let nc_dc = compute_nc(
                 self.nc_luma,
                 mb_idx,
@@ -1475,81 +1304,32 @@ impl<P: Pixel> SliceContext<'_, P> {
                 self.mbaff,
                 self.mb_field_decoding,
             );
-            parse_residual_block_cavlc(reader, &mut luma_dc, 16, nc_dc)?;
+            let count = parse_residual_block_cavlc(reader, &mut levels, 16, nc_dc)?;
+            let qp = qp_y + P::QP_BD_OFFSET;
+            let dcs = Self::luma_dcs(&levels[..count], qp, field, sp);
 
-            // Parse luma AC
-            let mut luma_ac_scan = [[0i32; 15]; 16];
-            if cbp_luma != 0 {
-                for blk in 0..16 {
-                    let nc = compute_nc(
-                        self.nc_luma,
-                        mb_idx,
-                        self.mb_width as usize,
-                        blk,
-                        16,
-                        self.mb_slice_id,
-                        self.this_slice_id,
-                        self.mbaff,
-                        self.mb_field_decoding,
-                    );
-                    let tc = parse_residual_block_cavlc(reader, &mut luma_ac_scan[blk], 15, nc)?;
-                    self.nc_luma[mb_idx * 16 + blk] = tc;
-                }
-            }
-
-            // Unzigzag DC, Hadamard, dequant
-            let mut luma_dc_raster = [0i32; 16];
-            for i in 0..16 {
-                let (r, c) = zigzag_4x4[i];
-                luma_dc_raster[r * 4 + c] = luma_dc[i];
-            }
-            inverse_hadamard_4x4(&mut luma_dc_raster);
-            dequant_luma_dc_i16x16(
-                &mut luma_dc_raster,
-                qp_y + P::QP_BD_OFFSET,
-                sp.scaling_list_4x4[0][0],
-            );
-
-            const DC_RASTER_TO_BLOCK: [usize; 16] =
-                [0, 1, 4, 5, 2, 3, 6, 7, 8, 9, 12, 13, 10, 11, 14, 15];
-
-            let mut luma_residual = [0i32; 256];
-            for blk in 0..16 {
-                let (blk_row, blk_col) = BLOCK_INDEX_TO_OFFSET[blk];
-                let mut block_raster = [0i32; 16];
-                let dc_idx = DC_RASTER_TO_BLOCK.iter().position(|&b| b == blk).unwrap();
-                block_raster[0] = luma_dc_raster[dc_idx];
-
-                if cbp_luma != 0 {
-                    for scan_idx in 0..15 {
-                        let (r, c) = zigzag_4x4[scan_idx + 1];
-                        block_raster[r * 4 + c] = luma_ac_scan[blk][scan_idx];
-                    }
-                    dequant_4x4_ac_raster(
-                        &mut block_raster,
-                        qp_y + P::QP_BD_OFFSET,
-                        &sp.scaling_list_4x4[0],
-                    );
-                }
-
-                inverse_dct_4x4(&mut block_raster);
-
-                for r in 0..4 {
-                    for c in 0..4 {
-                        luma_residual[(blk_row + r) * 16 + blk_col + c] = block_raster[r * 4 + c];
-                    }
-                }
-            }
-
-            // I16x16 prediction + residual
-            self.reconstruct_luma_16x16(
+            self.predict_luma_16x16(
                 mb_x,
                 intra16x16_pred_mode,
-                &luma_residual,
                 above_mb_avail,
                 left_mb_avail,
                 above_left_mb_avail,
             );
+            let scaling = sp.scales.four(0, qp, field);
+            let stride = self.ly_stride;
+            for (i8x8, dcs) in dcs.as_chunks::<4>().0.iter().enumerate() {
+                let first = self.luma_block(mb_x, i8x8 * 4);
+                let mut quad = Quad::new();
+                for (blk, &dc) in (i8x8 * 4..).zip(dcs) {
+                    let mut count = 0;
+                    if cbp_luma != 0 {
+                        count = self.parse_luma_block(reader, &mut levels, mb_idx, blk, 15)?;
+                    }
+                    let (dc, levels) = (Some(dc), &levels[..count]);
+                    quad.block::<P>(blk, dc, levels, &scaling, &mut self.frame.y, first, stride);
+                }
+                quad.add_to(&mut self.frame.y, first, stride);
+            }
         } else if mb_type == 25 {
             // === I_PCM macroblock ===
             reader.align_to_byte();

@@ -1,4 +1,5 @@
 use crate::bitstream::BitstreamReader;
+use crate::reconstruct::ScaleTables;
 use crate::sps::Sps;
 
 /// Picture Parameter Set (H.264 spec section 7.3.2.2).
@@ -28,6 +29,8 @@ pub struct Pps {
     pub scaling_list_4x4: [[u8; 16]; 6],
     /// Effective 8x8 scaling matrices [0]=Intra Y, [1]=Inter Y.
     pub scaling_list_8x8: [[u8; 64]; 2],
+    /// Scaling factors for these matrices, by QP modulo 6.
+    pub(crate) scales: ScaleTables,
 }
 
 /// Parse a PPS from RBSP data (NAL header byte already stripped).
@@ -146,6 +149,7 @@ pub fn parse_pps(rbsp: &[u8], sps: Option<&Sps>) -> Result<Pps, &'static str> {
         second_chroma_qp_index_offset,
         scaling_list_4x4,
         scaling_list_8x8,
+        scales: ScaleTables::new(&scaling_list_4x4, &scaling_list_8x8),
     })
 }
 

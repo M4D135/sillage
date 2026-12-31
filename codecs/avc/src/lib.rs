@@ -114,6 +114,7 @@ pub mod sha256;
 #[cfg(all(test, not(feature = "dev-internals")))]
 mod sha256;
 
+mod reconstruct;
 #[allow(dead_code)]
 mod residual;
 #[allow(dead_code)]

@@ -4,6 +4,8 @@
 //! per H.264 spec 9.3. Used as an alternative to CAVLC for entropy decoding
 //! in Main and High profiles.
 
+use crate::reconstruct::Level;
+
 /// Number of bits used for buffer operations (16-bit double-byte mode).
 const CABAC_BITS: u32 = 16;
 /// Mask for buffer alignment checks.
@@ -207,7 +209,7 @@ pub struct CabacReader<'a> {
     /// Coefficients of the last residual block decoded, `(scan_pos,
     /// level)` in scan order: reused so decoding a block neither clears nor
     /// returns a buffer
-    residual: [(usize, i32); MAX_RESIDUAL_COEFFS],
+    residual: [Level; MAX_RESIDUAL_COEFFS],
 }
 
 impl<'a> CabacReader<'a> {
@@ -837,7 +839,7 @@ impl WideEngine<'_> {
         state: &mut [u8; 1024],
         ctx: &ResidualContexts,
         max_coeff: usize,
-        slots: &mut [(usize, i32); MAX_RESIDUAL_COEFFS],
+        slots: &mut [Level; MAX_RESIDUAL_COEFFS],
     ) -> usize {
         let context = |base: usize, inc: &[u8; 64], pos: usize| {
             let inc = if LINEAR { pos } else { inc[pos & 63] as usize };
@@ -866,7 +868,7 @@ impl WideEngine<'_> {
             };
             sig_ctx = next_ctx;
             if significant {
-                slots[count % MAX_RESIDUAL_COEFFS].0 = pos;
+                slots[count % MAX_RESIDUAL_COEFFS].0 = pos as u32;
                 count += 1;
                 let (end, after) = self.step(last);
                 state[last_ctx] = after;
@@ -876,7 +878,7 @@ impl WideEngine<'_> {
             }
         }
         // Not ended by a last flag: the last position is significant
-        slots[count % MAX_RESIDUAL_COEFFS].0 = max_coeff - 1;
+        slots[count % MAX_RESIDUAL_COEFFS].0 = max_coeff as u32 - 1;
         count + 1
     }
 
@@ -888,7 +890,7 @@ impl WideEngine<'_> {
         state: &mut [u8; 1024],
         ctx: &ResidualContexts,
         max_coeff: usize,
-        slots: &mut [(usize, i32); MAX_RESIDUAL_COEFFS],
+        slots: &mut [Level; MAX_RESIDUAL_COEFFS],
     ) -> usize {
         // Phase 1: the significance map gives the positions
         let count = if ctx.linear {
@@ -978,7 +980,7 @@ impl CabacReader<'_> {
         cat: usize,
         max_coeff: usize,
         field_coded: bool,
-    ) -> (&[(usize, i32)], u8) {
+    ) -> (&[Level], u8) {
         debug_assert!(max_coeff <= MAX_RESIDUAL_COEFFS);
         let ctx = ResidualContexts::new(cat, max_coeff, field_coded);
         if !self.can_widen() {
@@ -1000,7 +1002,7 @@ impl CabacReader<'_> {
         state: &mut [u8; 1024],
         ctx: ResidualContexts,
         max_coeff: usize,
-    ) -> (&[(usize, i32)], u8) {
+    ) -> (&[Level], u8) {
         let ResidualContexts {
             sig_base,
             last_base,
@@ -1044,7 +1046,7 @@ impl CabacReader<'_> {
         let mut node_ctx = 0usize;
 
         for i in (0..sig_count).rev() {
-            let pos = sig_positions[i] as usize;
+            let pos = u32::from(sig_positions[i]);
             // Decode |level| - 1
             let level1_ctx = abs_base + COEFF_ABS_LEVEL1_CTX[node_ctx] as usize;
 
@@ -1272,7 +1274,11 @@ impl CabacReader<'_> {
         let mut mode = self.get_cabac(&mut state[69]) as u8;
         mode |= (self.get_cabac(&mut state[69]) as u8) << 1;
         mode |= (self.get_cabac(&mut state[69]) as u8) << 2;
-        if mode >= pred_mode { mode + 1 } else { mode }
+        if mode >= pred_mode {
+            mode + 1
+        } else {
+            mode
+        }
     }
 
     /// Decode chroma intra prediction mode (spec 9.3.3.1.1.4).

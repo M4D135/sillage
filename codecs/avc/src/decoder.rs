@@ -1217,7 +1217,7 @@ fn run_slice_px<P: Pixel>(
         direct_8x8_inference_flag: sps.direct_8x8_inference_flag,
         transform_8x8_mode_flag: pps.transform_8x8_mode_flag,
         scaling_list_4x4: &pps.scaling_list_4x4,
-        scaling_list_8x8: &pps.scaling_list_8x8,
+        scales: &pps.scales,
         constrained_intra_pred_flag: pps.constrained_intra_pred_flag,
         chroma_qp_index_offset: pps.chroma_qp_index_offset,
         second_chroma_qp_index_offset: pps.second_chroma_qp_index_offset,

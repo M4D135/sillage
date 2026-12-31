@@ -9,6 +9,7 @@ use alloc::sync::Arc;
 use alloc::vec::Vec;
 
 use crate::decoder::Frame;
+use crate::reconstruct::ScaleTables;
 
 #[allow(dead_code)] // Fields progressively used as methods are migrated
 /// Read-only per-slice parameters used by MB decode methods.
@@ -26,7 +27,9 @@ pub(crate) struct SliceParams<'a> {
     pub direct_8x8_inference_flag: bool,
     pub transform_8x8_mode_flag: bool,
     pub scaling_list_4x4: &'a [[u8; 16]; 6],
-    pub scaling_list_8x8: &'a [[u8; 64]; 2],
+    /// Scaling factors of all the lists, for the residuals but the DCs
+    /// that are coded apart.
+    pub scales: &'a ScaleTables,
     pub constrained_intra_pred_flag: bool,
     pub chroma_qp_index_offset: i32,
     /// Chroma QP offset of Cr (spec 7.4.2.2)
@@ -1240,31 +1243,14 @@ impl<P: Pixel> SliceContext<'_, P> {
         (left_cbp, top_cbp, left_cbp_c, top_cbp_c)
     }
 
-    /// Compute intra chroma prediction for both U and V planes.
-    ///
-    /// Gathers neighbor samples (respecting slice boundaries), calls `predict_chroma_8x8`
-    /// for each plane, and returns the two 64-byte prediction buffers.
-    /// Compute I16x16 luma prediction and add residual to the frame.
-    ///
-    /// Gathers neighbor samples (respecting slice boundaries), calls `predict_intra_16x16`,
-    /// adds the 16x16 residual, clamps, and writes to `frame.y`.
-    /// Predict and reconstruct a single I4x4 luma block.
-    ///
-    /// Gathers above/left/above-left neighbor samples (respecting slice boundaries
-    /// and above-right availability per spec 6.4.12), calls `predict_intra_4x4`,
-    /// adds residual, clamps, and writes to `frame.y`.
+    /// Intra 8x8 prediction of luma block `i8x8`, from the neighbouring
+    /// samples that are available, written to the frame.
     #[allow(clippy::too_many_arguments)]
-    /// Predict and reconstruct a single I8x8 luma block (8x8 transform).
-    ///
-    /// Similar to I4x4 but operates on 8x8 blocks with 16-sample above buffer
-    /// and 8-sample left buffer.
-    #[allow(clippy::too_many_arguments)]
-    pub(crate) fn reconstruct_luma_8x8_block(
+    pub(crate) fn predict_luma_8x8(
         &mut self,
         i8x8: usize,
         mb_x: usize,
         pred_mode: u8,
-        luma_residual: &[i32; 256],
         above_mb_avail: bool,
         left_mb_avail: [bool; 2],
         above_left_mb_avail: bool,
@@ -1348,35 +1334,32 @@ impl<P: Pixel> SliceContext<'_, P> {
             has_topright,
             &mut pred,
         );
-        crate::residual::put_pred_residual(
+        crate::residual::put_block(
             &mut self.frame.y,
             self.ly_offset + row_off * self.ly_stride + px,
             self.ly_stride,
             &pred,
             8,
-            &luma_residual[row_off * 16 + col_off..],
-            16,
             (8, 8),
         );
     }
 
+    /// Intra 4x4 prediction of luma block `blk`, from the neighbouring
+    /// samples that are available (above right, see spec 6.4.12), written to
+    /// the frame.
     #[allow(clippy::too_many_arguments)]
-    pub(crate) fn reconstruct_luma_4x4_block(
+    pub(crate) fn predict_luma_4x4(
         &mut self,
-        px: usize,
-        py: usize,
-        mb_x: usize,
-        mb_y: usize,
         blk: usize,
+        mb_x: usize,
         pred_mode: u8,
-        block_coeffs: &[i32; 16],
         above_mb_avail: bool,
         left_mb_avail: [bool; 2],
         above_left_mb_avail: bool,
         above_right_mb_avail: bool,
     ) {
-        let local_row = py - mb_y;
-        let local_col = px - mb_x;
+        let (local_row, local_col) = BLOCK_INDEX_TO_OFFSET[blk];
+        let px = mb_x + local_col;
 
         // Above samples
         let above_base = self.ly_offset + local_row * self.ly_stride;
@@ -1440,7 +1423,6 @@ impl<P: Pixel> SliceContext<'_, P> {
             None
         };
 
-        // Predict + add residual + write
         let mut pred = [P::default(); 16];
         predict_intra_4x4(
             pred_mode,
@@ -1449,24 +1431,22 @@ impl<P: Pixel> SliceContext<'_, P> {
             above_left_val,
             &mut pred,
         );
-        crate::residual::put_pred_residual(
+        crate::residual::put_block(
             &mut self.frame.y,
             self.ly_offset + local_row * self.ly_stride + px,
             self.ly_stride,
             &pred,
             4,
-            block_coeffs,
-            4,
             (4, 4),
         );
     }
 
-    #[allow(clippy::too_many_arguments)]
-    pub(crate) fn reconstruct_luma_16x16(
+    /// Intra 16x16 luma prediction, from the neighbouring samples that are
+    /// available, written to the frame.
+    pub(crate) fn predict_luma_16x16(
         &mut self,
         mb_x: usize,
         pred_mode: u8,
-        luma_residual: &[i32; 256],
         above_avail: bool,
         left_avail: bool,
         above_left_avail: bool,
@@ -1500,19 +1480,16 @@ impl<P: Pixel> SliceContext<'_, P> {
             above_left,
             &mut luma_pred,
         );
-        crate::residual::put_pred_residual(
+        crate::residual::put_block(
             &mut self.frame.y,
             self.ly_offset + mb_x,
             self.ly_stride,
             &luma_pred,
             16,
-            luma_residual,
-            16,
             (16, 16),
         );
     }
 
-    /// Compute intra chroma prediction for both U and V planes.
     /// Intra chroma prediction of the current MB written to both chroma
     /// planes of the frame.
     pub(crate) fn write_chroma_intra_pred(
