@@ -253,6 +253,45 @@ Les deux modes utilisent la session ouverte. La [série 26](LECTURE-4K.md#série
 
 ### Windows x64
 
+**VLC gagne les 12 passages en CPU stabilisé.** Sillage x86-64-v3 utilise **85,2 % de CPU en plus**, contre 143,5 % lors de la campagne précédente. Sur les **7 duels à 200 images de chaque côté**, le surcoût est de **81,2 %**. Le temps CPU de Sillage baisse de **7,9 %** entre les deux séries. La charge du PC et le temps de VLC ont aussi changé.
+
+**Images et retards.** Les lectures CPU de Sillage livrent 2 400 images sans retard de 40 ms. Dans les lectures séparées à 25 images/s, Sillage livre 2 400 images distinctes et VLC 2 392. VLC en manque huit et en répète trois. Aucun des deux lecteurs n’accumule 40 ms de retard sur les images livrées.
+
+| CPU stabilisé cumulé | Sillage | VLC 3.0.21 | Sillage face à VLC | Victoires / duels à 200 images |
+|---|---:|---:|---:|---:|
+| H.264 1080p | 12,78 s | 🟢 **5,38 s** | 137,8 % de plus | 0/3 |
+| HEVC 1080p | 9,19 s | 7,08 s | 29,8 % de plus | 0/1 |
+| H.264 4K | 54,25 s | 23,81 s | 127,8 % de plus | 0/1 |
+| HEVC 4K | 38,44 s | 25,64 s | 49,9 % de plus | 0/2 |
+| **Total** | 114,66 s | 61,91 s | 85,2 % de plus | 0/7 |
+| Dont duels à 200 images | 60,08 s | 🟢 **33,16 s** | 81,2 % de plus | 0/7 |
+
+| Autres mesures en mémoire | Sillage | VLC 3.0.21 | Sillage face à VLC |
+|---|---:|---:|---:|
+| CPU total, démarrage inclus | 130,98 s | 80,09 s | 63,5 % de plus |
+| Première image, médiane | 🟢 **365,3 ms** | 415,9 ms | 12,2 % de moins |
+| Pic de mémoire jusqu’à l’image 185 | 🟢 **401,2 Mio** | 703,5 Mio | 43,0 % de moins |
+| Lectures CPU avec un compte différent de 200 | 🟢 **0** | 5 | 100,0 % de moins |
+| Images hors délai ou absentes à 25 images/s | 🟢 **0** | 8 | 100,0 % de moins |
+| Images manquantes | 🟢 **0** | 8 | 100,0 % de moins |
+| Images répétées | 🟢 **0** | 3 | 100,0 % de moins |
+| Retards ≥ 40 ms sur l’horloge du lecteur | 0 | 0 | égalité |
+| Retards ≥ 40 ms à 25 images/s | 0 | 0 | égalité |
+| Avances ≥ 40 ms à 25 images/s | 0 | 0 | égalité |
+| Retard maximal sur l’horloge du lecteur | 22,078 ms | 🟢 **10,000 ms** | 120,8 % de plus |
+| Écart absolu à 25 images/s, médiane | 🟢 **0,348 ms** | 6,000 ms | 94,2 % de moins |
+| Écart absolu à 25 images/s, 95ᵉ percentile | 🟢 **0,770 ms** | 14,000 ms | 94,5 % de moins |
+| Écart absolu maximal à 25 images/s | 22,076 ms | 🟢 **19,000 ms** | 16,2 % de plus |
+
+Sillage · charge du PC avant lancement (12/12), médiane 9,0 %, extrêmes 1 à 76 %.
+
+libVLC · charge du PC avant lancement (12/12), médiane 6,5 %, extrêmes 1 à 40 %.
+
+[Conditions](PLATEFORMES.md#nouvelle-série-cpu-sur-spark-et-windows-x86-64-v3) · [CPU](mesures/windows-perf-v3-16.jsonl) · [Retards](mesures/windows-retards-v3-16.jsonl) · [Pixels et dates](mesures/windows-pixels-v3-16.jsonl)
+
+<details>
+<summary>Série précédente sur Windows x64</summary>
+
 **VLC consomme moins de CPU sur les 12 passages.** Sur les six duels à 200 images de chaque côté, Sillage utilise **148,2 % de CPU en plus**. Les six autres duels sont indicatifs. VLC y a livré quatre fois 199 images et deux fois 201. Le vert sur le CPU est réservé aux duels à compte égal.
 
 **À 25 images/s**, Sillage livre **2 400 images à temps sur 2 400** et VLC **2 394**. Sur les six lectures incomplètes de cette série distincte, le dernier rappel de VLC manque. Aucun des deux lecteurs n’a présenté d’image avec 40 ms de retard ou plus.
@@ -285,9 +324,31 @@ Les deux modes utilisent la session ouverte. La [série 26](LECTURE-4K.md#série
 
 Les deux lecteurs décodent en logiciel sur le même PC sous Windows 11, sans fenêtre ni son. [Méthode et contrôles](PLATEFORMES.md#essais-sur-pc) · [Temps CPU](mesures/windows-perf-16.jsonl) · [Fluidité mesurée séparément](mesures/windows-retards-16.jsonl) · [Contrôles des pixels de Sillage](mesures/windows-pixels-16.jsonl).
 
+</details>
+
 ### Spark Linux ARM64
 
-**Dernier comparatif en mémoire.** La variante Rust avec [correctif CABAC](PLATEFORMES.md#variante-cabac-du-spark) gagne **8 duels sur 12** et consomme **8,7 % de CPU en moins** que VLC sur l’ensemble des quatre films. Le correctif réduit le CPU de Sillage de **2,8 % en H.264 4K**. Sur ce film, Sillage utilise encore **19,5 % de plus que VLC**. [H.264 4K](mesures/spark-cabac-16.jsonl) · [Trois autres films](mesures/spark-cabac-suite-16.jsonl).
+**Sillage gagne 9 duels sur 12 et consomme 8,8 % de CPU en moins que VLC.** En H.264 4K, il coûte encore **11,9 % de plus**, contre 19,5 % lors de la campagne précédente. Il gagne un des trois passages sur ce film. Les trois lecteurs livrent chacun 2 400 images. Les deux versions Rust n’ont aucun retard de 40 ms. Le retard de VLC n’est pas mesuré dans cette série CPU.
+
+| CPU stabilisé cumulé | Sillage | Sillage CABAC précédent | VLC 3.0.20 | Sillage face à VLC | Duels gagnés face à VLC |
+|---|---:|---:|---:|---:|---:|
+| H.264 1080p | 5,42 s | 🟢 **5,27 s** | 5,29 s | 2,5 % de plus | 2/3 |
+| HEVC 1080p | 5,18 s | 🟢 **5,09 s** | 8,57 s | 39,6 % de moins | 3/3 |
+| H.264 4K | 21,86 s | 22,95 s | 🟢 **19,53 s** | 11,9 % de plus | 1/3 |
+| HEVC 4K | 25,09 s | 🟢 **24,95 s** | 29,72 s | 15,6 % de moins | 3/3 |
+| **Total** | 🟢 **57,55 s** | 58,26 s | 63,11 s | 8,8 % de moins | 9/12 |
+
+| H.264 4K | Sillage | Sillage CABAC précédent | VLC 3.0.20 |
+|---|---:|---:|---:|
+| Première image médiane | 🟢 **199,7 ms** | 274,7 ms | 295,8 ms |
+| Pic de mémoire | 🟢 **284,0 Mio** | 319,3 Mio | 624,9 Mio |
+
+[Mesures des trois lecteurs](mesures/spark-file-16.jsonl) · [Conditions et méthode](PLATEFORMES.md#nouvelle-série-cpu-sur-spark-et-windows-x86-64-v3)
+
+<details>
+<summary>Série précédente avec et sans correctif CABAC</summary>
+
+**Comparatif précédent en mémoire.** La variante Rust avec [correctif CABAC](PLATEFORMES.md#variante-cabac-du-spark) gagne **8 duels sur 12** et consomme **8,7 % de CPU en moins** que VLC sur l’ensemble des quatre films. Le correctif réduit le CPU de Sillage de **2,8 % en H.264 4K**. Sur ce film, Sillage utilise encore **19,5 % de plus que VLC**. [H.264 4K](mesures/spark-cabac-16.jsonl) · [Trois autres films](mesures/spark-cabac-suite-16.jsonl).
 
 | CPU stabilisé cumulé | Sillage avec correctif | Sillage sans correctif | VLC 3.0.20 | Avec correctif face à VLC | Duels gagnés face à VLC |
 |---|---:|---:|---:|---:|---:|
@@ -303,6 +364,8 @@ Les deux lecteurs décodent en logiciel sur le même PC sous Windows 11, sans fe
 | Pic de mémoire | 320,2 Mio | 🟢 **319,8 Mio** | 623,6 Mio |
 
 Les trois lecteurs ont livré 2 400 images chacun. Les deux versions de Sillage n’ont enregistré aucun retard de 40 ms ou plus. Le retard de VLC n’est pas mesuré dans cette série. Le correctif concerne le H.264. Les différences en HEVC reflètent la variabilité des mesures.
+
+</details>
 
 **Série précédente avec profilage de compilation.** Sillage gagne **6 duels sur 12** et fait jeu égal sur un autre. Les douze lectures utilisent 59,73 s de CPU contre 63,03 s pour VLC, soit 5,2 % de moins. En H.264 4K, Sillage utilise **23,7 % de plus** (25,27 s contre 20,43 s). [Relevé des 12 duels](mesures/spark-pgo-16.jsonl). Les tableaux suivants concernent la version sans profilage.
 
