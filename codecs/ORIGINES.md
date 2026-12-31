@@ -1,6 +1,6 @@
 # Décodeurs intégrés à Sillage
 
-Les deux bibliothèques sont des versions locales modifiées. Les versions des paquets indiquent leur base amont. Les manifestes privés utilisent uniquement les bibliothèques, sans les exemples ni leurs dépendances graphiques. L’exemple `annexb` de chaque dossier est un ajout de Sillage. Les 62 fichiers Rust des deux dossiers `src` ont été repris des paquets vérifiés. Les README et les textes MIT et Apache-2.0 de chaque projet sont conservés à l’identique. Les références aux exemples et aux commandes dans ces deux README concernent les dépôts d’origine.
+Les deux bibliothèques sont des versions locales modifiées. Les versions des paquets indiquent leur base amont. Les manifestes privés utilisent uniquement les bibliothèques, sans les exemples ni leurs dépendances graphiques. Les exemples `annexb_avc` et `annexb_hevc` sont des ajouts de Sillage. Les 62 fichiers Rust des deux dossiers `src` ont été repris des paquets vérifiés. Les README et les textes MIT et Apache-2.0 de chaque projet sont conservés à l’identique. Les références aux exemples et aux commandes dans ces deux README concernent les dépôts d’origine.
 
 | Base amont et révision | Empreinte SHA-256 du paquet Cargo |
 |---|---|
@@ -33,7 +33,7 @@ Trois défauts sont corrigés.
 - En H.264, une image dont seule la dernière tranche est intra garde le mouvement de ses autres tranches pour le mode direct des images B suivantes.
 - En H.264, une tranche qui décode à nouveau des macroblocs, comme dans un flux abîmé, les reprend à neuf.
 
-Les tests comparent les noyaux à une écriture directe de la norme ou au calcul par échantillon. `random_slices.rs` décode 124 flux aux données aléatoires couvrant la syntaxe CABAC, avec les empreintes du décodeur précédent. Modifications écrites et mesurées avec Claude Code. Les licences MIT et Apache-2.0 des deux décodeurs restent applicables.
+Les tests comparent les noyaux à une écriture directe de la norme ou au calcul par échantillon. `random_slices.rs` décode 124 flux aux données aléatoires couvrant la syntaxe CABAC, avec les empreintes du décodeur précédent, corrigé du troisième défaut. Modifications écrites et mesurées avec Claude Code. Les licences MIT et Apache-2.0 des deux décodeurs restent applicables.
 
 ## 30 décembre 2026 · Priorité des images H.264
 

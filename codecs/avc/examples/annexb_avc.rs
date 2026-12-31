@@ -4,7 +4,7 @@
 //! check that two builds agree.
 //!
 //! ```sh
-//! cargo run --release -p rust_h264 --example annexb -- FILE THREADS PICTURES
+//! cargo run --release -p rust_h264 --example annexb_avc -- FILE THREADS PICTURES
 //! ```
 #![forbid(unsafe_code)]
 use rust_h264::decoder::{Frame, OrderedDecoder};
@@ -39,7 +39,7 @@ impl Digest {
 fn main() -> Result<(), Box<dyn std::error::Error>> {
     let args: Vec<String> = std::env::args().skip(1).collect();
     let [file, threads, pictures] = args.as_slice() else {
-        return Err("usage: annexb FILE THREADS PICTURES".into());
+        return Err("usage: annexb_avc FILE THREADS PICTURES".into());
     };
     let (threads, pictures): (usize, usize) = (threads.parse()?, pictures.parse()?);
     let data = std::fs::read(file)?;

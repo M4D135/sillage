@@ -20,7 +20,7 @@ case "$mode" in
         ;;
     mac|tv)
         export SILLAGE_PROFILES="$work/camera.profdata"
-        test -s "$SILLAGE_PROFILES"
+        test -s "$SILLAGE_PROFILES" || { echo "Lancer d'abord le mode apprendre" >&2; exit 1; }
         ;;
     *) echo "Mode attendu : apprendre, mac ou tv" >&2; exit 2 ;;
 esac

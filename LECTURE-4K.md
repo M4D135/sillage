@@ -25,7 +25,7 @@ Pour reproduire, utiliser le [programme de lecture Annex B](tools/residus/avc-fl
 
 ## Série 26
 
-Le 2026-12-31, le MacBook Air M5 a lu les mêmes extraits de huit secondes à 25 images/s dans Sillage `538cb9a` et libVLC 3.0.24 arm64. Les deux décodent en logiciel. Le profil de compilation de Sillage vient de passages distincts des mêmes deux sources. Les deux lecteurs ont alterné sur chaque film, avec la session ouverte. [Versions, bibliothèques liées et empreintes](mesures/provenance-26.json)
+Le 2026-12-31, le MacBook Air M5 a lu les mêmes extraits de huit secondes à 25 images/s dans Sillage `538cb9a` et libVLC 3.0.24 arm64. Les deux décodent en logiciel. Le profil de compilation de Sillage vient de passages distincts des mêmes deux sources. Une vérification ultérieure montre qu’il [n’était pas appliqué](PLATEFORMES.md#profil-de-compilation). Les deux lecteurs ont alterné sur chaque film, avec la session ouverte. [Versions, bibliothèques liées et empreintes](mesures/provenance-26.json)
 
 La charge a fortement varié entre les modes. Les essais en mémoire ont coïncidé avec d’autres compilations sur batterie. Le délai a dépassé 40 ms sur 416 des 600 images HEVC 4K, dont 182 sur la dernière lecture. Les trois lectures AVC 4K ont tenu les échéances. Toutes les mesures sont conservées.
 

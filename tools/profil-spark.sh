@@ -20,6 +20,9 @@ neuf() {
     test -x "$llvm" || { echo "Il manque llvm-tools-preview" >&2; exit 1; }
     test ! -e "$1" || { echo "Profil déjà présent : $1" >&2; exit 1; }
 }
+appris() {
+    test -s "$1" || { echo "Lancer d'abord le mode $2, il manque $1" >&2; exit 1; }
+}
 case "$mode" in
     apprendre)
         ff=${3:?exécutable ffmpeg}
@@ -33,7 +36,7 @@ case "$mode" in
         ff=${3:?exécutable ffmpeg}
         qemu=${QEMU:-qemu-x86_64}
         neuf "$work/windows.profdata"
-        test -s "$work/spark.profdata"
+        appris "$work/spark.profdata" apprendre
         for f in "${clips[@]}"; do
             nom=h264
             [[ $f = 264* ]] || nom=hevc
@@ -48,11 +51,11 @@ case "$mode" in
         ;;
     spark)
         export SILLAGE_CPU=cortex-x925 SILLAGE_PROFILES="$work/spark.profdata"
-        test -s "$SILLAGE_PROFILES"
+        appris "$SILLAGE_PROFILES" apprendre
         ;;
     windows-v3)
         export SILLAGE_CPU=x86-64-v3 SILLAGE_PROFILES="$work/windows.profdata"
-        test -s "$SILLAGE_PROFILES"
+        appris "$SILLAGE_PROFILES" apprendre-x86
         args=(--target x86_64-pc-windows-gnu)
         ;;
     *) echo "Mode attendu apprendre, apprendre-x86, spark ou windows-v3" >&2; exit 2 ;;
@@ -79,10 +82,10 @@ case "$mode" in
         ;;
     apprendre-x86)
         # Mêmes options des codecs que dans le lecteur, donc mêmes fonctions
-        cargo build --locked --release "${args[@]}" -p rust_h265 --example annexb
-        cp "$CARGO_TARGET_DIR/x86_64-unknown-linux-musl/release/examples/annexb" "$work/annexb-hevc"
-        cargo build --locked --release "${args[@]}" -p rust_h264 --features dev-internals --example annexb
-        cp "$CARGO_TARGET_DIR/x86_64-unknown-linux-musl/release/examples/annexb" "$work/annexb-h264"
+        cargo build --locked --release "${args[@]}" -p rust_h265 --example annexb_hevc
+        cp "$CARGO_TARGET_DIR/x86_64-unknown-linux-musl/release/examples/annexb_hevc" "$work/annexb-hevc"
+        cargo build --locked --release "${args[@]}" -p rust_h264 --features dev-internals --example annexb_avc
+        cp "$CARGO_TARGET_DIR/x86_64-unknown-linux-musl/release/examples/annexb_avc" "$work/annexb-h264"
         for f in "${clips[@]}"; do
             nom=h264
             [[ $f = 264* ]] || nom=hevc

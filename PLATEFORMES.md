@@ -201,13 +201,13 @@ Les [horodatages](mesures/spark-blocs-retards-16.jsonl) viennent de 24 lectures 
 
 ### Profil de compilation
 
-Les scripts des campagnes précédentes n’appliquaient pas le profil appris. Cargo fait entrer le chemin du pilote de compilation et la cible dans le nom des fonctions. L’apprentissage et la compilation employaient deux pilotes distincts, et LLVM ne signale pas un profil sans correspondance. Avec cette méthode, aucune des 539 fonctions de codec présentes dans l’exécutable du Spark ne retrouve ses compteurs. Les temps publiés restent ceux des exécutables mesurés, seule leur mention d’un profil est inexacte. Le script du Mac avait la même construction. Ses exécutables publiés n’ont pas été contrôlés.
+Les scripts des campagnes précédentes n’appliquaient pas le profil appris. Cargo fait entrer le chemin du pilote de compilation et la cible dans le nom des fonctions. L’apprentissage et la compilation employaient deux pilotes distincts, et LLVM ne signale pas un profil sans correspondance. Avec cette méthode, aucune des 539 fonctions de codec présentes dans l’exécutable du Spark ne retrouve ses compteurs. Les temps publiés restent ceux des exécutables mesurés, seule leur mention d’un profil est inexacte. Le binaire Mac de la [série 26](LECTURE-4K.md#série-26) est dans le même cas, aucune de ses 540 fonctions de codec n’a de compteurs.
 
-Le [pilote actuel](support/profil.rs) fixe l’identifiant de chaque bibliothèque et le format des noms. Les [scripts](tools/profil-commun.sh) affichent le nombre de fonctions sans compteurs après chaque compilation. Il est nul sur le Spark. Sous Windows, seules les fonctions génériques sur un type de la bibliothèque standard restent sans compteurs.
+Le [pilote actuel](support/profil.rs) fixe l’identifiant de chaque bibliothèque et le format des noms. Les [scripts](tools/profil-commun.sh) affichent le nombre de fonctions sans compteurs après chaque compilation. Il est nul sur le Spark. Sur le Mac, il ne reste que des fonctions inutilisées, retirées du programme d’apprentissage par l’éditeur de liens. Sous Windows, seules les fonctions génériques sur un type de la bibliothèque standard restent sans compteurs.
 
 ### Reproduire la série
 
-Sur Ubuntu ARM64 avec Rust 1.96.1 et `llvm-tools-preview`, `$sources` désigne le dossier de `neige.webm` et `chicago.webm`, dont le [script des extraits](tools/profil-extraits.sh) vérifie les empreintes. Les quatre extraits d’apprentissage, en 1080p et en 4K, prennent d’autres plans que les mesures. Le profil Windows demande aussi la cible `x86_64-unknown-linux-musl` et `qemu-x86_64` avec AVX2, dont la variable `QEMU` peut donner le chemin. Les deux codecs s’y exécutent seuls, grâce à leur exemple `annexb`.
+Sur Ubuntu ARM64 avec Rust 1.96.1 et `llvm-tools-preview`, `$sources` désigne le dossier de `neige.webm` et `chicago.webm`, dont le [script des extraits](tools/profil-extraits.sh) vérifie les empreintes. Les quatre extraits d’apprentissage, en 1080p et en 4K, prennent d’autres plans que les mesures. Le profil Windows demande aussi la cible `x86_64-unknown-linux-musl` et `qemu-x86_64` avec AVX2, dont la variable `QEMU` peut donner le chemin. Les deux codecs s’y exécutent seuls, grâce aux exemples `annexb_avc` et `annexb_hevc`.
 
 ```sh
 bash tools/profil-spark.sh apprendre "$work" "$ffmpeg" "$sources"
@@ -227,4 +227,4 @@ python3 -B tools/retards/bilan-linux.py --blocs
 
 Sur le Spark, 303 tests AVC, 282 tests HEVC, 181 tests du lecteur et du banc et les cinq contrôles du paquet réussissent. Les quatre films gardent leurs pixels et leurs dates. Les tests des codecs réussissent aussi en x86-64 et en x86-64-v3 sous QEMU, avec et sans AVX2, soit 1 815 exécutions. Ils comparent chaque noyau à une écriture directe de la norme ou au calcul par échantillon. Sur le Mac M5, les mêmes tests des codecs, 184 tests du lecteur et les quatre films réussissent également.
 
-Aucun temps n’est encore mesuré sur un PC ni sur un Mac avec cette version. QEMU ne permet pas d’estimer un temps de calcul.
+Sur les 48 premières images de chaque film, le décodage x86-64-v3 exécute [59 à 60 % d’instructions en moins](mesures/x86-instructions-16.json) en H.264 et 44 à 45 % en HEVC que la révision ccd7496, pour des images identiques. Un nombre d’instructions relevé sous QEMU n’est pas un temps de calcul. Aucun temps n’est encore mesuré sur un PC ni sur un Mac avec cette version.

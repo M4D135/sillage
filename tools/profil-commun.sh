@@ -1,8 +1,9 @@
 # À charger avec source, commun à profil-films.sh et profil-spark.sh.
 # Un profil sans correspondance ne produit aucune erreur. Compter les fonctions
-# qu'il ne couvre pas, zéro attendu. Une autre cible que celle de
-# l'apprentissage perd seulement les fonctions génériques sur un type de la
-# bibliothèque standard.
+# qu'il ne couvre pas : zéro sous Linux. Sur Mac, l'éditeur de liens retire du
+# programme d'apprentissage les fonctions inutilisées, qui restent sans
+# compteurs. Une autre cible que celle de l'apprentissage perd les fonctions
+# génériques sur un type de la bibliothèque standard.
 compiler_avec_profil() {
     local log=$1 c
     shift

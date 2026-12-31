@@ -58,7 +58,8 @@
     "mesures/spark-cabac-duo-16.jsonl": "965169573aa03d2abc96a058f4f3e132849e28bf7be9b375ea5e2f5c0701433a",
     "mesures/spark-cabac-suite-16.jsonl": "11938af21a70ab1cebd38cddcae92b480d1c4accaef2da438f5a1bde8216618f",
     "mesures/spark-blocs-perf-16.jsonl": "61f74c662533a6aa231a80316702fd2c8af7a6d92998565dd3ebdff2fe149211",
-    "mesures/spark-blocs-retards-16.jsonl": "ff42bb71a1827f98576a63499110e9ffd10a0e8e1815437694ef6b4488cd272d"
+    "mesures/spark-blocs-retards-16.jsonl": "ff42bb71a1827f98576a63499110e9ffd10a0e8e1815437694ef6b4488cd272d",
+    "mesures/x86-instructions-16.json": "96deed8c3a74d134c6eaf57a1cc81b9b65d556e77b7a12c3ad2df84870056dce"
   },
   "windows_comparison": {
     "source": "0dd12cb3f6f6a9291ad6c4d7610a95b9053abf99",
