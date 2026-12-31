@@ -94,8 +94,6 @@ pub(crate) struct SliceContext<'a, P: Pixel = u8> {
     pub mv_store_l0: &'a mut [[i16; 2]],
     pub mv_store_l1: &'a mut [[i16; 2]],
     pub ref_idx_store_l0: &'a mut [i8],
-    pub ref_poc_store_l0: &'a mut [i32],
-    pub ref_poc_store_l1: &'a mut [i32],
     pub ref_idx_store_l1: &'a mut [i8],
 
     // Per-4x4-block absolute MVD for CABAC only, saturated at 255.
@@ -104,6 +102,7 @@ pub(crate) struct SliceContext<'a, P: Pixel = u8> {
 
     // Per-MB deblocking / neighbor info
     pub mb_info: &'a mut [crate::deblock::MbInfo],
+    pub ref_keys: &'a mut crate::deblock::RefKeys,
 
     // Per-4x4-block intra prediction modes
     pub i4x4_modes: &'a mut [u8],
@@ -1540,53 +1539,42 @@ impl<P: Pixel> SliceContext<'_, P> {
         }
     }
 
-    ///
-    /// Called once after the MB loop completes, covering MBs `first_mb..last_mb`.
-    /// Fill the deblocking info of MBs `first_mb..last_mb` (the per-MB part
-    /// of finalizing a slice; [`fill_ref_poc_table`](Self::fill_ref_poc_table)
-    /// is the rest). Each MB depends only on its
-    /// own decoded data and the slice's reference lists, so this can run
-    /// incrementally as MB rows complete.
+    /// Fill the deblocking info of MBs `first_mb..last_mb`, which temporal
+    /// direct prediction from this picture reads as well. Each MB depends
+    /// only on its own decoded data and the slice's reference lists, so this
+    /// can run incrementally as MB rows complete.
     pub(crate) fn finalize_mb_info_range(
         &mut self,
         first_mb: usize,
         last_mb: usize,
         sp: &SliceParams,
     ) {
-        use crate::deblock::{coded_blocks, RefKey};
+        use crate::deblock::{coded_blocks, RefKey, Reference, Refs};
         /// Key of each reference index of a list, the unused one (-1) first.
         type Keys = [RefKey; 65];
-        let key_table = |list: &[Arc<DecodedPicture>], key: &dyn Fn(usize) -> Option<i32>| {
-            let mut keys: Keys = [RefKey::of(-1); 65];
-            keys[0] = RefKey::UNUSED;
-            for (i, slot) in keys[1..].iter_mut().enumerate().take(2 * list.len()) {
-                if let Some(poc) = key(i) {
-                    *slot = RefKey::of(poc);
+        let ref_keys = &mut *self.ref_keys;
+        let missing = ref_keys.key(Reference::MISSING);
+        let mut key_table =
+            |list: &[Arc<DecodedPicture>], reference: &dyn Fn(usize) -> Option<Reference>| {
+                let mut keys: Keys = [missing; 65];
+                keys[0] = RefKey::UNUSED;
+                for (i, slot) in keys[1..].iter_mut().enumerate().take(2 * list.len()) {
+                    if let Some(reference) = reference(i) {
+                        *slot = ref_keys.key(reference);
+                    }
                 }
-            }
-            keys
-        };
+                keys
+            };
         // Identity of the referenced picture for the deblocking bS
-        let frame_keys = |list: &[Arc<DecodedPicture>]| {
+        let mut frame_keys = |list: &[Arc<DecodedPicture>]| {
             key_table(list, &|i| {
                 let pic = list.get(i)?;
-                Some(if self.field_pic_flag {
+                Some(Reference::of(if self.field_pic_flag {
                     // Both fields of a frame can share a POC
                     crate::mv_pred::field_ref_key(pic)
                 } else {
                     pic.pic_order_cnt
-                })
-            })
-        };
-        // An MBAFF field MB references fields: ref_idx k is the field of
-        // parity (MB parity) ^ (k & 1) of frame entry k / 2, told apart by
-        // its field POC and parity.
-        let field_keys = |list: &[Arc<DecodedPicture>], mb_parity: usize| {
-            key_table(list, &|i| {
-                let pic = list.get(i / 2)?;
-                let parity = mb_parity ^ (i & 1);
-                let poc = pic.field_poc[parity].wrapping_mul(2);
-                Some(poc.wrapping_add(parity as i32))
+                }))
             })
         };
         // An unused list is empty: all its indices are -1
@@ -1596,7 +1584,16 @@ impl<P: Pixel> SliceContext<'_, P> {
             (_, true) => [sp.ref_pic_list_l0, sp.ref_pic_list_l1],
             _ => [none, none],
         };
-        let frame_keys = lists.map(frame_keys);
+        let frame_keys = lists.map(&mut frame_keys);
+        // An MBAFF field MB references fields: ref_idx k is the field of
+        // parity (MB parity) ^ (k & 1) of frame entry k / 2.
+        let mut field_keys = |list: &[Arc<DecodedPicture>], mb_parity: usize| {
+            key_table(list, &|i| {
+                let pic = list.get(i / 2)?;
+                let parity = mb_parity ^ (i & 1);
+                Some(Reference::field(pic.pic_order_cnt, pic.field_poc, parity))
+            })
+        };
         let field_keys = self
             .mbaff
             .then(|| [0, 1].map(|parity| lists.map(|list| field_keys(list, parity))));
@@ -1617,68 +1614,15 @@ impl<P: Pixel> SliceContext<'_, P> {
             for (refs, (keys, indices)) in info.refs.iter_mut().zip(keys.iter().zip(indices)) {
                 // All four blocks of a quadrant have the same reference
                 let indices = &indices.as_chunks::<16>().0[mi];
-                *refs = [0, 4, 8, 12].map(|b| {
+                *refs = Refs::new([0, 4, 8, 12].map(|b| {
                     let slot = usize::try_from(i32::from(indices[b]) + 1).unwrap_or(0);
                     keys[slot.min(keys.len() - 1)]
-                });
+                }));
             }
-            let same = |refs: &[RefKey; 4]| refs.iter().all(|&r| r == refs[0]);
-            info.uniform = info.refs.iter().all(same)
+            info.uniform = info.refs.iter().all(|refs| refs.same())
                 && one_mv(&self.mv_store_l0.as_chunks::<16>().0[mi])
                 && one_mv(&self.mv_store_l1.as_chunks::<16>().0[mi]);
             info.coded = coded_blocks(&self.nc_luma.as_chunks::<16>().0[mi], info.is_8x8dct);
-        }
-    }
-
-    /// Build the per-block reference POC table for temporal direct mode
-    /// (spec 8.4.1.2.3) from this slice's L0 list.
-    /// Fill the per-block reference frame POCs of MBs `from..to` (this
-    /// slice). A field MB's ref_idx addresses fields, two per frame entry.
-    pub(crate) fn fill_ref_poc_table(&mut self, from: usize, to: usize, sp: &SliceParams) {
-        let l0_list = if sp.is_p_slice {
-            sp.ref_pic_list
-        } else {
-            sp.ref_pic_list_l0
-        };
-        let to = to.min(self.ref_poc_store_l0.len() / 16);
-        if to <= from {
-            return;
-        }
-        if !self.mbaff {
-            // Without MBAFF parity remapping, the filter already computed
-            // exactly these reference identities, including field pictures.
-            let stores = [&mut *self.ref_poc_store_l0, &mut *self.ref_poc_store_l1];
-            for (list, store) in stores.into_iter().enumerate() {
-                let mbs = &mut store.as_chunks_mut::<16>().0[from..to];
-                for (pocs, info) in mbs.iter_mut().zip(&self.mb_info[from..to]) {
-                    for (quadrant, key) in pocs.chunks_exact_mut(4).zip(info.refs[list]) {
-                        quadrant.fill(key.poc());
-                    }
-                }
-            }
-            return;
-        }
-        for mb in from..to {
-            let shift = (self.mbaff && self.mb_field_decoding[mb / 2]) as usize;
-            for i in mb * 16..mb * 16 + 16 {
-                // A field picture's references are fields, told apart by
-                // parity as well as POC (both fields may share a POC)
-                let field_pic = self.field_pic_flag;
-                let frame_poc = |list: &[Arc<DecodedPicture>], ri: i8| {
-                    (ri >= 0)
-                        .then(|| list.get(ri as usize >> shift))
-                        .flatten()
-                        .map_or(-1, |p| {
-                            if field_pic {
-                                crate::mv_pred::field_ref_key(p)
-                            } else {
-                                p.pic_order_cnt
-                            }
-                        })
-                };
-                self.ref_poc_store_l0[i] = frame_poc(l0_list, self.ref_idx_store_l0[i]);
-                self.ref_poc_store_l1[i] = frame_poc(sp.ref_pic_list_l1, self.ref_idx_store_l1[i]);
-            }
         }
     }
 }

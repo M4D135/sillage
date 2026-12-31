@@ -7,6 +7,7 @@ use alloc::collections::BTreeSet;
 use alloc::sync::Arc;
 use alloc::vec::Vec;
 
+use crate::deblock::{MbInfo, RefKeys};
 use crate::nal::NalUnitType;
 use crate::once::OnceLock;
 use crate::picture_sync::{RowProgress, SharedPlane};
@@ -40,11 +41,10 @@ pub struct Motion {
     pub mv_l0: Vec<[i16; 2]>,
     /// Per-4x4-block L0 reference indices.
     pub ref_idx_l0: Vec<i8>,
-    /// Per-4x4-block POC of the L0 reference picture used (for temporal direct mode mapping).
-    pub ref_poc_l0: Vec<i32>,
-    /// Per-4x4-block POC of the L1 reference frame used (temporal direct
-    /// mode maps it into the current L0 list when L0 is unused).
-    pub ref_poc_l1: Vec<i32>,
+    /// The MBs, whose reference keys temporal direct mode maps into the
+    /// current L0 list by the POC that `ref_keys` has for them.
+    pub(crate) mb_info: Vec<MbInfo>,
+    pub(crate) ref_keys: RefKeys,
     /// Per-4x4-block L1 motion vectors (for spatial direct co-located L1 check).
     pub mv_l1: Vec<[i16; 2]>,
     /// Per-4x4-block L1 reference indices (for spatial direct co-located L1 check).
@@ -56,14 +56,22 @@ pub struct Motion {
 }
 
 impl Motion {
+    /// POC of the picture that 4x4 block `block` refers to in list `list`, as
+    /// `Reference::poc` has it: -1 if it doesn't use that list.
+    pub(crate) fn ref_poc(&self, list: usize, block: usize) -> i32 {
+        self.mb_info.get(block / 16).map_or(-1, |mb| {
+            self.ref_keys.poc(mb.refs[list].quadrant(block % 16 / 4))
+        })
+    }
+
     /// Motion data for a picture whose content is unknown (all blocks intra).
     fn unavailable(total_mbs: usize) -> Self {
         let n = total_mbs * 16;
         Self {
             mv_l0: vec![[0; 2]; n],
             ref_idx_l0: vec![-1; n],
-            ref_poc_l0: vec![-1; n],
-            ref_poc_l1: vec![-1; n],
+            mb_info: vec![MbInfo::default(); total_mbs],
+            ref_keys: RefKeys::default(),
             mv_l1: vec![[0; 2]; n],
             ref_idx_l1: vec![-1; n],
             mb_field: Vec::new(),
@@ -1621,7 +1629,7 @@ mod tests {
         };
         let (pic, mut writer) = DecodedPicture::new_in_progress(meta, true);
         let mut motion = Motion::unavailable(6);
-        let mut mbs = MbRows::new(6, false);
+        let mut mbs = MbRows::new(6);
         mbs.grow(6);
         // L0 wins if present, including a nonzero reference. L1 is only
         // selected when L0 is unavailable. Interior blocks must not leak.

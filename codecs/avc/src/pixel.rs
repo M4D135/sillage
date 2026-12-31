@@ -11,6 +11,7 @@
 
 use crate::dpb::{ChromaRef, DecodedPicture};
 use crate::inter_pred;
+use crate::simd::{self, EdgeLimits};
 
 /// A sample of one bit depth.
 pub(crate) trait Pixel:
@@ -91,25 +92,23 @@ pub(crate) trait Pixel:
     );
     fn weighted_bi_implicit(a: &[Self], b: &[Self], out: &mut [Self], w0: i32, w1: i32);
 
-    /// 16 lines of 8 samples across a vertical edge, as lanes (see
-    /// `simd::scalar::load_edge_lines_v`); offsets in samples.
-    fn load_edge_lines_v(plane: &[u8], base: usize, stride: usize) -> [[Self; 16]; 8];
-    fn store_edge_lines_v(plane: &mut [u8], base: usize, stride: usize, s: &[[Self; 16]; 8]);
-    /// Deblocking of 16 lines across an edge; `alpha`, `beta` and `tc0`
-    /// already scaled to the bit depth.
-    fn deblock_luma_lines(
-        s: &mut [[Self; 16]; 8],
-        bs: &[i8; 16],
-        tc0: &[i8; 16],
-        alpha: i32,
-        beta: i32,
+    /// Deblock the 16 lines of a luma edge; see `simd::scalar::luma_edge`.
+    fn deblock_luma_edge<const VERTICAL: bool, const STRONG: bool>(
+        plane: &mut [u8],
+        off: usize,
+        stride: usize,
+        limits: EdgeLimits,
+        tc: [u8; 4],
     );
-    fn deblock_chroma_lines(
-        s: &mut [[Self; 16]; 8],
-        bs: &[i8; 16],
-        tc0: &[i8; 16],
-        alpha: i32,
-        beta: i32,
+    /// Deblock 8 lines of an edge in both chroma planes; see
+    /// `simd::scalar::chroma_edges`.
+    fn deblock_chroma_edges<const VERTICAL: bool, const STRONG: bool>(
+        u: &mut [u8],
+        v: &mut [u8],
+        off: usize,
+        stride: usize,
+        limits: [EdgeLimits; 2],
+        tc: [[u8; 4]; 2],
     );
 }
 
@@ -216,32 +215,25 @@ impl Pixel for u8 {
         inter_pred::weighted_bi_implicit(a, b, out, w0, w1);
     }
     #[inline(always)]
-    fn load_edge_lines_v(plane: &[u8], base: usize, stride: usize) -> [[Self; 16]; 8] {
-        crate::simd::load_edge_lines_v(plane, base, stride)
-    }
-    #[inline(always)]
-    fn store_edge_lines_v(plane: &mut [u8], base: usize, stride: usize, s: &[[Self; 16]; 8]) {
-        crate::simd::store_edge_lines_v(plane, base, stride, s);
-    }
-    #[inline(always)]
-    fn deblock_luma_lines(
-        s: &mut [[Self; 16]; 8],
-        bs: &[i8; 16],
-        tc0: &[i8; 16],
-        alpha: i32,
-        beta: i32,
+    fn deblock_luma_edge<const VERTICAL: bool, const STRONG: bool>(
+        plane: &mut [u8],
+        off: usize,
+        stride: usize,
+        limits: EdgeLimits,
+        tc: [u8; 4],
     ) {
-        crate::simd::deblock_luma_lines(s, bs, tc0, alpha, beta);
+        simd::deblock_luma_edge::<VERTICAL, STRONG>(plane, off, stride, limits, tc);
     }
     #[inline(always)]
-    fn deblock_chroma_lines(
-        s: &mut [[Self; 16]; 8],
-        bs: &[i8; 16],
-        tc0: &[i8; 16],
-        alpha: i32,
-        beta: i32,
+    fn deblock_chroma_edges<const VERTICAL: bool, const STRONG: bool>(
+        u: &mut [u8],
+        v: &mut [u8],
+        off: usize,
+        stride: usize,
+        limits: [EdgeLimits; 2],
+        tc: [[u8; 4]; 2],
     ) {
-        crate::simd::deblock_chroma_lines(s, bs, tc0, alpha, beta);
+        simd::deblock_chroma_edges::<VERTICAL, STRONG>(u, v, off, stride, limits, tc);
     }
 }
 
@@ -348,28 +340,23 @@ impl Pixel for u16 {
     fn weighted_bi_implicit(a: &[Self], b: &[Self], out: &mut [Self], w0: i32, w1: i32) {
         inter_pred::weighted_bi_implicit_px(a, b, out, w0, w1);
     }
-    fn load_edge_lines_v(plane: &[u8], base: usize, stride: usize) -> [[Self; 16]; 8] {
-        crate::simd::scalar::load_edge_lines_v(plane, base, stride)
-    }
-    fn store_edge_lines_v(plane: &mut [u8], base: usize, stride: usize, s: &[[Self; 16]; 8]) {
-        crate::simd::scalar::store_edge_lines_v(plane, base, stride, s);
-    }
-    fn deblock_luma_lines(
-        s: &mut [[Self; 16]; 8],
-        bs: &[i8; 16],
-        tc0: &[i8; 16],
-        alpha: i32,
-        beta: i32,
+    fn deblock_luma_edge<const VERTICAL: bool, const STRONG: bool>(
+        plane: &mut [u8],
+        off: usize,
+        stride: usize,
+        limits: EdgeLimits,
+        tc: [u8; 4],
     ) {
-        crate::simd::scalar::deblock_luma_lines(s, bs, tc0, alpha, beta);
+        simd::scalar::luma_edge::<Self, VERTICAL, STRONG>(plane, off, stride, limits, tc);
     }
-    fn deblock_chroma_lines(
-        s: &mut [[Self; 16]; 8],
-        bs: &[i8; 16],
-        tc0: &[i8; 16],
-        alpha: i32,
-        beta: i32,
+    fn deblock_chroma_edges<const VERTICAL: bool, const STRONG: bool>(
+        u: &mut [u8],
+        v: &mut [u8],
+        off: usize,
+        stride: usize,
+        limits: [EdgeLimits; 2],
+        tc: [[u8; 4]; 2],
     ) {
-        crate::simd::scalar::deblock_chroma_lines(s, bs, tc0, alpha, beta);
+        simd::scalar::chroma_edges::<Self, VERTICAL, STRONG>(u, v, off, stride, limits, tc);
     }
 }

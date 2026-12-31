@@ -41,6 +41,24 @@ pub use x86::*;
 
 pub(crate) use transform::{add_dc, add_dct4, add_dct8};
 
+/// What tells a block edge from one of the picture itself (spec 8.7.2.2), in
+/// 8-bit units: a line is filtered up to these differences.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct EdgeLimits {
+    /// Largest `|p0 - q0|`: alpha - 1.
+    pub gap: u8,
+    /// Largest `|p1 - p0|` and `|q1 - q0|`: beta - 1.
+    pub step: u8,
+}
+
+impl EdgeLimits {
+    /// alpha and beta for samples `P`.
+    fn scaled<P: crate::pixel::Pixel>(self) -> (i32, i32) {
+        let scale = |most: u8| (i32::from(most) + 1) << (P::BIT_DEPTH - 8);
+        (scale(self.gap), scale(self.step))
+    }
+}
+
 /// Tell the processor that `lines` cache lines of `src`, `stride` bytes
 /// apart from `at` on, will be read soon. Lines outside `src` are left out.
 #[inline(always)]
@@ -71,6 +89,7 @@ pub(crate) fn prefetch(src: &[u8], at: usize, stride: usize, lines: usize) {
 
 #[cfg(test)]
 mod tests {
+    use super::EdgeLimits;
     use alloc::format;
     use alloc::string::String;
     use alloc::vec::Vec;
@@ -183,64 +202,6 @@ mod tests {
                 check("bi_pred_avg", &|o| super::bi_pred_avg(&a, &b, o), &|o| {
                     s::bi_pred_avg(&a, &b, o)
                 });
-            }
-            // Edge transposes: 16 rows of 8 bytes at a random stride, and
-            // back (as a filter would write them)
-            let stride = 8 + (seed % 24) as usize;
-            let plane = random_bytes(&mut seed, 15 * stride + 8 + 3);
-            let base = (seed % 4) as usize;
-            let lanes: [[u8; 16]; 8] = super::load_edge_lines_v(&plane, base, stride);
-            assert_eq!(
-                lanes,
-                s::load_edge_lines_v(&plane, base, stride),
-                "load round={round}"
-            );
-            let mut changed = lanes;
-            for row in changed.iter_mut() {
-                for v in row.iter_mut() {
-                    *v = v.wrapping_mul(7).wrapping_add(3);
-                }
-            }
-            let (mut a, mut b) = (plane.clone(), plane.clone());
-            super::store_edge_lines_v(&mut a, base, stride, &changed);
-            s::store_edge_lines_v(&mut b, base, stride, &changed);
-            assert_eq!(a, b, "store round={round}");
-            // Deblocking kernels on random lines and parameters
-            let lines: [[u8; 16]; 8] =
-                core::array::from_fn(|_| random_bytes(&mut seed, 16).try_into().unwrap());
-            let bs: [i8; 16] = core::array::from_fn(|_| (random_bytes(&mut seed, 1)[0] % 5) as i8);
-            let tc0: [i8; 16] = core::array::from_fn(|i| {
-                if bs[i] < 4 {
-                    (random_bytes(&mut seed, 1)[0] % 26) as i8
-                } else {
-                    0
-                }
-            });
-            let alpha = random_bytes(&mut seed, 1)[0] as i32;
-            let beta = (random_bytes(&mut seed, 1)[0] % 19) as i32;
-            for luma in [true, false] {
-                let (mut a, mut b) = (lines, lines);
-                if luma {
-                    super::deblock_luma_lines(&mut a, &bs, &tc0, alpha, beta);
-                    s::deblock_luma_lines(&mut b, &bs, &tc0, alpha, beta);
-                } else {
-                    super::deblock_chroma_lines(&mut a, &bs, &tc0, alpha, beta);
-                    s::deblock_chroma_lines(&mut b, &bs, &tc0, alpha, beta);
-                }
-                assert_eq!(a, b, "deblock luma={luma} round={round}");
-            }
-            // In addition to random mixtures, exercise every normal
-            // strength with active lanes and one optional strong lane.
-            for strong in [None, Some(round as usize % 16)] {
-                let mut strengths = core::array::from_fn(|i| (i % 4) as i8);
-                if let Some(i) = strong {
-                    strengths[i] = 4;
-                }
-                let mut v = lanes.map(|row| row.map(|x| 100 + (x & 15)));
-                let mut reference = v;
-                super::deblock_luma_lines(&mut v, &strengths, &tc0, 32, 16);
-                s::deblock_luma_lines(&mut reference, &strengths, &tc0, 32, 16);
-                assert_eq!(v, reference, "luma bS={strengths:?}");
             }
             // Chroma bilinear: every block size, fractions, a plane whose
             // last row ends exactly where the block's reads do
@@ -480,35 +441,66 @@ mod tests {
         }
     }
 
-    /// Filter an edge at the start of `planes` (the first one alone for luma)
-    /// with the active backend and with `scalar`, and compare whole planes so
-    /// that stray writes show up too.
-    fn check_edge<const VERTICAL: bool>(
+    /// Filter an edge of `planes` with the active backend and with `scalar`,
+    /// and compare whole planes so that stray writes show up too. A luma edge
+    /// is in the first plane and has the first limits and `tc`. Returns
+    /// whether the filter changed anything.
+    fn check_edge<const VERTICAL: bool, const STRONG: bool>(
         luma: bool,
-        planes: [Vec<u8>; 2],
-        stride: usize,
-        (bs, tc0): (u128, u128),
-        (alpha, beta): (i32, i32),
-    ) {
+        planes: &[Vec<u8>; 2],
+        (off, stride): (usize, usize),
+        limits: [EdgeLimits; 2],
+        tc: [[u8; 4]; 2],
+    ) -> bool {
         use super::scalar as s;
-        let (mut got, mut want) = (planes.clone(), planes);
+        let (mut got, mut want) = (planes.clone(), planes.clone());
         let ([gu, gv], [wu, wv]) = (&mut got, &mut want);
         if luma {
-            super::deblock_luma_edge::<VERTICAL>(gu, stride, bs, tc0, alpha, beta);
-            s::deblock_luma_edge::<VERTICAL>(wu, stride, bs, tc0, alpha, beta);
+            let (limits, tc) = (limits[0], tc[0]);
+            super::deblock_luma_edge::<VERTICAL, STRONG>(gu, off, stride, limits, tc);
+            s::deblock_luma_edge::<VERTICAL, STRONG>(wu, off, stride, limits, tc);
         } else {
-            super::deblock_chroma_pair::<VERTICAL>(gu, gv, stride, bs, tc0, alpha, beta);
-            s::deblock_chroma_pair::<VERTICAL>(wu, wv, stride, bs, tc0, alpha, beta);
+            super::deblock_chroma_edges::<VERTICAL, STRONG>(gu, gv, off, stride, limits, tc);
+            s::deblock_chroma_edges::<VERTICAL, STRONG>(wu, wv, off, stride, limits, tc);
         }
         assert_eq!(
             got, want,
-            "vertical={VERTICAL} luma={luma} bs={bs:032x} tc0={tc0:032x} a={alpha} b={beta}"
+            "vertical={VERTICAL} strong={STRONG} luma={luma} off={off} stride={stride} \
+             limits={limits:?} tc={tc:?}"
         );
+        want != *planes
     }
 
-    /// The kernels that deblock in place match `scalar` at random strides, on
-    /// samples on both sides of every threshold, with one strength for the
-    /// edge, one per 4 lines or one per line.
+    /// [`check_edge`] for kind 0 to 7: bit 0 is `VERTICAL`, bit 1 `STRONG`,
+    /// bit 2 `luma`.
+    fn check_edge_kind(
+        kind: usize,
+        planes: &[Vec<u8>; 2],
+        place: (usize, usize),
+        limits: [EdgeLimits; 2],
+        tc: [[u8; 4]; 2],
+    ) -> bool {
+        let luma = kind & 4 != 0;
+        match kind & 3 {
+            0 => check_edge::<false, false>(luma, planes, place, limits, tc),
+            1 => check_edge::<true, false>(luma, planes, place, limits, tc),
+            2 => check_edge::<false, true>(luma, planes, place, limits, tc),
+            _ => check_edge::<true, true>(luma, planes, place, limits, tc),
+        }
+    }
+
+    /// Samples p1 to p`reach` and q0 to q`reach`, and lines of an edge.
+    fn edge_extent(kind: usize) -> (usize, usize) {
+        if kind & 4 != 0 {
+            (4, 16)
+        } else {
+            (2, 8)
+        }
+    }
+
+    /// The kernels that deblock in place match `scalar` for all their limits,
+    /// at any place, alignment and stride. The samples of half of the edges
+    /// are noise, those of the others are within 1 of the limits.
     #[test]
     fn edges_in_place_match_scalar() {
         let mut seed = 0x0026_DEB1_0C4B_51A6u64;
@@ -518,45 +510,133 @@ mod tests {
             seed ^= seed << 17;
             (seed >> 32) as usize % m
         };
-        for round in 0..20_000 {
-            let (luma, vertical) = (round % 2 == 0, round % 4 < 2);
-            let (reach, lines) = if luma { (4, 16) } else { (2, 8) };
+        let mut changed = [0; 8];
+        for round in 0..40_000 {
+            let kind = round % 8;
+            let (reach, lines) = edge_extent(kind);
+            let vertical = kind & 1 != 0;
             let (cols, rows) = if vertical {
                 (2 * reach, lines)
             } else {
                 (lines, 2 * reach)
             };
             // The last sample of the edge is often the last of the plane
-            let stride = cols + next(20);
-            let len = (rows - 1) * stride + cols + next(3);
-            let (level, noise, step) = (next(256), 1 + next(24), next(80));
-            let planes = core::array::from_fn(|_| {
+            let (stride, start) = (cols + next(20), next(40));
+            let len = start + (rows - 1) * stride + cols + next(3);
+            // Those of the standard, or any
+            let most = [[255, 18], [255, 255]][next(2)];
+            let limits: [EdgeLimits; 2] = core::array::from_fn(|_| {
+                let [gap, step] = most.map(|m| next(m) as u8);
+                EdgeLimits { gap, step }
+            });
+            let tc =
+                core::array::from_fn(|_| core::array::from_fn(|_| next(27) as u8 * next(2) as u8));
+            let mut planes: [Vec<u8>; 2] = core::array::from_fn(|_| {
+                let (level, noise, step) = (next(256), 1 + next(24), next(80));
                 let samples = (0..len).map(|i| {
-                    let across = if vertical { i % stride } else { i / stride };
+                    let at = i.wrapping_sub(start);
+                    let across = if vertical { at % stride } else { at / stride };
                     let v = level + next(noise) + if across < reach { step } else { 40 };
                     v.saturating_sub(50).min(255) as u8
                 });
                 samples.collect()
             });
-            let (mut bs, mut tc0) = ([0u8; 16], [0u8; 16]);
-            for run in bs.chunks_mut([16, 4, 1][next(3)]) {
-                run.fill(next(5) as u8);
+            if round % 16 < 8 {
+                for (plane, limits) in planes.iter_mut().zip(limits) {
+                    let [gap, step] = [limits.gap, limits.step].map(usize::from);
+                    for line in 0..lines {
+                        // A difference of about `limit` either way, or a small one
+                        let mut about = |limit: usize| {
+                            let size = [limit + next(3), 1 + next(4)][usize::from(next(4) == 0)];
+                            let size = size as i32 - 1;
+                            [size, -size][next(2)]
+                        };
+                        let gap = [gap, (gap + 1) / 4 + 1][usize::from(about(0) > 0)];
+                        let across = about(gap);
+                        let sides: [i32; 6] = core::array::from_fn(|_| about(step));
+                        let p0 = next(256) as i32;
+                        let q0 = p0 + across;
+                        // p3 to q3, or p1 to q1
+                        let line_samples = [
+                            p0 + sides[4],
+                            p0 + sides[2],
+                            p0 + sides[0],
+                            p0,
+                            q0,
+                            q0 + sides[1],
+                            q0 + sides[3],
+                            q0 + sides[5],
+                        ];
+                        for k in 0..2 * reach {
+                            let at = if vertical {
+                                line * stride + k
+                            } else {
+                                k * stride + line
+                            };
+                            plane[start + at] = line_samples[4 - reach + k].clamp(0, 255) as u8;
+                        }
+                    }
+                }
             }
-            tc0.fill_with(|| next(26) as u8);
-            let params = (u128::from_le_bytes(bs), u128::from_le_bytes(tc0));
-            // Mostly the betas of the standard, 18 at most
-            let betas = [19, 19, 256][next(3)];
-            let limits = (next(256) as i32, next(betas) as i32);
-            if vertical {
-                check_edge::<true>(luma, planes, stride, params, limits);
-            } else {
-                check_edge::<false>(luma, planes, stride, params, limits);
+            let off = start + reach * if vertical { 1 } else { stride };
+            changed[kind] += usize::from(check_edge_kind(kind, &planes, (off, stride), limits, tc));
+        }
+        assert!(changed.iter().all(|&n| n > 1500), "{changed:?}");
+    }
+
+    /// An edge that is not entirely in the plane is left alone, as with any
+    /// step between its samples or its lines that is out of proportion.
+    #[test]
+    fn edges_past_the_plane_are_left_alone() {
+        let limits = [EdgeLimits {
+            gap: 255,
+            step: 255,
+        }; 2];
+        let tc = [[26; 4]; 2];
+        for kind in 0..8 {
+            let (reach, lines) = edge_extent(kind);
+            for stride in [16, 23] {
+                let (across, along) = if kind & 1 != 0 {
+                    (1, stride)
+                } else {
+                    (stride, 1)
+                };
+                let off = reach * across + 3;
+                let last = off + (reach - 1) * across + (lines - 1) * along;
+                let plane = |len: usize| -> Vec<u8> { (0..len).map(|i| (i * 7) as u8).collect() };
+                let place = (off, stride);
+                let whole = [plane(last + 1), plane(last + 1)];
+                assert!(check_edge_kind(kind, &whole, place, limits, tc));
+                // One sample short in either plane, or much more
+                for len in [last, last - 1, off, 1, 0] {
+                    let mut short = [plane(len), plane(last + 1)];
+                    assert!(!check_edge_kind(kind, &short, place, limits, tc));
+                    if kind & 4 == 0 {
+                        short.reverse();
+                        assert!(!check_edge_kind(kind, &short, place, limits, tc));
+                    }
+                }
+                // No room before q0
+                let place = (reach * across - 1, stride);
+                assert!(!check_edge_kind(kind, &whole, place, limits, tc));
+                let place = (usize::MAX, stride);
+                assert!(!check_edge_kind(kind, &whole, place, limits, tc));
+            }
+            // Products of these wrap around to small ones
+            let whole = [vec![9; 4096], vec![9; 4096]];
+            for stride in [
+                usize::MAX,
+                usize::MAX / 2 + 1,
+                usize::MAX / 4 + 1,
+                usize::MAX / 7 + 1,
+                usize::MAX / 15 + 1,
+                usize::MAX >> 6,
+            ] {
+                assert!(!check_edge_kind(kind, &whole, (512, stride), limits, tc));
             }
         }
     }
 
-    /// The normal filter works on bytes: it matches `scalar` for every pair of
-    /// differences q0 - p0 and p1 - q1, with the largest tC there is.
     #[test]
     fn motion_vector_edges_match_scalar() {
         let mut seed = 0x51_11A6_E31Du64;
@@ -590,10 +670,15 @@ mod tests {
         assert_eq!(any, u16::MAX);
     }
 
+    /// The normal filter works on bytes: it matches `scalar` for every pair of
+    /// differences q0 - p0 and p1 - q1, with the largest tC there is.
     #[test]
     fn byte_filter_matches_scalar_for_all_differences() {
-        let every_line = |v: u8| u128::from_ne_bytes([v; 16]);
-        let params = (every_line(3), every_line(25));
+        let limits = [EdgeLimits {
+            gap: 255,
+            step: 255,
+        }; 2];
+        let tc = [[26; 4]; 2];
         for a in -255..=255i32 {
             for first in (-255..=255i32).step_by(16) {
                 // Rows p3 to q3 of a horizontal edge, a pair per column
@@ -607,14 +692,14 @@ mod tests {
                         row[i] = v as u8;
                     }
                 }
-                let y = rows.as_flattened().to_vec();
-                check_edge::<false>(true, [y, Vec::new()], 16, params, (255, 255));
+                let y = [rows.as_flattened().to_vec(), Vec::new()];
+                check_edge::<false, false>(true, &y, (64, 16), limits, tc);
                 // The same columns as 8 of Cb and 8 of Cr
                 let half = |from: usize| -> Vec<u8> {
                     let rows = rows[2..6].iter();
                     rows.flat_map(|row| row[from..from + 8].to_vec()).collect()
                 };
-                check_edge::<false>(false, [half(0), half(8)], 8, params, (255, 255));
+                check_edge::<false, false>(false, &[half(0), half(8)], (16, 8), limits, tc);
             }
         }
     }

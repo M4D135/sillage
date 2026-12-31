@@ -3,6 +3,7 @@
 use crate::inter_pred::avg;
 use crate::inter_pred::{clip_u8, fir6, fir6_i32};
 use crate::pixel::Pixel;
+use crate::simd::EdgeLimits;
 
 /// Row-based horizontal half-pel filter for in-bounds blocks.
 /// Reads `w` output pixels from row at `src` (which must have `w + 5` accessible bytes).
@@ -474,199 +475,157 @@ pub fn weighted_bi_implicit_strided(
     }
 }
 
-/// Luma deblocking of 16 lines across one edge (spec 8.7.2.3-4). `s[k][i]`
-/// is sample k of line i: p3, p2, p1, p0, q0, q1, q2, q3. Line i is
-/// filtered when `bs[i] > 0` and the sample test passes, with the strong
-/// filter for bS 4, else tC0 `tc0[i]`.
-#[allow(clippy::needless_range_loop)]
-pub fn deblock_luma_lines<P: Pixel>(
-    s: &mut [[P; 16]; 8],
-    bs: &[i8; 16],
-    tc0: &[i8; 16],
-    alpha: i32,
-    beta: i32,
+/// Place of the first sample of an edge, `reach` samples before q0 of its
+/// line 0, which is at `off`. The next sample of a line is `across` further
+/// and the next line `along` further. `None` unless the `2 * reach` samples
+/// of all the `lines` are in a plane of `len` samples.
+#[inline(always)]
+pub(super) fn edge_start(
+    len: usize,
+    off: usize,
+    (reach, across): (usize, usize),
+    (lines, along): (usize, usize),
+) -> Option<usize> {
+    // No step is that long in a plane, and none overflows below
+    if across | along > usize::MAX >> 6 {
+        return None;
+    }
+    let first = off.checked_sub(reach * across)?;
+    let span = (2 * reach - 1) * across + (lines - 1) * along;
+    (first < len.saturating_sub(span)).then_some(first)
+}
+
+/// Deblock the 16 lines of a luma edge in place: 16 rows for a vertical
+/// edge, 16 columns for a horizontal one, in a plane whose rows are `stride`
+/// samples apart. Sample q0 of line 0 is at `off`. An edge that is not
+/// entirely in the plane is left alone.
+///
+/// `STRONG` is the filter for bS 4 (spec 8.7.2.4), else the one for bS 1 to
+/// 3 (8.7.2.3): `tc` then gives tC0 + 1 for each group of 4 lines, or 0 to
+/// leave them alone. Both are in 8-bit units, as `limits`.
+pub(crate) fn luma_edge<P: Pixel, const VERTICAL: bool, const STRONG: bool>(
+    plane: &mut [u8],
+    off: usize,
+    stride: usize,
+    limits: EdgeLimits,
+    tc: [u8; 4],
 ) {
-    for i in 0..16 {
-        let [p3, p2, p1, p0, q0, q1, q2, q3] =
-            core::array::from_fn::<i32, 8, _>(|k| s[k][i].to_i32());
-        let (b, t0) = (bs[i], tc0[i] as i32);
-        if b <= 0 || (p0 - q0).abs() >= alpha || (p1 - p0).abs() >= beta || (q1 - q0).abs() >= beta
-        {
+    let (across, along) = if VERTICAL { (1, stride) } else { (stride, 1) };
+    let len = plane.len() / P::BYTES;
+    let Some(first) = edge_start(len, off, (4, across), (16, along)) else {
+        return;
+    };
+    let (alpha, beta) = limits.scaled::<P>();
+    for line in 0..16 {
+        let tc = tc[line / 4];
+        if !STRONG && tc == 0 {
             continue;
         }
+        let at = |k: usize| first + line * along + k * across;
+        let [p3, p2, p1, p0, q0, q1, q2, q3] =
+            core::array::from_fn(|k| P::load(plane, at(k)).to_i32());
+        if (p0 - q0).abs() >= alpha || (p1 - p0).abs() >= beta || (q1 - q0).abs() >= beta {
+            continue;
+        }
+        let mut put = |k: usize, v: i32| P::store(plane, at(k), P::clip(v));
         let ap = (p2 - p0).abs() < beta;
         let aq = (q2 - q0).abs() < beta;
-        if b == 4 {
-            let gap = (p0 - q0).abs() < (alpha >> 2) + 2;
-            if gap && ap {
-                s[3][i] = P::from_i32((p2 + 2 * p1 + 2 * p0 + 2 * q0 + q1 + 4) >> 3);
-                s[2][i] = P::from_i32((p2 + p1 + p0 + q0 + 2) >> 2);
-                s[1][i] = P::from_i32((2 * p3 + 3 * p2 + p1 + p0 + q0 + 4) >> 3);
+        if STRONG {
+            let near = (p0 - q0).abs() < (alpha >> 2) + 2;
+            if near && ap {
+                put(3, (p2 + 2 * p1 + 2 * p0 + 2 * q0 + q1 + 4) >> 3);
+                put(2, (p2 + p1 + p0 + q0 + 2) >> 2);
+                put(1, (2 * p3 + 3 * p2 + p1 + p0 + q0 + 4) >> 3);
             } else {
-                s[3][i] = P::from_i32((2 * p1 + p0 + q1 + 2) >> 2);
+                put(3, (2 * p1 + p0 + q1 + 2) >> 2);
             }
-            if gap && aq {
-                s[4][i] = P::from_i32((q2 + 2 * q1 + 2 * q0 + 2 * p0 + p1 + 4) >> 3);
-                s[5][i] = P::from_i32((q2 + q1 + q0 + p0 + 2) >> 2);
-                s[6][i] = P::from_i32((2 * q3 + 3 * q2 + q1 + q0 + p0 + 4) >> 3);
+            if near && aq {
+                put(4, (q2 + 2 * q1 + 2 * q0 + 2 * p0 + p1 + 4) >> 3);
+                put(5, (q2 + q1 + q0 + p0 + 2) >> 2);
+                put(6, (2 * q3 + 3 * q2 + q1 + q0 + p0 + 4) >> 3);
             } else {
-                s[4][i] = P::from_i32((2 * q1 + q0 + p1 + 2) >> 2);
+                put(4, (2 * q1 + q0 + p1 + 2) >> 2);
             }
         } else {
-            let tc = t0 + ap as i32 + aq as i32;
-            let avg = (p0 + q0 + 1) >> 1;
+            let tc0 = i32::from(tc - 1) << (P::BIT_DEPTH - 8);
+            let tc = tc0 + i32::from(ap) + i32::from(aq);
+            let mid = (p0 + q0 + 1) >> 1;
             if ap {
-                s[2][i] = P::from_i32(p1 + (((p2 + avg) >> 1) - p1).clamp(-t0, t0));
+                put(2, p1 + (((p2 + mid) >> 1) - p1).clamp(-tc0, tc0));
             }
             if aq {
-                s[5][i] = P::from_i32(q1 + (((q2 + avg) >> 1) - q1).clamp(-t0, t0));
+                put(5, q1 + (((q2 + mid) >> 1) - q1).clamp(-tc0, tc0));
             }
             let delta = ((((q0 - p0) << 2) + (p1 - q1) + 4) >> 3).clamp(-tc, tc);
-            s[3][i] = P::clip(p0 + delta);
-            s[4][i] = P::clip(q0 - delta);
+            put(3, p0 + delta);
+            put(4, q0 - delta);
         }
     }
 }
 
-/// Chroma deblocking of 16 lines across one edge (spec 8.7.2.3-4): only
-/// p0 and q0 change. Lines as in `deblock_luma_lines` (p3 and q3 unused);
-/// bS 4 is the strong filter, else tC = tC0 + 1.
-#[allow(clippy::needless_range_loop)]
-pub fn deblock_chroma_lines<P: Pixel>(
-    s: &mut [[P; 16]; 8],
-    bs: &[i8; 16],
-    tc0: &[i8; 16],
-    alpha: i32,
-    beta: i32,
-) {
-    for i in 0..16 {
-        let (p1, p0, q0, q1) = (
-            s[2][i].to_i32(),
-            s[3][i].to_i32(),
-            s[4][i].to_i32(),
-            s[5][i].to_i32(),
-        );
-        if bs[i] <= 0
-            || (p0 - q0).abs() >= alpha
-            || (p1 - p0).abs() >= beta
-            || (q1 - q0).abs() >= beta
-        {
-            continue;
-        }
-        if bs[i] == 4 {
-            s[3][i] = P::from_i32((2 * p1 + p0 + q1 + 2) >> 2);
-            s[4][i] = P::from_i32((2 * q1 + q0 + p1 + 2) >> 2);
-        } else {
-            let tc = tc0[i] as i32 + 1;
-            let delta = ((((q0 - p0) << 2) + (p1 - q1) + 4) >> 3).clamp(-tc, tc);
-            s[3][i] = P::clip(p0 + delta);
-            s[4][i] = P::clip(q0 - delta);
-        }
-    }
-}
-
-/// The 8 samples `plane[base + i * stride..][..8]` of 16 lines `i`, as
-/// lanes: `s[k][i]` is sample k of line i (the samples across a vertical
-/// edge, x - 4 .. x + 4, of 16 rows).
-#[allow(clippy::needless_range_loop)]
-pub fn load_edge_lines_v<P: Pixel>(plane: &[u8], base: usize, stride: usize) -> [[P; 16]; 8] {
-    let mut s = [[P::default(); 16]; 8];
-    for i in 0..16 {
-        for k in 0..8 {
-            s[k][i] = P::load(plane, base + i * stride + k);
-        }
-    }
-    s
-}
-
-/// Store lanes back as `load_edge_lines_v` read them.
-#[allow(clippy::needless_range_loop)]
-pub fn store_edge_lines_v<P: Pixel>(
-    plane: &mut [u8],
-    base: usize,
-    stride: usize,
-    s: &[[P; 16]; 8],
-) {
-    for i in 0..16 {
-        for k in 0..8 {
-            P::store(plane, base + i * stride + k, s[k][i]);
-        }
-    }
-}
-
-/// Deblock the 16 lines of one luma edge of 8-bit samples in place: 16 rows
-/// for a vertical edge, 16 columns for a horizontal one, rows `stride`
-/// apart. `edge` starts at sample p3 of line 0. `bs` and `tc0` hold a byte
-/// per line, line 0 lowest, used as in [`deblock_luma_lines`].
-pub fn deblock_luma_edge<const VERTICAL: bool>(
-    edge: &mut [u8],
-    stride: usize,
-    bs: u128,
-    tc0: u128,
-    alpha: i32,
-    beta: i32,
-) {
-    let [bs, tc0] = [bs, tc0].map(|v| v.to_le_bytes().map(|b| b as i8));
-    if VERTICAL {
-        let mut s: [[u8; 16]; 8] = load_edge_lines_v(edge, 0, stride);
-        deblock_luma_lines(&mut s, &bs, &tc0, alpha, beta);
-        store_edge_lines_v(edge, 0, stride, &s);
-        return;
-    }
-    let mut s = [[0u8; 16]; 8];
-    for (k, row) in s.iter_mut().enumerate() {
-        row.copy_from_slice(&edge[k * stride..][..16]);
-    }
-    deblock_luma_lines(&mut s, &bs, &tc0, alpha, beta);
-    // p3 and q3 never change
-    for (k, row) in s.iter().enumerate().take(7).skip(1) {
-        edge[k * stride..][..16].copy_from_slice(row);
-    }
-}
-
-/// Deblock 8 lines of one chroma edge of 8-bit samples in each of two
-/// planes, in place: lines 0..8 are those of `u`, 8..16 those of `v`. As
-/// [`deblock_luma_edge`], but the planes start at sample p1 of their first
-/// line: the filter ([`deblock_chroma_lines`]) stops at p1 and q1.
-pub fn deblock_chroma_pair<const VERTICAL: bool>(
+/// [`luma_edge`] for one chroma edge of 8 lines in each of two planes of the
+/// same layout, with limits and `tc` of their own; `tc` counts for `STRONG`
+/// too, 0 leaving lines alone. Each value is for 2 lines, and only p0 and q0
+/// change. An edge that is not entirely in both planes is left alone.
+pub(crate) fn chroma_edges<P: Pixel, const VERTICAL: bool, const STRONG: bool>(
     u: &mut [u8],
     v: &mut [u8],
+    off: usize,
     stride: usize,
-    bs: u128,
-    tc0: u128,
-    alpha: i32,
-    beta: i32,
+    limits: [EdgeLimits; 2],
+    tc: [[u8; 4]; 2],
 ) {
-    let [bs, tc0] = [bs, tc0].map(|v| v.to_le_bytes().map(|b| b as i8));
-    let mut s = [[0u8; 16]; 8];
-    for (plane, base) in [(&*u, 0), (&*v, 8)] {
-        if VERTICAL {
-            for i in 0..8 {
-                let [p1, p0, q0, q1]: [u8; 4] = plane[i * stride..][..4].try_into().unwrap();
-                s[2][base + i] = p1;
-                s[3][base + i] = p0;
-                s[4][base + i] = q0;
-                s[5][base + i] = q1;
+    let (across, along) = if VERTICAL { (1, stride) } else { (stride, 1) };
+    let len = u.len().min(v.len()) / P::BYTES;
+    let Some(first) = edge_start(len, off, (2, across), (8, along)) else {
+        return;
+    };
+    for (plane, (limits, tc)) in [u, v].into_iter().zip(limits.into_iter().zip(tc)) {
+        let (alpha, beta) = limits.scaled::<P>();
+        for line in 0..8 {
+            let tc = tc[line / 2];
+            if tc == 0 {
+                continue;
             }
-        } else {
-            for (k, row) in s[2..6].iter_mut().enumerate() {
-                row[base..base + 8].copy_from_slice(&plane[k * stride..][..8]);
+            let at = |k: usize| first + line * along + k * across;
+            let [p1, p0, q0, q1] = core::array::from_fn(|k| P::load(plane, at(k)).to_i32());
+            if (p0 - q0).abs() >= alpha || (p1 - p0).abs() >= beta || (q1 - q0).abs() >= beta {
+                continue;
             }
+            let (new_p0, new_q0) = if STRONG {
+                ((2 * p1 + p0 + q1 + 2) >> 2, (2 * q1 + q0 + p1 + 2) >> 2)
+            } else {
+                let tc = (i32::from(tc - 1) << (P::BIT_DEPTH - 8)) + 1;
+                let delta = ((((q0 - p0) << 2) + (p1 - q1) + 4) >> 3).clamp(-tc, tc);
+                (p0 + delta, q0 - delta)
+            };
+            P::store(plane, at(1), P::clip(new_p0));
+            P::store(plane, at(2), P::clip(new_q0));
         }
     }
-    deblock_chroma_lines(&mut s, &bs, &tc0, alpha, beta);
-    for (plane, base) in [(u, 0), (v, 8)] {
-        if VERTICAL {
-            for i in 0..8 {
-                let pair = [s[3][base + i], s[4][base + i]];
-                plane[i * stride + 1..][..2].copy_from_slice(&pair);
-            }
-        } else {
-            for k in [1, 2] {
-                plane[k * stride..][..8].copy_from_slice(&s[2 + k][base..base + 8]);
-            }
-        }
-    }
+}
+
+/// [`luma_edge`] on 8-bit samples.
+pub fn deblock_luma_edge<const VERTICAL: bool, const STRONG: bool>(
+    plane: &mut [u8],
+    off: usize,
+    stride: usize,
+    limits: EdgeLimits,
+    tc: [u8; 4],
+) {
+    luma_edge::<u8, VERTICAL, STRONG>(plane, off, stride, limits, tc);
+}
+
+/// [`chroma_edges`] on 8-bit samples.
+pub fn deblock_chroma_edges<const VERTICAL: bool, const STRONG: bool>(
+    u: &mut [u8],
+    v: &mut [u8],
+    off: usize,
+    stride: usize,
+    limits: [EdgeLimits; 2],
+    tc: [[u8; 4]; 2],
+) {
+    chroma_edges::<u8, VERTICAL, STRONG>(u, v, off, stride, limits, tc);
 }
 
 /// Chroma interpolation of a `w` x `h` block in both planes, as

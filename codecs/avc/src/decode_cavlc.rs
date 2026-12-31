@@ -911,7 +911,7 @@ impl<P: Pixel> SliceContext<'_, P> {
 
             self.mb_info[mb_idx] = MbInfo {
                 mb_type: MbType::Inter,
-                qp_y,
+                qp_y: qp_y as i8,
                 ..Default::default()
             };
             // mb_idx handled by caller
@@ -1143,7 +1143,7 @@ impl<P: Pixel> SliceContext<'_, P> {
 
             self.mb_info[mb_idx] = MbInfo {
                 mb_type: MbType::Inter,
-                qp_y,
+                qp_y: qp_y as i8,
                 ..Default::default()
             };
             // mb_idx handled by caller
@@ -1359,7 +1359,7 @@ impl<P: Pixel> SliceContext<'_, P> {
 
         self.mb_info[mb_idx] = MbInfo {
             mb_type: MbType::Intra,
-            qp_y,
+            qp_y: qp_y as i8,
             ..Default::default()
         };
 

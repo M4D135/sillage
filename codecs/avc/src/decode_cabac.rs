@@ -27,7 +27,7 @@ impl<P: Pixel> SliceContext<'_, P> {
     fn mark_coded(&mut self, index: usize, kind: MbType, qp: i32) {
         let m = &mut self.mb_info[index];
         m.mb_type = kind;
-        m.qp_y = qp;
+        m.qp_y = qp as i8;
     }
 
     /// Decode MBAFF mb_field_decoding_flag using CABAC contexts 70-72.

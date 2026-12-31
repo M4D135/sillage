@@ -36,9 +36,8 @@ use crate::inter_pred::{avg, clip_u8, fir6};
 use crate::once::OnceLock;
 
 use super::avx2;
-use super::scalar::{self, hv_sample, v_sample};
-
-pub use super::scalar::{load_edge_lines_v, store_edge_lines_v};
+use super::scalar::{self, edge_start, hv_sample, v_sample};
+use super::EdgeLimits;
 
 /// Detected CPU capability level, in ascending order. `Scalar` is only
 /// produced by the test-only force-scalar switch.
@@ -1336,28 +1335,23 @@ unsafe fn distance(a: __m128i, b: __m128i) -> __m128i {
     _mm_or_si128(_mm_subs_epu8(a, b), _mm_subs_epu8(b, a))
 }
 
-/// 0 in the bytes with `x < limit`, for a limit of at least 1. SSE2 has no
-/// unsigned comparison: that is `x - (limit - 1)` saturating to 0.
+/// `|a - b| <= most` in each byte. SSE2 has no unsigned comparison: that is
+/// `|a - b| - most` saturating to 0.
 #[inline(always)]
-unsafe fn over(x: __m128i, limit: i32) -> __m128i {
-    _mm_subs_epu8(x, _mm_set1_epi8((limit - 1).min(255) as u8 as i8))
+unsafe fn near(a: __m128i, b: __m128i, most: __m128i) -> __m128i {
+    _mm_cmpeq_epi8(_mm_subs_epu8(distance(a, b), most), _mm_setzero_si128())
 }
 
-/// Mask of the lines to filter, then of those with bS 4: bS > 0,
-/// `|p0 - q0| < alpha`, `|p1 - p0| < beta` and `|q1 - q0| < beta`.
+/// The lines that the sample test lets through: `|p0 - q0| < alpha`,
+/// `|p1 - p0| < beta` and `|q1 - q0| < beta`.
 #[inline(always)]
-unsafe fn filtered_lines(
-    [p1, p0, q0, q1]: [__m128i; 4],
-    bs: __m128i,
-    alpha: i32,
-    beta: i32,
-) -> (__m128i, __m128i) {
-    let sides = _mm_or_si128(over(distance(p1, p0), beta), over(distance(q1, q0), beta));
-    let zero = _mm_setzero_si128();
-    let passes = _mm_cmpeq_epi8(_mm_or_si128(over(distance(p0, q0), alpha), sides), zero);
-    let filt = _mm_and_si128(passes, _mm_cmpgt_epi8(bs, zero));
-    let strong = _mm_and_si128(filt, _mm_cmpeq_epi8(bs, _mm_set1_epi8(4)));
-    (filt, strong)
+unsafe fn filtered_lines([p1, p0, q0, q1]: [__m128i; 4], gap: __m128i, step: __m128i) -> __m128i {
+    let sides = _mm_max_epu8(distance(p1, p0), distance(q1, q0));
+    let over = _mm_or_si128(
+        _mm_subs_epu8(sides, step),
+        _mm_subs_epu8(distance(p0, q0), gap),
+    );
+    _mm_cmpeq_epi8(over, _mm_setzero_si128())
 }
 
 /// p0' and q0' of the normal filter: `p0 + delta` and `q0 - delta`, clipped,
@@ -1399,12 +1393,6 @@ unsafe fn weak_sample(x1: __m128i, x0: __m128i, y1: __m128i) -> __m128i {
 #[inline(always)]
 unsafe fn select(mask: __m128i, a: __m128i, b: __m128i) -> __m128i {
     _mm_or_si128(_mm_and_si128(mask, a), _mm_andnot_si128(mask, b))
-}
-
-/// The per-line parameters of an edge as lanes, line 0 lowest.
-#[inline(always)]
-unsafe fn lanes(v: u128) -> __m128i {
-    _mm_set_epi64x((v >> 64) as i64, v as i64)
 }
 
 /// One round of a byte transpose. Number the 128 bytes with 7 bits, the
@@ -1478,28 +1466,6 @@ unsafe fn strong_samples(s: [__m128i; 8]) -> [__m128i; 6] {
     ]
 }
 
-/// Luma deblocking of the 16 lines of one edge, in place; see
-/// `scalar::deblock_luma_edge`. Whatever that one accepts gives the same
-/// samples here.
-#[inline]
-pub fn deblock_luma_edge<const VERTICAL: bool>(
-    edge: &mut [u8],
-    stride: usize,
-    bs: u128,
-    tc0: u128,
-    alpha: i32,
-    beta: i32,
-) {
-    // Where rows overlap, which those of a picture never do, the order of
-    // the scalar stores shows. The level is `Scalar` in tests alone: a
-    // release build doesn't look it up for every edge.
-    let width = if VERTICAL { 8 } else { 16 };
-    if stride < width || (cfg!(test) && level() == SimdLevel::Scalar) {
-        return scalar::deblock_luma_edge::<VERTICAL>(edge, stride, bs, tc0, alpha, beta);
-    }
-    sse2_luma_edge::<VERTICAL>(edge, stride, bs, tc0, alpha, beta);
-}
-
 // Luma edges, then pairs of chroma edges, that the calling thread filtered
 // with SSE2, for the test that pictures do take this path
 #[cfg(test)]
@@ -1514,38 +1480,37 @@ fn count_edge(kind: usize) {
     SSE2_EDGES.set(edges);
 }
 
-/// [`deblock_luma_edge`] for rows that don't overlap. All 16 lines are
-/// processed at once, the per-line decisions applied as lane masks, as in
-/// the NEON kernel.
-///
-/// Real edges have bS 4 everywhere or nowhere, so only the filter that is
-/// needed runs: the usual one works on bytes throughout and writes back the
-/// four samples it can change. Nothing is written when no line passes the
-/// sample test.
+/// Luma deblocking of the 16 lines of one edge, in place; see
+/// `scalar::luma_edge`, which gives the same samples as long as rows don't
+/// overlap. All lines are processed at once, the per-line decisions applied
+/// as lane masks, as in the NEON kernel. The usual filter works on bytes
+/// throughout and writes back the four samples it can change. Nothing is
+/// written when no line passes the sample test.
 #[inline(never)]
-fn sse2_luma_edge<const VERTICAL: bool>(
-    edge: &mut [u8],
+pub fn deblock_luma_edge<const VERTICAL: bool, const STRONG: bool>(
+    plane: &mut [u8],
+    off: usize,
     stride: usize,
-    bs: u128,
-    tc0: u128,
-    alpha: i32,
-    beta: i32,
+    limits: EdgeLimits,
+    tc: [u8; 4],
 ) {
-    // Check the entire footprint before forming pointers, including
-    // strides that would wrap (rows - 1) * stride in release builds.
-    let (rows, width) = if VERTICAL { (16, 8) } else { (8, 16) };
-    let len = edge.len();
-    assert!(len >= width && stride <= (len - width) / (rows - 1));
+    // The level is `Scalar` in tests alone: a release build doesn't look it
+    // up for every edge
+    if cfg!(test) && level() == SimdLevel::Scalar {
+        return scalar::deblock_luma_edge::<VERTICAL, STRONG>(plane, off, stride, limits, tc);
+    }
+    let (across, along) = if VERTICAL { (1, stride) } else { (stride, 1) };
+    let Some(first) = edge_start(plane.len(), off, (4, across), (16, along)) else {
+        return;
+    };
     #[cfg(test)]
     count_edge(0);
-    if alpha <= 0 || beta <= 0 {
-        return;
-    }
-    // SAFETY: SSE2 is always present on x86-64. The assert covers every load
-    // and store, and none of them needs an alignment: 8 bytes in each of 16
-    // rows for a vertical edge, 16 bytes in each of 8 for a horizontal one.
+    // SAFETY: SSE2 is always present on x86-64. `edge_start` found the 8
+    // samples of all 16 lines in the plane, and every load and store is
+    // inside: 8 bytes in each of 16 rows for a vertical edge, 16 bytes in
+    // each of 8 for a horizontal one. None needs an alignment.
     unsafe {
-        let base = edge.as_mut_ptr();
+        let base = plane.as_mut_ptr().add(first);
         let row = |i: usize| base.add(i * stride);
         let put_row = |k: usize, v: __m128i| _mm_storeu_si128(row(k) as *mut __m128i, v);
         let samples = if VERTICAL {
@@ -1555,36 +1520,30 @@ fn sse2_luma_edge<const VERTICAL: bool>(
         };
         let [p3, p2, p1, p0, q0, q1, q2, q3] = samples;
         let inner = [p1, p0, q0, q1];
-        let is_zero = |x: __m128i| _mm_cmpeq_epi8(x, _mm_setzero_si128());
-
-        let (filt, strong) = filtered_lines(inner, lanes(bs), alpha, beta);
-        let (filt_lines, strong_lines) = (_mm_movemask_epi8(filt), _mm_movemask_epi8(strong));
-        if filt_lines == 0 {
-            return;
-        }
-        let ap = is_zero(over(distance(p2, p0), beta));
-        let aq = is_zero(over(distance(q2, q0), beta));
-
-        let (mut np1, mut np0, mut nq0, mut nq1) = (p1, p0, q0, q1);
-        if filt_lines != strong_lines {
-            // --- Normal filter (bS 1..3) ---
-            // The other lines get limits of 0, which leave them as they are
-            let normal = _mm_andnot_si128(strong, filt);
-            let tc0v = _mm_and_si128(lanes(tc0), normal);
+        let step = _mm_set1_epi8(limits.step as i8);
+        let pass = filtered_lines(inner, _mm_set1_epi8(limits.gap as i8), step);
+        if !STRONG {
+            // A byte per 4 lines to one per line: tC0 + 1, 0 leaves a line
+            let tc = _mm_cvtsi32_si128(i32::from_le_bytes(tc));
+            let tc = _mm_unpacklo_epi8(tc, tc);
+            let tc = _mm_and_si128(_mm_unpacklo_epi16(tc, tc), pass);
+            let idle = _mm_cmpeq_epi8(tc, _mm_setzero_si128());
+            if _mm_movemask_epi8(idle) == 0xffff {
+                return;
+            }
+            let (ap, aq) = (near(p2, p0, step), near(q2, q0, step));
+            let tc0 = _mm_subs_epu8(tc, _mm_set1_epi8(1));
             // p1' = clamp((p2 + mid) >> 1, p1 - tc0, p1 + tc0), mid = (p0 + q0 + 1) >> 1
             let mid = _mm_avg_epu8(p0, q0);
             let toward_mid = |x2: __m128i, x1: __m128i, close: __m128i| {
-                let limit = _mm_and_si128(tc0v, close);
+                let limit = _mm_and_si128(tc0, close);
                 let x = _mm_max_epu8(half_sum(x2, mid), _mm_subs_epu8(x1, limit));
                 _mm_min_epu8(x, _mm_adds_epu8(x1, limit))
             };
-            np1 = toward_mid(p2, p1, ap);
-            nq1 = toward_mid(q2, q1, aq);
-            // tc = tc0 + ap + aq (a true mask is -1)
-            let tc = _mm_and_si128(_mm_sub_epi8(_mm_sub_epi8(tc0v, ap), aq), normal);
-            (np0, nq0) = normal_samples(inner, tc);
-        }
-        if strong_lines == 0 {
+            let (np1, nq1) = (toward_mid(p2, p1, ap), toward_mid(q2, q1, aq));
+            // tC0 + ap + aq in the lines to filter (a true mask is -1)
+            let tc = _mm_andnot_si128(idle, _mm_sub_epi8(_mm_sub_epi8(tc0, ap), aq));
+            let (np0, nq0) = normal_samples(inner, tc);
             if VERTICAL {
                 // p1, p0, q0 and q1 of each row
                 let p = (_mm_unpacklo_epi8(np1, np0), _mm_unpackhi_epi8(np1, np0));
@@ -1610,20 +1569,24 @@ fn sse2_luma_edge<const VERTICAL: bool>(
             return;
         }
 
-        // --- Strong filter (bS 4) ---
-        let (weak_p0, weak_q0) = (weak_sample(p1, p0, q1), weak_sample(q1, q0, p1));
-        // The sides that are smooth up to p2 or q2 change more, with a small gap
-        let near = _mm_and_si128(strong, is_zero(over(distance(p0, q0), (alpha >> 2) + 2)));
-        let (sp, sq) = (_mm_and_si128(near, ap), _mm_and_si128(near, aq));
+        if _mm_movemask_epi8(pass) == 0 {
+            return;
+        }
+        // A gap under (alpha >> 2) + 2 and a side that is smooth up to p2 or
+        // q2: more samples change
+        let small = _mm_set1_epi8(((i32::from(limits.gap) + 1) >> 2) as i8 + 1);
+        let flat = _mm_and_si128(pass, near(p0, q0, small));
+        let sp = _mm_and_si128(flat, near(p2, p0, step));
+        let sq = _mm_and_si128(flat, near(q2, q0, step));
         let low = strong_samples(samples.map(widen8));
         let high = strong_samples(samples.map(widen8_hi));
         let wide = |k: usize| _mm_packus_epi16(low[k], high[k]);
 
         let np2 = select(sp, wide(0), p2);
-        let np1 = select(sp, wide(1), np1);
-        let np0 = select(sp, wide(2), select(strong, weak_p0, np0));
-        let nq0 = select(sq, wide(3), select(strong, weak_q0, nq0));
-        let nq1 = select(sq, wide(4), nq1);
+        let np1 = select(sp, wide(1), p1);
+        let np0 = select(sp, wide(2), select(pass, weak_sample(p1, p0, q1), p0));
+        let nq0 = select(sq, wide(3), select(pass, weak_sample(q1, q0, p1), q0));
+        let nq1 = select(sq, wide(4), q1);
         let nq2 = select(sq, wide(5), q2);
         if VERTICAL {
             store_columns(base, stride, [p3, np2, np1, np0, nq0, nq1, nq2, q3]);
@@ -1639,95 +1602,40 @@ fn sse2_luma_edge<const VERTICAL: bool>(
     }
 }
 
-/// See `scalar::deblock_luma_lines`: lines given as lanes are the columns
-/// of a horizontal edge in a plane 16 samples wide.
-#[inline]
-pub fn deblock_luma_lines(
-    s: &mut [[u8; 16]; 8],
-    bs: &[i8; 16],
-    tc0: &[i8; 16],
-    alpha: i32,
-    beta: i32,
-) {
-    let [bs, tc0] = [bs, tc0].map(|v| u128::from_le_bytes(v.map(|b| b as u8)));
-    deblock_luma_edge::<false>(s.as_flattened_mut(), 16, bs, tc0, alpha, beta);
-}
-
 // ---------------------------------------------------------------------------
 // Chroma deblocking of 8-bit samples, in place, with SSE2 alone
 // ---------------------------------------------------------------------------
 
-/// p0' and q0' of 16 chroma lines, or `None` when the filter leaves them all.
-#[inline(always)]
-unsafe fn chroma_samples(
-    inner: [__m128i; 4],
-    bs: u128,
-    tc0: u128,
-    alpha: i32,
-    beta: i32,
-) -> Option<(__m128i, __m128i)> {
-    let (filt, strong) = filtered_lines(inner, lanes(bs), alpha, beta);
-    if _mm_movemask_epi8(filt) == 0 {
-        return None;
-    }
-    // tC = tC0 + 1 for bS 1 to 3; the other lines get 0, which leaves them
-    let tc = _mm_add_epi8(lanes(tc0), _mm_set1_epi8(1));
-    let normal = normal_samples(inner, _mm_and_si128(tc, _mm_andnot_si128(strong, filt)));
-    let [p1, p0, q0, q1] = inner;
-    Some((
-        select(strong, weak_sample(p1, p0, q1), normal.0),
-        select(strong, weak_sample(q1, q0, p1), normal.1),
-    ))
-}
-
 /// Chroma deblocking of 8 lines of one edge in each of two planes, in place;
-/// see `scalar::deblock_chroma_pair`. Whatever that one accepts gives the
-/// same samples here.
-#[inline]
-pub fn deblock_chroma_pair<const VERTICAL: bool>(
-    u: &mut [u8],
-    v: &mut [u8],
-    stride: usize,
-    bs: u128,
-    tc0: u128,
-    alpha: i32,
-    beta: i32,
-) {
-    // As for the luma: rows that overlap show the order of the scalar
-    // stores, and the level is `Scalar` in tests alone
-    let width = if VERTICAL { 4 } else { 8 };
-    if stride < width || (cfg!(test) && level() == SimdLevel::Scalar) {
-        return scalar::deblock_chroma_pair::<VERTICAL>(u, v, stride, bs, tc0, alpha, beta);
-    }
-    sse2_chroma_pair::<VERTICAL>(u, v, stride, bs, tc0, alpha, beta);
-}
-
-/// [`deblock_chroma_pair`] for rows that don't overlap: the 8 lines of Cb
-/// then the 8 of Cr as the lanes of one register.
+/// see `scalar::chroma_edges`, which gives the same samples as long as rows
+/// don't overlap. The 8 lines of `u` then the 8 of `v` are the lanes of one
+/// register.
 #[inline(never)]
-fn sse2_chroma_pair<const VERTICAL: bool>(
+pub fn deblock_chroma_edges<const VERTICAL: bool, const STRONG: bool>(
     u: &mut [u8],
     v: &mut [u8],
+    off: usize,
     stride: usize,
-    bs: u128,
-    tc0: u128,
-    alpha: i32,
-    beta: i32,
+    limits: [EdgeLimits; 2],
+    tc: [[u8; 4]; 2],
 ) {
-    // The entire footprint of both planes, checked before any pointer
-    let (rows, width) = if VERTICAL { (8, 4) } else { (4, 8) };
+    // As for the luma: `Scalar` in tests alone
+    if cfg!(test) && level() == SimdLevel::Scalar {
+        return scalar::deblock_chroma_edges::<VERTICAL, STRONG>(u, v, off, stride, limits, tc);
+    }
+    let (across, along) = if VERTICAL { (1, stride) } else { (stride, 1) };
     let len = u.len().min(v.len());
-    assert!(len >= width && stride <= (len - width) / (rows - 1));
+    let Some(first) = edge_start(len, off, (2, across), (8, along)) else {
+        return;
+    };
     #[cfg(test)]
     count_edge(1);
-    if alpha <= 0 || beta <= 0 {
-        return;
-    }
-    // SAFETY: SSE2 is always present on x86-64. The assert covers, in each
-    // plane, the 4 bytes of 8 rows or the 8 bytes of 4 rows that are read,
-    // and the stores stay inside them. Nothing needs an alignment.
+    // SAFETY: SSE2 is always present on x86-64. `edge_start` found the 4
+    // samples of the 8 lines in both planes, and every load and store is
+    // inside: 4 bytes in each of 8 rows for a vertical edge, 8 bytes in each
+    // of 4 for a horizontal one. None needs an alignment.
     unsafe {
-        let (u, v) = (u.as_mut_ptr(), v.as_mut_ptr());
+        let (u, v) = (u.as_mut_ptr().add(first), v.as_mut_ptr().add(first));
         let inner = if VERTICAL {
             // Columns p1, p0 then q0, q1 of the 8 rows of a plane
             let columns = |base: *mut u8| {
@@ -1754,8 +1662,30 @@ fn sse2_chroma_pair<const VERTICAL: bool>(
                 _mm_unpacklo_epi64(row(u), row(v))
             })
         };
-        let Some((p0, q0)) = chroma_samples(inner, bs, tc0, alpha, beta) else {
+        // The limits of `u` in the low half, those of `v` in the high one
+        let [a, b] = limits;
+        let both = _mm_cvtsi32_si128(i32::from_le_bytes([a.gap, a.step, b.gap, b.step]));
+        let both = _mm_unpacklo_epi8(both, both);
+        let gap = _mm_shufflelo_epi16::<0b10_10_00_00>(both);
+        let step = _mm_shufflelo_epi16::<0b11_11_01_01>(both);
+        let (gap, step) = (_mm_unpacklo_epi32(gap, gap), _mm_unpacklo_epi32(step, step));
+        // A byte per 2 lines to one per line: tC0 + 1 is tC here
+        let [low, high] = tc.map(u32::from_le_bytes);
+        let tc = _mm_cvtsi64_si128((u64::from(low) | u64::from(high) << 32) as i64);
+        let pass = filtered_lines(inner, gap, step);
+        let tc = _mm_and_si128(_mm_unpacklo_epi8(tc, tc), pass);
+        let idle = _mm_cmpeq_epi8(tc, _mm_setzero_si128());
+        if _mm_movemask_epi8(idle) == 0xffff {
             return;
+        }
+        let (p0, q0) = if STRONG {
+            let [p1, p0, q0, q1] = inner;
+            (
+                select(idle, p0, weak_sample(p1, p0, q1)),
+                select(idle, q0, weak_sample(q1, q0, p1)),
+            )
+        } else {
+            normal_samples(inner, tc)
         };
         if VERTICAL {
             // p0 and q0 of each row, four rows per half register
@@ -1776,33 +1706,6 @@ fn sse2_chroma_pair<const VERTICAL: bool>(
                 _mm_storel_epi64(u.add(k * stride).cast(), x);
                 _mm_storel_epi64(v.add(k * stride).cast(), _mm_unpackhi_epi64(x, x));
             }
-        }
-    }
-}
-
-/// See `scalar::deblock_chroma_lines`.
-#[inline]
-pub fn deblock_chroma_lines(
-    s: &mut [[u8; 16]; 8],
-    bs: &[i8; 16],
-    tc0: &[i8; 16],
-    alpha: i32,
-    beta: i32,
-) {
-    if alpha <= 0 || beta <= 0 {
-        return;
-    }
-    if cfg!(test) && level() == SimdLevel::Scalar {
-        return scalar::deblock_chroma_lines(s, bs, tc0, alpha, beta);
-    }
-    let [bs, tc0] = [bs, tc0].map(|v| u128::from_le_bytes(v.map(|b| b as u8)));
-    // SAFETY: SSE2 is always present, and each access covers one of the
-    // 16-byte rows of `s`.
-    unsafe {
-        let inner = core::array::from_fn(|k| _mm_loadu_si128(s[2 + k].as_ptr().cast()));
-        if let Some((p0, q0)) = chroma_samples(inner, bs, tc0, alpha, beta) {
-            _mm_storeu_si128(s[3].as_mut_ptr().cast(), p0);
-            _mm_storeu_si128(s[4].as_mut_ptr().cast(), q0);
         }
     }
 }
@@ -2167,408 +2070,6 @@ mod tests {
     fn sse2_block_with_a_wrapping_stride_is_refused() {
         let stride = usize::MAX / 15 + 1;
         bi_pred_avg_strided(&[0; 256], &[0; 256], &mut [0; 512], 0, stride, 16, 16);
-    }
-
-    /// One value for the edge, one per 4 lines or one per line.
-    fn per_line(rng: &mut Rng, values: u32) -> [u8; 16] {
-        let mut lines = [0u8; 16];
-        let run = [16, 4, 1][rng.next_u32() as usize % 3];
-        for chunk in lines.chunks_mut(run) {
-            chunk.fill((rng.next_u32() % values) as u8);
-        }
-        lines
-    }
-
-    /// Bytes from sample p3 of the first line of an edge to q3 of the last.
-    fn edge_span<const VERTICAL: bool>(stride: usize) -> usize {
-        if VERTICAL {
-            15 * stride + 8
-        } else {
-            7 * stride + 16
-        }
-    }
-
-    /// An edge at `start`: noise and a step, on both sides of the usual
-    /// thresholds. A few bytes follow the last sample.
-    fn plane_with_edge<const VERTICAL: bool>(
-        rng: &mut Rng,
-        start: usize,
-        stride: usize,
-    ) -> Vec<u8> {
-        let (level, noise) = (rng.next_u32() % 256, 1 + rng.next_u32() % 24);
-        let step = rng.next_u32() % 80;
-        (0..start + edge_span::<VERTICAL>(stride) + 5)
-            .map(|i| {
-                let at = i.wrapping_sub(start);
-                let across = if VERTICAL { at % stride } else { at / stride };
-                let side = if across < 4 { step } else { 40 };
-                let v = level + side + rng.next_u32() % noise;
-                v.saturating_sub(50).min(255) as u8
-            })
-            .collect()
-    }
-
-    /// Filter the edge at `start` of `plane` with the SSE2 kernel and with
-    /// the scalar one, both on a slice that ends at the last sample of the
-    /// edge. Whole planes are compared, so that stray writes show up too.
-    /// `params` holds bS and tC0.
-    fn check_luma_edge<const VERTICAL: bool>(
-        plane: &[u8],
-        start: usize,
-        stride: usize,
-        params: [[u8; 16]; 2],
-        (alpha, beta): (i32, i32),
-    ) {
-        let edge = start..start + edge_span::<VERTICAL>(stride);
-        let [bs, tc0] = params.map(u128::from_le_bytes);
-        let (mut got, mut want) = (plane.to_vec(), plane.to_vec());
-        sse2_luma_edge::<VERTICAL>(&mut got[edge.clone()], stride, bs, tc0, alpha, beta);
-        scalar::deblock_luma_edge::<VERTICAL>(&mut want[edge], stride, bs, tc0, alpha, beta);
-        assert!(
-            got == want,
-            "vertical={VERTICAL} start={start} stride={stride} \
-             bs={bs:032x} tc0={tc0:032x} alpha={alpha} beta={beta}"
-        );
-    }
-
-    /// Every alignment of the first sample and of the rows, with parameters
-    /// that a stream can give.
-    #[test]
-    fn sse2_luma_edge_matches_scalar_at_every_alignment() {
-        fn check<const VERTICAL: bool>(rng: &mut Rng) {
-            let width = if VERTICAL { 8 } else { 16 };
-            for start in 0..16 {
-                for stride in (width..width + 17).chain([1920]) {
-                    for _ in 0..8 {
-                        let plane = plane_with_edge::<VERTICAL>(rng, start, stride);
-                        let params = [per_line(rng, 5), per_line(rng, 26)];
-                        let alpha = (rng.next_u32() % 256) as i32;
-                        let beta = (rng.next_u32() % 19) as i32;
-                        check_luma_edge::<VERTICAL>(&plane, start, stride, params, (alpha, beta));
-                    }
-                }
-            }
-        }
-        let mut rng = Rng(0x5eed_3000);
-        check::<true>(&mut rng);
-        check::<false>(&mut rng);
-    }
-
-    /// Any byte as a strength, any tC0 the scalar kernel accepts (it panics
-    /// on a negative one) and any limits: nothing relies on the values being
-    /// those of the standard.
-    #[test]
-    fn sse2_luma_edge_matches_scalar_for_all_parameters() {
-        // Where the range of a byte ends, for alpha and for alpha / 4 + 2
-        const LIMITS: [i32; 12] = [
-            i32::MIN,
-            -1,
-            0,
-            1,
-            2,
-            5,
-            255,
-            256,
-            257,
-            1015,
-            1016,
-            i32::MAX,
-        ];
-        fn check<const VERTICAL: bool>(rng: &mut Rng, round: usize) {
-            let width = if VERTICAL { 8 } else { 16 };
-            let start = rng.next_u32() as usize % 16;
-            let stride = width + rng.next_u32() as usize % 9;
-            let plane = if round % 3 == 0 {
-                rng.bytes(start + edge_span::<VERTICAL>(stride) + 5)
-            } else {
-                plane_with_edge::<VERTICAL>(rng, start, stride)
-            };
-            let params = [per_line(rng, [5, 256][round % 2]), per_line(rng, 128)];
-            let mut limit = || match rng.next_u32() % 3 {
-                0 => LIMITS[rng.next_u32() as usize % LIMITS.len()],
-                _ => (rng.next_u32() % 260) as i32,
-            };
-            let limits = (limit(), limit());
-            check_luma_edge::<VERTICAL>(&plane, start, stride, params, limits);
-        }
-        let mut rng = Rng(0x5eed_3001);
-        for round in 0..15_000 {
-            check::<true>(&mut rng, round);
-            check::<false>(&mut rng, round);
-        }
-    }
-
-    /// Every comparison of the filter, for all differences and all limits
-    /// around those of a byte: |p0 - q0| against alpha and alpha / 4 + 2,
-    /// then |p2 - p0|, |p1 - p0|, |q1 - q0| and |q2 - q0| against beta.
-    #[test]
-    fn sse2_luma_thresholds_match_scalar() {
-        for limit in -1..=257 {
-            // The rows that differ from the others, then alpha and beta
-            let cases = [
-                (4..8usize, (limit, 12)),
-                (1..2, (60, limit)),
-                (2..3, (60, limit)),
-                (5..6, (60, limit)),
-                (6..7, (60, limit)),
-            ];
-            for (moved, limits) in cases {
-                for first in (0..256usize).step_by(16) {
-                    let mut rows = [[0u8; 16]; 8];
-                    for row in &mut rows[moved.clone()] {
-                        *row = core::array::from_fn(|i| (first + i) as u8);
-                    }
-                    // The same differences with the other sign
-                    if limit % 2 == 0 {
-                        rows = rows.map(|row| row.map(|v| 255 - v));
-                    }
-                    for bs in [3, 4] {
-                        let params = [[bs; 16], [9; 16]];
-                        check_luma_edge::<false>(rows.as_flattened(), 0, 16, params, limits);
-                    }
-                }
-            }
-        }
-    }
-
-    /// The byte arithmetic of p0 and q0 is exact for every pair of
-    /// differences q0 - p0 and p1 - q1, with the widest tC: 127 + 1 + 1.
-    #[test]
-    fn sse2_luma_delta_matches_scalar_for_all_differences() {
-        for a in -255..=255i32 {
-            for first in (-255..=255i32).step_by(16) {
-                // Rows p3 to q3 of a horizontal edge, a pair per column
-                let mut rows = [[0u8; 16]; 8];
-                for i in 0..16 {
-                    let b = (first + i as i32).min(255);
-                    let (p0, q1) = (127 - (a >> 1), 127 - (b >> 1));
-                    let (q0, p1) = (p0 + a, q1 + b);
-                    let line = [p0, p0, p1, p0, q0, q1, q0, q0];
-                    for (row, v) in rows.iter_mut().zip(line) {
-                        row[i] = v as u8;
-                    }
-                }
-                let params = [[3; 16], [127; 16]];
-                check_luma_edge::<false>(rows.as_flattened(), 0, 16, params, (256, 256));
-            }
-        }
-    }
-
-    /// Rows that overlap: the order of the stores shows, so that the scalar
-    /// kernel has to run.
-    #[test]
-    fn sse2_overlapping_rows_match_scalar() {
-        fn check<const VERTICAL: bool>(rng: &mut Rng) {
-            let width = if VERTICAL { 8 } else { 16 };
-            for stride in 0..width {
-                let plane = rng.bytes(edge_span::<VERTICAL>(stride));
-                let [bs, tc0] = [per_line(rng, 5), per_line(rng, 26)].map(u128::from_le_bytes);
-                let (mut got, mut want) = (plane.clone(), plane);
-                deblock_luma_edge::<VERTICAL>(&mut got, stride, bs, tc0, 256, 256);
-                scalar::deblock_luma_edge::<VERTICAL>(&mut want, stride, bs, tc0, 256, 256);
-                assert_eq!(got, want, "vertical={VERTICAL} stride={stride}");
-            }
-        }
-        let mut rng = Rng(0x5eed_3002);
-        for _ in 0..50 {
-            check::<true>(&mut rng);
-            check::<false>(&mut rng);
-        }
-    }
-
-    #[test]
-    #[should_panic(expected = "assertion failed")]
-    fn sse2_vertical_edge_one_byte_short_is_refused() {
-        sse2_luma_edge::<true>(&mut [0; 15 * 16 + 7], 16, 0, 0, 1, 1);
-    }
-
-    #[test]
-    #[should_panic(expected = "assertion failed")]
-    fn sse2_horizontal_edge_one_byte_short_is_refused() {
-        sse2_luma_edge::<false>(&mut [0; 7 * 16 + 15], 16, 0, 0, 1, 1);
-    }
-
-    /// 15 times this stride wraps around to 14.
-    #[test]
-    #[should_panic(expected = "assertion failed")]
-    fn sse2_wrapping_stride_is_refused() {
-        sse2_luma_edge::<true>(&mut [0; 256], usize::MAX / 15 + 1, 0, 0, 1, 1);
-    }
-
-    /// Bytes from sample p1 of the first of 8 chroma lines to q1 of the last.
-    fn chroma_span<const VERTICAL: bool>(stride: usize) -> usize {
-        if VERTICAL {
-            7 * stride + 4
-        } else {
-            3 * stride + 8
-        }
-    }
-
-    /// Filter the same lines of two planes with the SSE2 kernel and with the
-    /// scalar one, on slices that end at the last sample. As for the luma,
-    /// whole planes are compared.
-    fn check_chroma_pair<const VERTICAL: bool>(
-        planes: &[Vec<u8>; 2],
-        start: usize,
-        stride: usize,
-        params: [[u8; 16]; 2],
-        (alpha, beta): (i32, i32),
-    ) {
-        let edge = start..start + chroma_span::<VERTICAL>(stride);
-        let [bs, tc0] = params.map(u128::from_le_bytes);
-        let (mut got, mut want) = (planes.clone(), planes.clone());
-        let [u, v] = got.each_mut().map(|p| &mut p[edge.clone()]);
-        sse2_chroma_pair::<VERTICAL>(u, v, stride, bs, tc0, alpha, beta);
-        let [u, v] = want.each_mut().map(|p| &mut p[edge.clone()]);
-        scalar::deblock_chroma_pair::<VERTICAL>(u, v, stride, bs, tc0, alpha, beta);
-        assert!(
-            got == want,
-            "vertical={VERTICAL} start={start} stride={stride} \
-             bs={bs:032x} tc0={tc0:032x} alpha={alpha} beta={beta}"
-        );
-    }
-
-    /// Two planes with a step across the 8 lines at `start`.
-    fn chroma_planes<const VERTICAL: bool>(
-        rng: &mut Rng,
-        start: usize,
-        stride: usize,
-    ) -> [Vec<u8>; 2] {
-        core::array::from_fn(|_| {
-            let (level, noise) = (rng.next_u32() % 256, 1 + rng.next_u32() % 16);
-            let step = rng.next_u32() % 60;
-            (0..start + chroma_span::<VERTICAL>(stride) + 5)
-                .map(|i| {
-                    let at = i.wrapping_sub(start);
-                    let across = if VERTICAL { at % stride } else { at / stride };
-                    let side = if across < 2 { step } else { 30 };
-                    let v = level + side + rng.next_u32() % noise;
-                    v.saturating_sub(40).min(255) as u8
-                })
-                .collect()
-        })
-    }
-
-    /// Every alignment of the first sample and of the rows, with parameters
-    /// that a stream can give.
-    #[test]
-    fn sse2_chroma_pair_matches_scalar_at_every_alignment() {
-        fn check<const VERTICAL: bool>(rng: &mut Rng) {
-            let width = if VERTICAL { 4 } else { 8 };
-            for start in 0..16 {
-                for stride in (width..width + 17).chain([960]) {
-                    for _ in 0..8 {
-                        let planes = chroma_planes::<VERTICAL>(rng, start, stride);
-                        let params = [per_line(rng, 5), per_line(rng, 26)];
-                        let alpha = (rng.next_u32() % 256) as i32;
-                        let beta = (rng.next_u32() % 19) as i32;
-                        let limits = (alpha, beta);
-                        check_chroma_pair::<VERTICAL>(&planes, start, stride, params, limits);
-                    }
-                }
-            }
-        }
-        let mut rng = Rng(0x5eed_3100);
-        check::<true>(&mut rng);
-        check::<false>(&mut rng);
-    }
-
-    /// Any byte as a strength, any tC0 and any limits, on both entry points.
-    #[test]
-    fn sse2_chroma_matches_scalar_for_all_parameters() {
-        const LIMITS: [i32; 9] = [i32::MIN, -1, 0, 1, 2, 255, 256, 257, i32::MAX];
-        fn check<const VERTICAL: bool>(rng: &mut Rng, round: usize) {
-            let width = if VERTICAL { 4 } else { 8 };
-            let start = rng.next_u32() as usize % 16;
-            let stride = width + rng.next_u32() as usize % 9;
-            let planes = if round % 3 == 0 {
-                let n = start + chroma_span::<VERTICAL>(stride) + 5;
-                core::array::from_fn(|_| rng.bytes(n))
-            } else {
-                chroma_planes::<VERTICAL>(rng, start, stride)
-            };
-            let params = [per_line(rng, [5, 256][round % 2]), per_line(rng, 128)];
-            let mut limit = || match rng.next_u32() % 3 {
-                0 => LIMITS[rng.next_u32() as usize % LIMITS.len()],
-                _ => (rng.next_u32() % 260) as i32,
-            };
-            let limits = (limit(), limit());
-            check_chroma_pair::<VERTICAL>(&planes, start, stride, params, limits);
-
-            // The same parameters on samples given as lanes
-            let mut got: [[u8; 16]; 8] =
-                core::array::from_fn(|_| core::array::from_fn(|_| rng.byte_biased()));
-            let mut want = got;
-            let [bs, tc0] = params.map(|line| line.map(|b| b as i8));
-            deblock_chroma_lines(&mut got, &bs, &tc0, limits.0, limits.1);
-            scalar::deblock_chroma_lines(&mut want, &bs, &tc0, limits.0, limits.1);
-            assert_eq!(got, want, "bs={bs:?} tc0={tc0:?} limits={limits:?}");
-        }
-        let mut rng = Rng(0x5eed_3101);
-        for round in 0..15_000 {
-            check::<true>(&mut rng, round);
-            check::<false>(&mut rng, round);
-        }
-    }
-
-    /// Both filters for all differences q0 - p0 and p1 - q1, all tC of the
-    /// standard, and one line in two left alone.
-    #[test]
-    fn sse2_chroma_samples_match_scalar_for_all_differences() {
-        for a in -255..=255i32 {
-            for first in (-255..=255i32).step_by(16) {
-                let mut rows = [[0u8; 16]; 8];
-                for i in 0..16 {
-                    let b = (first + i as i32).min(255);
-                    let (p0, q1) = (127 - (a >> 1), 127 - (b >> 1));
-                    for (row, v) in rows[2..].iter_mut().zip([q1 + b, p0, p0 + a, q1]) {
-                        row[i] = v as u8;
-                    }
-                }
-                let tc0 = [((a + first + 510) % 26) as i8; 16];
-                for bs in [[3; 16], [4; 16], core::array::from_fn(|i| (i % 5) as i8)] {
-                    let (mut got, mut want) = (rows, rows);
-                    deblock_chroma_lines(&mut got, &bs, &tc0, 256, 256);
-                    scalar::deblock_chroma_lines(&mut want, &bs, &tc0, 256, 256);
-                    assert_eq!(got, want, "a={a} first={first} bs={bs:?}");
-                }
-            }
-        }
-    }
-
-    /// Chroma rows that overlap go through the scalar kernel.
-    #[test]
-    fn sse2_overlapping_chroma_rows_match_scalar() {
-        fn check<const VERTICAL: bool>(rng: &mut Rng) {
-            for stride in 0..if VERTICAL { 4 } else { 8 } {
-                let planes: [_; 2] =
-                    core::array::from_fn(|_| rng.bytes(chroma_span::<VERTICAL>(stride)));
-                let [bs, tc0] = [per_line(rng, 5), per_line(rng, 26)].map(u128::from_le_bytes);
-                let (mut got, mut want) = (planes.clone(), planes);
-                let [u, v] = &mut got;
-                deblock_chroma_pair::<VERTICAL>(u, v, stride, bs, tc0, 256, 256);
-                let [u, v] = &mut want;
-                scalar::deblock_chroma_pair::<VERTICAL>(u, v, stride, bs, tc0, 256, 256);
-                assert_eq!(got, want, "vertical={VERTICAL} stride={stride}");
-            }
-        }
-        let mut rng = Rng(0x5eed_3102);
-        for _ in 0..50 {
-            check::<true>(&mut rng);
-            check::<false>(&mut rng);
-        }
-    }
-
-    #[test]
-    #[should_panic(expected = "assertion failed")]
-    fn sse2_vertical_chroma_one_byte_short_is_refused() {
-        sse2_chroma_pair::<true>(&mut [0; 7 * 16 + 4], &mut [0; 7 * 16 + 3], 16, 0, 0, 1, 1);
-    }
-
-    #[test]
-    #[should_panic(expected = "assertion failed")]
-    fn sse2_horizontal_chroma_one_byte_short_is_refused() {
-        sse2_chroma_pair::<false>(&mut [0; 3 * 16 + 7], &mut [0; 3 * 16 + 8], 16, 0, 0, 1, 1);
     }
 
     /// Whole pictures through the deblocking pass of the decoder: it does
