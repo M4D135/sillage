@@ -6,6 +6,23 @@ Le lecteur `8bd2611` traite les arêtes AVC en place, convertit les couleurs par
 
 Dans [quatre lectures de diagnostic](mesures/pression-hevc-27.jsonl) du même film HEVC 4K avec une charge moyenne du Mac supérieure à 22, la version `538cb9a` cumule 397 retards sur 400 images et `8bd2611` en cumule 373. Le pire retard passe de 25,13 à 2,83 secondes. La lecture reste trop lente et le démarrage de la nouvelle version demande autour de six secondes. Ce diagnostic ne mesure pas VLC.
 
+### Filtre H.264 4K à un fil
+
+[Mesures brutes](mesures/filtre-27.jsonl) de deux versions de Sillage. Seuls les [cinq fichiers du filtre AVC](https://github.com/M4D135/sillage/compare/538cb9a...8bd2611) changent dans le décodeur. Le filtre traite directement les arêtes entre blocs sans recopier la zone entière. Le test lit les mêmes 200 images H.264 4K sur un fil, sans horloge de présentation, conversion RVB, son ni fenêtre. Les deux contrôles initiaux ont donné la même somme de contrôle YUV `695d827b`. Ils sont exclus des temps.
+
+| Passage | Avant · `538cb9a` | Après · `8bd2611` | CPU économisé |
+|---|---:|---:|---:|
+| 1 | 9,340 s | 9,237 s | 1,1 % |
+| 2 | 9,825 s | 9,094 s | 7,4 % |
+| 3 | 9,727 s | 9,159 s | 5,8 % |
+| 4 | 10,600 s | 9,189 s | 13,3 % |
+| Total | 39,492 s | 36,679 s | 7,1 % |
+| Médiane | 9,776 s | 9,174 s | 6,2 % |
+
+Sur les quatre paires, le nouveau filtre économise **7,1 % de CPU cumulé** et **6,2 % en médiane**. Le Mac fonctionnait sur batterie. Sa charge moyenne au départ variait de 38,07 à 50,12. Ce résultat porte sur le décodeur H.264 à un fil et ne prédit pas le score face à VLC en lecture cadencée.
+
+Pour reproduire, utiliser le [programme de lecture Annex B](tools/residus/avc-flux.rs) avec le flux `264-2160.h264` des [contrôles vidéo](mesures/controle-27.jsonl). Compiler la bibliothèque `rust_h264` de chaque révision avec les fonctions `default` et `std`, Rust 2021, `-C opt-level=3 -C codegen-units=1 -C target-cpu=apple-m5` et le même profil M5 que [la série 26](mesures/provenance-26.json). Lier chaque bibliothèque au programme avec les mêmes options, sans profil pour le programme. Avec `SILLAGE_LAB_THREADS=1`, contrôler d’abord A puis B avec un deuxième argument `--check`, puis mesurer B A A B A B B A sans cet argument. Chaque durée additionne les temps utilisateur et système du processus complet obtenus par `wait4`. Les deux versions sont lancées à la même priorité réduite de 10.
+
 ## Série 26
 
 Le 2026-12-31, le MacBook Air M5 a lu les mêmes extraits de huit secondes à 25 images/s dans Sillage `538cb9a` et libVLC 3.0.24 arm64. Les deux décodent en logiciel. Le profil de compilation de Sillage vient de passages distincts des mêmes deux sources. Les deux lecteurs ont alterné sur chaque film, avec la session ouverte. [Versions, bibliothèques liées et empreintes](mesures/provenance-26.json)
