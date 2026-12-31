@@ -98,6 +98,8 @@
 #[allow(dead_code)]
 mod bitstream;
 #[allow(dead_code)]
+mod blocks;
+#[allow(dead_code)]
 mod cabac;
 #[allow(dead_code)]
 mod cabac_tables;
@@ -135,8 +137,55 @@ mod sps;
 #[allow(dead_code)]
 mod vps;
 mod wavefront;
+
+#[cfg(all(target_arch = "aarch64", target_feature = "neon"))]
+mod neon;
 #[cfg(target_arch = "x86_64")]
 mod x86;
+
+// Kernels for whole blocks on this architecture, if it has any.
+#[cfg(all(target_arch = "aarch64", target_feature = "neon"))]
+use neon as simd;
+#[cfg(target_arch = "x86_64")]
+use x86 as simd;
+#[cfg(not(any(
+    target_arch = "x86_64",
+    all(target_arch = "aarch64", target_feature = "neon")
+)))]
+mod simd {
+    #[cfg(test)]
+    pub(crate) const SLACK: usize = 0;
+    pub(crate) const fn available() -> bool {
+        false
+    }
+    pub(crate) unsafe fn interpolate<const N: usize, O>(
+        _: &crate::blocks::Window<'_, N>,
+        _: O,
+    ) -> bool {
+        false
+    }
+    pub(crate) mod transform {
+        pub(crate) unsafe fn idct<const N: usize>(
+            _: &mut [i16],
+            _: u32,
+            _: usize,
+            _: usize,
+        ) -> bool {
+            false
+        }
+    }
+    pub(crate) mod filters {
+        pub(crate) unsafe fn luma_edge<const VERTICAL: bool>(
+            _: &mut [u8],
+            _: usize,
+            _: usize,
+            _: i32,
+            _: [i32; 2],
+        ) -> bool {
+            false
+        }
+    }
+}
 
 // --- Internal but needs pub(crate) access from decoder ---
 #[allow(dead_code)]

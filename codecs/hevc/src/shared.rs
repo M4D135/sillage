@@ -234,15 +234,13 @@ pub(crate) trait Rows<T>: IndexMut<Range<usize>, Output = [T]> {
     /// `first` on, for a kernel that accesses them through the pointer and
     /// touches nothing else. `None` when they are not all there. Works on
     /// views, like as many ranges for writing.
-    #[cfg(target_arch = "x86_64")]
     fn rows(&mut self, first: usize, stride: usize, size: (usize, usize)) -> Option<*mut T>;
 }
 
 impl<T> Rows<T> for SharedTable<T> {
-    #[cfg(target_arch = "x86_64")]
     #[inline]
     fn rows(&mut self, first: usize, stride: usize, size: (usize, usize)) -> Option<*mut T> {
-        if crate::x86::end(first, stride, size)? > self.len {
+        if crate::blocks::end(first, stride, size)? > self.len {
             return None;
         }
         #[cfg(test)]
@@ -255,10 +253,9 @@ impl<T> Rows<T> for SharedTable<T> {
 }
 
 impl<T> Rows<T> for [T] {
-    #[cfg(target_arch = "x86_64")]
     #[inline]
     fn rows(&mut self, first: usize, stride: usize, size: (usize, usize)) -> Option<*mut T> {
-        let fits = crate::x86::end(first, stride, size)? <= self.len();
+        let fits = crate::blocks::end(first, stride, size)? <= self.len();
         fits.then(|| self[first..].as_mut_ptr())
     }
 }

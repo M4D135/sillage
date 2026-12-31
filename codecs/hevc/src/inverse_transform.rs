@@ -10,6 +10,8 @@
 //! inverse transform, scale-and-clip the result, and write back to the
 //! same `i16` storage.
 
+use crate::simd;
+
 /// 32×32 HEVC integer transform matrix (spec 8.6.4.1, FFmpeg `dsp.c`).
 /// Each column is a row of the inverse-transform matrix; smaller transforms
 /// use a subset of these rows (16-pt = rows 0,2,...,30; 8-pt = rows 0,4,...,28;
@@ -261,10 +263,9 @@ macro_rules! impl_idct_skip {
             const N: usize = $n;
             const H: usize = $h;
             const L: usize = 8;
-            // SAFETY: AVX2 is available.
-            #[cfg(target_arch = "x86_64")]
-            if crate::x86::available()
-                && unsafe { crate::x86::transform::idct::<N>(coeffs, bit_depth, nz_cols, nz_rows) }
+            // SAFETY: the kernels are available.
+            if simd::available()
+                && unsafe { simd::transform::idct::<N>(coeffs, bit_depth, nz_cols, nz_rows) }
             {
                 return;
             }
@@ -490,6 +491,7 @@ pub fn apply_inverse_transform(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::simd::{available, transform::idct};
 
     /// The zero-skipping matrix transforms match the butterflies exactly
     /// for random coefficients confined to random coefficient-group
@@ -653,5 +655,114 @@ mod tests {
             "DST non-DC test failed\nOurs: {:?}\nExpected: {:?}",
             our_result2, expected2
         );
+    }
+
+    /// The transform as the specification writes it: every input times its
+    /// row of the matrix, columns first.
+    fn reference(coeffs: &[i16], n: usize, bit_depth: u32) -> Vec<i16> {
+        let pass = |input: &[i16], shift: u32| -> Vec<i16> {
+            // Transposed on the way, so that two passes restore the block
+            let output = |i: usize| {
+                let (column, x) = (i / n, i % n);
+                let sum: i32 = (0..n)
+                    .map(|k| {
+                        let weight = i32::from(TRANSFORM[k * 32 / n][x]);
+                        weight * i32::from(input[k * n + column])
+                    })
+                    .sum();
+                ((sum + (1 << (shift - 1))) >> shift).clamp(-32768, 32767) as i16
+            };
+            (0..n * n).map(output).collect()
+        };
+        pass(&pass(coeffs, 7), 20 - bit_depth)
+    }
+
+    fn check<const N: usize>(coeffs: &[i16], bit_depth: u32, cols: usize, rows: usize) {
+        // Nothing past the block is written, nor read as part of it
+        let mut got = coeffs.to_vec();
+        got.push(0x55aa);
+        // SAFETY: the tests return early without the kernels.
+        assert!(unsafe { idct::<N>(&mut got, bit_depth, cols, rows) });
+        assert_eq!(got.pop(), Some(0x55aa));
+        let want = reference(coeffs, N, bit_depth);
+        assert!(
+            got == want,
+            "{N}x{N}, {cols}x{rows} coded, {bit_depth} bits"
+        );
+    }
+
+    fn every_extent<const N: usize>(seed: &mut u64) {
+        let mut random = || {
+            *seed ^= *seed << 13;
+            *seed ^= *seed >> 7;
+            *seed ^= *seed << 17;
+            *seed
+        };
+        // Those of coefficient groups, and others next to them
+        let extents = [1, 3, 4, 5, 8, 9, 12, 15, 16, 17, 20, 24, 28, 31, 32];
+        for cols in extents.into_iter().filter(|&n| n <= N) {
+            for rows in extents.into_iter().filter(|&n| n <= N) {
+                for round in 0..12 {
+                    let mut coeffs = vec![0i16; N * N];
+                    for (i, level) in coeffs.iter_mut().enumerate() {
+                        if i % N < cols && i / N < rows {
+                            *level = match round % 4 {
+                                // Small, sparse, full range, only extremes
+                                0 => (random() % 512) as i16 - 256,
+                                1 if random() % 8 != 0 => 0,
+                                1 | 2 => random() as i16,
+                                _ => [i16::MIN, i16::MAX][random() as usize % 2],
+                            };
+                        }
+                    }
+                    let bit_depth = [8, 10][(round % 2) ^ (round / 4 % 2)];
+                    check::<N>(&coeffs, bit_depth, cols, rows);
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn kernels_match_the_matrix_for_every_coded_extent() {
+        if !available() {
+            return;
+        }
+        let mut seed = 0x3114_1965_u64;
+        every_extent::<8>(&mut seed);
+        every_extent::<16>(&mut seed);
+        every_extent::<32>(&mut seed);
+    }
+
+    #[test]
+    fn kernels_match_the_matrix_for_each_coefficient() {
+        fn each<const N: usize>() {
+            for i in 0..N * N {
+                for level in [1, -1, 300, i16::MIN, i16::MAX] {
+                    let mut coeffs = vec![0; N * N];
+                    coeffs[i] = level;
+                    let extent = |at: usize| (at / 4 + 1) * 4;
+                    if N < 32 || i % 7 == 0 {
+                        check::<N>(&coeffs, 8, extent(i % N), extent(i / N));
+                    }
+                }
+            }
+        }
+        if available() {
+            each::<8>();
+            each::<16>();
+            each::<32>();
+        }
+    }
+
+    #[test]
+    fn kernels_leave_other_depths() {
+        if available() {
+            for bit_depth in [9, 11, 12, 16] {
+                let mut coeffs = [7; 64];
+                // SAFETY: the kernels are available.
+                assert!(!unsafe { idct::<8>(&mut coeffs, bit_depth, 8, 8) });
+                assert_eq!(coeffs, [7; 64]);
+            }
+        }
     }
 }

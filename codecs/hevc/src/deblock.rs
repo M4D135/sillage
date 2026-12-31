@@ -17,9 +17,11 @@
 //! Reference: FFmpeg `libavcodec/hevc/filter.c::deblocking_filter_CTB` and
 //! `libavcodec/hevc/dsp_template.c::hevc_loop_filter_*`.
 
+use crate::blocks::bytes_mut;
 use crate::cu_tree::PictureState;
 use crate::pixel::Pixel;
 use crate::pps::Pps;
+use crate::simd;
 use crate::slice::SliceHeader;
 use crate::sps::Sps;
 #[cfg(target_arch = "x86_64")]
@@ -266,14 +268,13 @@ fn filter_luma_edge<P: Pixel, const VERTICAL: bool>(
         },
     ];
 
-    #[cfg(target_arch = "x86_64")]
     if bit_depth == 8
         && no_filter == [[false; 2]; 2]
-        && x86::available()
-        && let Some(plane) = x86::bytes_mut(plane)
+        && simd::available()
+        && let Some(plane) = bytes_mut(plane)
         && let Some(first) = pix_base.checked_sub(4 * xstride as usize)
-        // SAFETY: AVX2 is available.
-        && unsafe { x86::filters::luma_edge::<VERTICAL>(plane, first, stride as usize, beta, tcs) }
+        // SAFETY: the kernels are available.
+        && unsafe { simd::filters::luma_edge::<VERTICAL>(plane, first, stride as usize, beta, tcs) }
     {
         return;
     }
@@ -376,7 +377,7 @@ fn filter_chroma_edge<P: Pixel>(
         && tcs != [0; 2]
         && no_filter == [[false; 2]; 2]
         && x86::available()
-        && let Some(plane) = x86::bytes_mut(plane)
+        && let Some(plane) = bytes_mut(plane)
         && let Some(first) = pix_base.checked_sub(2 * xstride as usize)
     {
         use x86::filters::chroma_edge;
@@ -838,5 +839,158 @@ pub(crate) fn chroma_edges<P: Pixel, const VERT: bool>(
             }
             x_l += step_x;
         }
+    }
+}
+
+#[cfg(test)]
+pub(crate) mod tests {
+    use crate::simd::available;
+    use crate::simd::filters::luma_edge;
+
+    /// xorshift64.
+    pub(crate) struct Random(pub u64);
+
+    impl Random {
+        pub fn next(&mut self) -> u64 {
+            self.0 ^= self.0 << 13;
+            self.0 ^= self.0 >> 7;
+            self.0 ^= self.0 << 17;
+            self.0 >> 8
+        }
+        /// A number from `low` to `high`, both included.
+        pub fn within(&mut self, low: i32, high: i32) -> i32 {
+            low + (self.next() % (high - low + 1) as u64) as i32
+        }
+        pub fn bytes(&mut self, n: usize) -> Vec<u8> {
+            (0..n).map(|_| self.next() as u8).collect()
+        }
+    }
+
+    /// The luma samples of a line across an edge, p3 to q3, and whether it
+    /// goes through the strong filter, for a segment of 4 (spec 8.7.2.5).
+    fn luma_reference(lines: &mut [[i32; 8]; 4], beta: i32, tc: i32) -> &'static str {
+        let bend = |l: &[i32; 8], at: [usize; 3]| (l[at[0]] - 2 * l[at[1]] + l[at[2]]).abs();
+        let dp = |l: &[i32; 8]| bend(l, [1, 2, 3]);
+        let dq = |l: &[i32; 8]| bend(l, [6, 5, 4]);
+        let (first, last) = (lines[0], lines[3]);
+        if tc == 0 || dp(&first) + dq(&first) + dp(&last) + dq(&last) >= beta {
+            return "none";
+        }
+        let strong = [first, last].iter().all(|l| {
+            2 * (dp(l) + dq(l)) < beta >> 2
+                && (l[0] - l[3]).abs() + (l[7] - l[4]).abs() < beta >> 3
+                && (l[3] - l[4]).abs() < (5 * tc + 1) >> 1
+        });
+        let side = (beta + (beta >> 1)) >> 3;
+        let (more_p, more_q) = (dp(&first) + dp(&last) < side, dq(&first) + dq(&last) < side);
+        for l in lines {
+            let [p3, p2, p1, p0, q0, q1, q2, q3] = *l;
+            if strong {
+                let near = |new: i32, old: i32| new.clamp(old - 2 * tc, old + 2 * tc);
+                l[1] = near((2 * p3 + 3 * p2 + p1 + p0 + q0 + 4) >> 3, p2);
+                l[2] = near((p2 + p1 + p0 + q0 + 2) >> 2, p1);
+                l[3] = near((p2 + 2 * p1 + 2 * p0 + 2 * q0 + q1 + 4) >> 3, p0);
+                l[4] = near((p1 + 2 * p0 + 2 * q0 + 2 * q1 + q2 + 4) >> 3, q0);
+                l[5] = near((p0 + q0 + q1 + q2 + 2) >> 2, q1);
+                l[6] = near((p0 + q0 + q1 + 3 * q2 + 2 * q3 + 4) >> 3, q2);
+                continue;
+            }
+            let delta = (9 * (q0 - p0) - 3 * (q1 - p1) + 8) >> 4;
+            if delta.abs() < 10 * tc {
+                let (delta, half) = (delta.clamp(-tc, tc), tc >> 1);
+                let clip = |v: i32| v.clamp(0, 255);
+                (l[3], l[4]) = (clip(p0 + delta), clip(q0 - delta));
+                if more_p {
+                    let by = (((p2 + p0 + 1) >> 1) - p1 + delta) >> 1;
+                    l[2] = clip(p1 + by.clamp(-half, half));
+                }
+                if more_q {
+                    let by = (((q2 + q0 + 1) >> 1) - q1 - delta) >> 1;
+                    l[5] = clip(q1 + by.clamp(-half, half));
+                }
+            }
+        }
+        if strong { "strong" } else { "weak" }
+    }
+
+    /// Where sample `k` of line `l` of a block across an edge is.
+    pub(crate) fn at(vertical: bool, first: usize, stride: usize, l: usize, k: usize) -> usize {
+        let (r, c) = if vertical { (l, k) } else { (k, l) };
+        first + r * stride + c
+    }
+
+    #[test]
+    fn luma_kernel_matches_the_specification() {
+        if !available() {
+            return;
+        }
+        let mut random = Random(0x3114_0101);
+        let mut seen = std::collections::BTreeMap::new();
+        for round in 0..60_000 {
+            // From flat to noisy sides, with a step between them
+            let vertical = round % 2 == 0;
+            let (stride, first) = (random.within(8, 20) as usize, random.within(0, 9) as usize);
+            let mut plane = random.bytes(first + 7 * stride + 8);
+            let noise = [0, 1, 2, 4, 9, 40][round / 2 % 6];
+            for half in 0..2 {
+                let base = random.within(0, 255);
+                let step = random.within(-1, 1) * random.within(0, [3, 12, 60][round % 3]);
+                let slope = random.within(-2, 2);
+                for (l, k) in (0..32).map(|i| (half * 4 + i / 8, i % 8)) {
+                    let far = if k < 4 { 0 } else { step };
+                    let v = base + far + slope * k as i32 + random.within(-noise, noise);
+                    plane[at(vertical, first, stride, l, k)] = v.clamp(0, 255) as u8;
+                }
+            }
+            // At times a sample so far off that sums with it don't fit a byte
+            if random.within(0, 3) == 0 {
+                let (l, k) = (random.within(0, 7) as usize, random.within(0, 7) as usize);
+                plane[at(vertical, first, stride, l, k)] ^= 128;
+            }
+            let beta = random.within(1, 64);
+            let tc = [(); 2].map(|()| random.within(0, 24) * random.within(0, 3).min(1));
+            let mut want = plane.clone();
+            let kinds = [0, 1].map(|half| {
+                let place = |l: usize, k: usize| at(vertical, first, stride, 4 * half + l, k);
+                let mut lines: [[i32; 8]; 4] =
+                    std::array::from_fn(|l| std::array::from_fn(|k| i32::from(plane[place(l, k)])));
+                let kind = luma_reference(&mut lines, beta, tc[half]);
+                for (l, k) in (0..32).map(|i| (i / 8, i % 8)) {
+                    want[place(l, k)] = lines[l][k] as u8;
+                }
+                kind
+            });
+            *seen.entry(kinds).or_insert(0) += 1;
+            // SAFETY: the kernels are available.
+            let done = unsafe {
+                if vertical {
+                    luma_edge::<true>(&mut plane, first, stride, beta, tc)
+                } else {
+                    luma_edge::<false>(&mut plane, first, stride, beta, tc)
+                }
+            };
+            assert!(done);
+            assert_eq!(plane, want, "{kinds:?}, beta {beta}, tc {tc:?}, {vertical}");
+        }
+        assert_eq!(seen.len(), 9, "{seen:?}");
+        assert!(seen.values().all(|&n| n > 100), "{seen:?}");
+    }
+
+    #[test]
+    fn luma_kernel_refuses_a_block_past_the_plane() {
+        if !available() {
+            return;
+        }
+        let mut plane = [7; 100];
+        // SAFETY: the kernels are available.
+        unsafe {
+            for (first, stride) in [(23, 10), (0, 14), (usize::MAX, 10), (0, usize::MAX / 7 + 1)] {
+                assert!(!luma_edge::<true>(&mut plane, first, stride, 64, [24; 2]));
+                assert!(!luma_edge::<false>(&mut plane, first, stride, 64, [24; 2]));
+            }
+            assert!(luma_edge::<true>(&mut plane, 22, 10, 64, [24; 2]));
+            assert!(luma_edge::<false>(&mut plane, 22, 10, 64, [24; 2]));
+        }
+        assert_eq!(plane, [7; 100]);
     }
 }

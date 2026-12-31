@@ -568,130 +568,7 @@ pub(crate) unsafe fn add_residual(to: *mut u8, stride: usize, residual: &[i16], 
 #[cfg(test)]
 mod tests {
     use super::*;
-
-    /// xorshift64.
-    struct Random(u64);
-
-    impl Random {
-        fn next(&mut self) -> u64 {
-            self.0 ^= self.0 << 13;
-            self.0 ^= self.0 >> 7;
-            self.0 ^= self.0 << 17;
-            self.0 >> 8
-        }
-        /// A number from `low` to `high`, both included.
-        fn within(&mut self, low: i32, high: i32) -> i32 {
-            low + (self.next() % (high - low + 1) as u64) as i32
-        }
-        fn bytes(&mut self, n: usize) -> Vec<u8> {
-            (0..n).map(|_| self.next() as u8).collect()
-        }
-    }
-
-    /// The luma samples of a line across an edge, p3 to q3, and whether it
-    /// goes through the strong filter, for a segment of 4 (spec 8.7.2.5).
-    fn luma_reference(lines: &mut [[i32; 8]; 4], beta: i32, tc: i32) -> &'static str {
-        let bend = |l: &[i32; 8], at: [usize; 3]| (l[at[0]] - 2 * l[at[1]] + l[at[2]]).abs();
-        let dp = |l: &[i32; 8]| bend(l, [1, 2, 3]);
-        let dq = |l: &[i32; 8]| bend(l, [6, 5, 4]);
-        let (first, last) = (lines[0], lines[3]);
-        if tc == 0 || dp(&first) + dq(&first) + dp(&last) + dq(&last) >= beta {
-            return "none";
-        }
-        let strong = [first, last].iter().all(|l| {
-            2 * (dp(l) + dq(l)) < beta >> 2
-                && (l[0] - l[3]).abs() + (l[7] - l[4]).abs() < beta >> 3
-                && (l[3] - l[4]).abs() < (5 * tc + 1) >> 1
-        });
-        let side = (beta + (beta >> 1)) >> 3;
-        let (more_p, more_q) = (dp(&first) + dp(&last) < side, dq(&first) + dq(&last) < side);
-        for l in lines {
-            let [p3, p2, p1, p0, q0, q1, q2, q3] = *l;
-            if strong {
-                let near = |new: i32, old: i32| new.clamp(old - 2 * tc, old + 2 * tc);
-                l[1] = near((2 * p3 + 3 * p2 + p1 + p0 + q0 + 4) >> 3, p2);
-                l[2] = near((p2 + p1 + p0 + q0 + 2) >> 2, p1);
-                l[3] = near((p2 + 2 * p1 + 2 * p0 + 2 * q0 + q1 + 4) >> 3, p0);
-                l[4] = near((p1 + 2 * p0 + 2 * q0 + 2 * q1 + q2 + 4) >> 3, q0);
-                l[5] = near((p0 + q0 + q1 + q2 + 2) >> 2, q1);
-                l[6] = near((p0 + q0 + q1 + 3 * q2 + 2 * q3 + 4) >> 3, q2);
-                continue;
-            }
-            let delta = (9 * (q0 - p0) - 3 * (q1 - p1) + 8) >> 4;
-            if delta.abs() < 10 * tc {
-                let (delta, half) = (delta.clamp(-tc, tc), tc >> 1);
-                let clip = |v: i32| v.clamp(0, 255);
-                (l[3], l[4]) = (clip(p0 + delta), clip(q0 - delta));
-                if more_p {
-                    let by = (((p2 + p0 + 1) >> 1) - p1 + delta) >> 1;
-                    l[2] = clip(p1 + by.clamp(-half, half));
-                }
-                if more_q {
-                    let by = (((q2 + q0 + 1) >> 1) - q1 - delta) >> 1;
-                    l[5] = clip(q1 + by.clamp(-half, half));
-                }
-            }
-        }
-        if strong { "strong" } else { "weak" }
-    }
-
-    /// Where sample `k` of line `l` of a block across an edge is.
-    fn at(vertical: bool, first: usize, stride: usize, l: usize, k: usize) -> usize {
-        let (r, c) = if vertical { (l, k) } else { (k, l) };
-        first + r * stride + c
-    }
-
-    #[test]
-    fn avx2_luma_deblocking_matches_the_specification() {
-        if !super::super::available() {
-            return;
-        }
-        let mut random = Random(0x3114_0101);
-        let mut seen = std::collections::BTreeMap::new();
-        for round in 0..60_000 {
-            // From flat to noisy sides, with a step between them
-            let vertical = round % 2 == 0;
-            let (stride, first) = (random.within(8, 20) as usize, random.within(0, 9) as usize);
-            let mut plane = random.bytes(first + 7 * stride + 8);
-            let noise = [0, 1, 2, 4, 9, 40][round / 2 % 6];
-            for half in 0..2 {
-                let base = random.within(0, 255);
-                let step = random.within(-1, 1) * random.within(0, [3, 12, 60][round % 3]);
-                let slope = random.within(-2, 2);
-                for (l, k) in (0..32).map(|i| (half * 4 + i / 8, i % 8)) {
-                    let far = if k < 4 { 0 } else { step };
-                    let v = base + far + slope * k as i32 + random.within(-noise, noise);
-                    plane[at(vertical, first, stride, l, k)] = v.clamp(0, 255) as u8;
-                }
-            }
-            let beta = random.within(1, 64);
-            let tc = [(); 2].map(|()| random.within(0, 24) * random.within(0, 3).min(1));
-            let mut want = plane.clone();
-            let kinds = [0, 1].map(|half| {
-                let place = |l: usize, k: usize| at(vertical, first, stride, 4 * half + l, k);
-                let mut lines: [[i32; 8]; 4] =
-                    std::array::from_fn(|l| std::array::from_fn(|k| i32::from(plane[place(l, k)])));
-                let kind = luma_reference(&mut lines, beta, tc[half]);
-                for (l, k) in (0..32).map(|i| (i / 8, i % 8)) {
-                    want[place(l, k)] = lines[l][k] as u8;
-                }
-                kind
-            });
-            *seen.entry(kinds).or_insert(0) += 1;
-            // SAFETY: AVX2 is available.
-            let done = unsafe {
-                if vertical {
-                    luma_edge::<true>(&mut plane, first, stride, beta, tc)
-                } else {
-                    luma_edge::<false>(&mut plane, first, stride, beta, tc)
-                }
-            };
-            assert!(done);
-            assert_eq!(plane, want, "{kinds:?}, beta {beta}, tc {tc:?}, {vertical}");
-        }
-        assert_eq!(seen.len(), 9, "{seen:?}");
-        assert!(seen.values().all(|&n| n > 100), "{seen:?}");
-    }
+    use crate::deblock::tests::{Random, at};
 
     #[test]
     fn avx2_chroma_deblocking_matches_the_specification() {
@@ -731,19 +608,13 @@ mod tests {
     }
 
     #[test]
-    fn avx2_deblocking_refuses_a_block_past_the_plane() {
+    fn avx2_chroma_deblocking_refuses_a_block_past_the_plane() {
         if !super::super::available() {
             return;
         }
         let mut plane = [7; 100];
         // SAFETY: AVX2 is available.
         unsafe {
-            for (first, stride) in [(23, 10), (0, 14), (usize::MAX, 10), (0, usize::MAX / 7 + 1)] {
-                assert!(!luma_edge::<true>(&mut plane, first, stride, 64, [24; 2]));
-                assert!(!luma_edge::<false>(&mut plane, first, stride, 64, [24; 2]));
-            }
-            assert!(luma_edge::<true>(&mut plane, 22, 10, 64, [24; 2]));
-            assert!(luma_edge::<false>(&mut plane, 22, 10, 64, [24; 2]));
             assert!(!chroma_edge::<true>(&mut plane, 27, 10, [24; 2]));
             assert!(chroma_edge::<true>(&mut plane, 26, 10, [24; 2]));
             assert!(!chroma_edge::<false>(&mut plane, 63, 10, [24; 2]));

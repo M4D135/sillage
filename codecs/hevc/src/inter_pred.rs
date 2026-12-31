@@ -11,15 +11,12 @@
 
 use std::sync::Arc;
 
-#[cfg(target_arch = "x86_64")]
-use crate::shared::Rows;
-use crate::shared::SharedTable;
-
+use crate::blocks::{Kept, Mean, Rounded, Window, bytes, bytes_mut};
 use crate::cu_tree::PictureState;
 use crate::dpb::DecodedPicture;
 use crate::pixel::Pixel;
-#[cfg(target_arch = "x86_64")]
-use crate::x86;
+use crate::shared::{Rows, SharedTable};
+use crate::simd;
 
 /// HEVC 8-tap luma interpolation filter coefficients (spec table 8-12).
 /// Index 0 = integer position (identity / copy), 1..3 = quarter-pel.
@@ -252,10 +249,9 @@ fn mc_block<P: Pixel, const N: usize>(
     );
     let hf = (x_frac != 0).then(|| &filters[x_frac]);
     let vf = (y_frac != 0).then(|| &filters[y_frac]);
-    #[cfg(target_arch = "x86_64")]
-    if x86::available()
-        && let Some(src) = x86::bytes(src)
-        && sink.block(&x86::inter::Window {
+    if simd::available()
+        && let Some(src) = bytes(src)
+        && sink.block(&Window {
             src,
             first: org,
             stride: src_stride,
@@ -649,10 +645,9 @@ fn saturated(v: i32) -> i16 {
 trait RowSink {
     fn row(&mut self, j: usize, w: usize) -> &mut [i16];
     fn done(&mut self, j: usize);
-    /// All the rows of an 8-bit block at once, on a processor with AVX2.
-    /// Returns false, with nothing written, to have them one by one.
-    #[cfg(target_arch = "x86_64")]
-    fn block<const N: usize>(&mut self, window: &x86::inter::Window<'_, N>) -> bool;
+    /// All the rows of an 8-bit block at once, on a processor with kernels
+    /// for it. Returns false, with nothing written, to have them one by one.
+    fn block<const N: usize>(&mut self, window: &Window<'_, N>) -> bool;
 }
 
 /// Writes 14-bit intermediates straight into a block of i16s
@@ -669,12 +664,12 @@ impl RowSink for I16Sink<'_> {
     }
     #[inline(always)]
     fn done(&mut self, _j: usize) {}
-    #[cfg(target_arch = "x86_64")]
     #[inline(always)]
-    fn block<const N: usize>(&mut self, window: &x86::inter::Window<'_, N>) -> bool {
-        x86::inter::Kept::new(self.dst, self.stride, window.size)
-            // SAFETY: only called with AVX2, for a block that fits `dst`.
-            .is_some_and(|out| unsafe { x86::inter::interpolate(window, out) })
+    fn block<const N: usize>(&mut self, window: &Window<'_, N>) -> bool {
+        Kept::new(self.dst, self.stride, window.size)
+            // SAFETY: only called with the kernels available, for a block
+            // that fits `dst`.
+            .is_some_and(|out| unsafe { simd::interpolate(window, out) })
     }
 }
 
@@ -749,14 +744,14 @@ impl<P: Pixel> RowSink for PixelSink<'_, P> {
             }
         }
     }
-    #[cfg(target_arch = "x86_64")]
     #[inline(always)]
-    fn block<const N: usize>(&mut self, window: &x86::inter::Window<'_, N>) -> bool {
+    fn block<const N: usize>(&mut self, window: &Window<'_, N>) -> bool {
         (self.shift, self.offset) == (6, 32)
-            && x86::bytes_mut(self.dst)
-                .and_then(|dst| x86::inter::Rounded::new(dst, self.stride, window.size))
-                // SAFETY: only called with AVX2, for a block that fits `dst`.
-                .is_some_and(|out| unsafe { x86::inter::interpolate(window, out) })
+            && bytes_mut(self.dst)
+                .and_then(|dst| Rounded::new(dst, self.stride, window.size))
+                // SAFETY: only called with the kernels available, for a
+                // block that fits `dst`.
+                .is_some_and(|out| unsafe { simd::interpolate(window, out) })
     }
 }
 
@@ -793,20 +788,20 @@ impl<P: Pixel> RowSink for MeanSink<'_, P> {
             );
         }
     }
-    #[cfg(target_arch = "x86_64")]
     #[inline(always)]
-    fn block<const N: usize>(&mut self, window: &x86::inter::Window<'_, N>) -> bool {
+    fn block<const N: usize>(&mut self, window: &Window<'_, N>) -> bool {
         if std::any::TypeId::of::<P>() != std::any::TypeId::of::<u8>() {
             return false;
         }
         let Some(to) = self.plane.rows(self.off, self.stride, window.size) else {
             return false;
         };
-        // SAFETY: only called with AVX2. `P` is `u8`, and `to` leads to the
-        // rows of this block, which this thread alone accesses.
+        // SAFETY: only called with the kernels available. `P` is `u8`, and
+        // `to` leads to the rows of this block, which this thread alone
+        // accesses.
         unsafe {
-            x86::inter::Mean::new(self.first, self.w, to.cast(), self.stride, window.size)
-                .is_some_and(|out| x86::inter::interpolate(window, out))
+            Mean::new(self.first, self.w, to.cast(), self.stride, window.size)
+                .is_some_and(|out| simd::interpolate(window, out))
         }
     }
 }
@@ -870,10 +865,10 @@ fn bi_average_row<P: Pixel>(
 #[inline(always)]
 fn average_samples<P: Pixel>(dst: &mut [P], a: &[P], b: &[P], depth: u8) {
     #[cfg(target_arch = "x86_64")]
-    if let (Some(a), Some(b)) = (x86::bytes(a), x86::bytes(b))
-        && let Some(dst) = x86::bytes_mut(dst)
+    if let (Some(a), Some(b)) = (bytes(a), bytes(b))
+        && let Some(dst) = bytes_mut(dst)
     {
-        return x86::inter::mean(dst, a, b);
+        return simd::inter::mean(dst, a, b);
     }
     for ((out, &x), &y) in dst.iter_mut().zip(a).zip(b) {
         *out = P::from_i32_clamped((x.to_i32() + y.to_i32() + 1) >> 1, depth);
