@@ -284,7 +284,7 @@ impl MbWeights<'_> {
                     .get(ref_idx_l0)
                     .and_then(|row| row.get(ref_idx_l1));
                 match w0 {
-                    Some(&w0) => crate::simd::weighted_bi_implicit_strided(
+                    Some(&w0) if w0 != 32 => crate::simd::weighted_bi_implicit_strided(
                         pred_l0,
                         pred_l1,
                         dst,
@@ -295,7 +295,7 @@ impl MbWeights<'_> {
                         w0,
                         64 - w0,
                     ),
-                    None => crate::simd::bi_pred_avg_strided(
+                    _ => crate::simd::bi_pred_avg_strided(
                         pred_l0, pred_l1, dst, dst_off, dst_stride, w, h,
                     ),
                 }
@@ -383,11 +383,13 @@ impl WeightContext<'_> {
                 }
             }
             2 => {
-                if ref_idx_l0 < self.implicit_weights.len()
-                    && ref_idx_l1 < self.implicit_weights[ref_idx_l0].len()
-                {
-                    let w0 = self.implicit_weights[ref_idx_l0][ref_idx_l1];
-                    crate::simd::weighted_bi_implicit_strided(
+                let w0 = self
+                    .implicit_weights
+                    .get(ref_idx_l0)
+                    .and_then(|row| row.get(ref_idx_l1));
+                match w0 {
+                    // 32 on both sides is the plain average
+                    Some(&w0) if w0 != 32 => crate::simd::weighted_bi_implicit_strided(
                         pred_l0,
                         pred_l1,
                         dst,
@@ -397,11 +399,10 @@ impl WeightContext<'_> {
                         h,
                         w0,
                         64 - w0,
-                    );
-                } else {
-                    crate::simd::bi_pred_avg_strided(
+                    ),
+                    _ => crate::simd::bi_pred_avg_strided(
                         pred_l0, pred_l1, dst, dst_off, dst_stride, w, h,
-                    );
+                    ),
                 }
             }
             _ => crate::simd::bi_pred_avg_strided(pred_l0, pred_l1, dst, dst_off, dst_stride, w, h),

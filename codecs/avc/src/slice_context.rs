@@ -244,6 +244,21 @@ fn sillage_skip_uses_only_the_requested_block() {
     }
 }
 
+/// Whether all blocks have the same reference index, without the call to
+/// `memcmp` that comparing with an array of 16 can be.
+#[inline(always)]
+fn one_ref(refs: &[i8]) -> bool {
+    let first = refs[0];
+    refs.iter().fold(0, |d, r| d | (r ^ first)) == 0
+}
+
+/// Whether all blocks have the same motion vector, see [`one_ref`].
+#[inline(always)]
+fn one_mv(mvs: &[[i16; 2]]) -> bool {
+    let [x, y] = mvs[0];
+    mvs.iter().fold(0, |d, v| d | (v[0] ^ x) | (v[1] ^ y)) == 0
+}
+
 impl<P: Pixel> SliceContext<'_, P> {
     /// I_PCM samples (spec 7.3.5): 256 luma, then the Cb and Cr samples
     /// of the MB, each from `next` (BitDepth bits as coded); monochrome
@@ -1035,10 +1050,10 @@ impl<P: Pixel> SliceContext<'_, P> {
         let r0 = self.ref_idx_store_l0[base];
         let r1 = self.ref_idx_store_l1[base];
         let uniform = known_uniform
-            || self.ref_idx_store_l0[base..base + 16] == [r0; 16]
-                && self.ref_idx_store_l1[base..base + 16] == [r1; 16]
-                && self.mv_store_l0[base..base + 16] == [mv0; 16]
-                && self.mv_store_l1[base..base + 16] == [mv1; 16];
+            || one_ref(&self.ref_idx_store_l0[base..base + 16])
+                && one_ref(&self.ref_idx_store_l1[base..base + 16])
+                && one_mv(&self.mv_store_l0[base..base + 16])
+                && one_mv(&self.mv_store_l1[base..base + 16]);
         if !uniform {
             return false;
         }
@@ -2023,11 +2038,7 @@ impl<P: Pixel> SliceContext<'_, P> {
                 refs: [refs0[i], refs1[i]],
                 poc: [ref_id(l0_list, refs0[i]), ref_id(ref_pic_list_l1, refs1[i])],
             };
-            info.motion = if refs0 == [refs0[0]; 16]
-                && refs1 == [refs1[0]; 16]
-                && mv0 == [mv0[0]; 16]
-                && mv1 == [mv1[0]; 16]
-            {
+            info.motion = if one_ref(refs0) && one_ref(refs1) && one_mv(mv0) && one_mv(mv1) {
                 BlockMotion::Uniform(prediction(0))
             } else {
                 BlockMotion::Split(alloc::boxed::Box::new(core::array::from_fn(prediction)))
