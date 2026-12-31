@@ -16,6 +16,8 @@ use crate::shared::SharedTable;
 use crate::cu_tree::PictureState;
 use crate::dpb::DecodedPicture;
 use crate::pixel::Pixel;
+#[cfg(target_arch = "x86_64")]
+use crate::x86;
 
 /// HEVC 8-tap luma interpolation filter coefficients (spec table 8-12).
 /// Index 0 = integer position (identity / copy), 1..3 = quarter-pel.
@@ -161,6 +163,26 @@ fn ref_sample<P: Pixel>(plane: &[P], stride: usize, x: i32, y: i32, w: i32, h: i
     plane[idx].to_i32()
 }
 
+/// The samples as bytes, when that is what they are.
+#[cfg(target_arch = "x86_64")]
+#[inline(always)]
+fn as_bytes<P: Pixel>(samples: &[P]) -> Option<&[u8]> {
+    let bytes = std::any::TypeId::of::<P>() == std::any::TypeId::of::<u8>();
+    // SAFETY: `P` is `u8`.
+    bytes.then(|| unsafe { std::slice::from_raw_parts(samples.as_ptr().cast(), samples.len()) })
+}
+
+/// [`as_bytes`] for writing.
+#[cfg(target_arch = "x86_64")]
+#[inline(always)]
+fn as_bytes_mut<P: Pixel>(samples: &mut [P]) -> Option<&mut [u8]> {
+    let bytes = std::any::TypeId::of::<P>() == std::any::TypeId::of::<u8>();
+    // SAFETY: `P` is `u8`.
+    bytes.then(|| unsafe {
+        std::slice::from_raw_parts_mut(samples.as_mut_ptr().cast(), samples.len())
+    })
+}
+
 /// Run `f(row, j)` on each destination row `j` of a `w × h` block whose
 /// top-left is `plane[off]`. A row that would fall outside `plane` ends the
 /// loop instead of panicking (malformed-stream safety); every row of a
@@ -248,6 +270,20 @@ fn mc_block<P: Pixel, const N: usize>(
     );
     let hf = (x_frac != 0).then(|| &filters[x_frac]);
     let vf = (y_frac != 0).then(|| &filters[y_frac]);
+    #[cfg(target_arch = "x86_64")]
+    if x86::available()
+        && let Some(src) = as_bytes(src)
+        && sink.block(&x86::inter::Window {
+            src,
+            first: org,
+            stride: src_stride,
+            size: (w, h),
+            across: hf,
+            down: vf,
+        })
+    {
+        return;
+    }
     interp_block::<P, N>(src, src_stride, org, w, h, hf, vf, bit_depth, tmp, sink);
 }
 
@@ -532,7 +568,9 @@ fn filter_v_px<P: Pixel, const N: usize>(
 
 /// Vertical N-tap filter over 16-bit intermediate rows (second pass of a
 /// 2-D filter): `out[i] = (Σ f[k] * src[base + k * stride + i]) >> shift`,
-/// accumulated in i32 and stored as 16 bits, as HM and FFmpeg store it.
+/// accumulated in i32. The half-sample luma filter on both axes can reach
+/// 33,150, on a pattern of black and white samples that matches all its
+/// signs: such a prediction saturates at 32,767, still white once rounded.
 #[inline(always)]
 fn filter_v_i16<const N: usize>(
     out: &mut [i16],
@@ -560,7 +598,7 @@ fn filter_v_i16<const N: usize>(
                     a = vmlal_n_s16(a, at(k), f[k]);
                     b = vmlal_n_s16(b, at(k + 1), f[k + 1]);
                 }
-                vst1_s16(dst.as_mut_ptr(), vshrn_n_s32::<6>(vaddq_s32(a, b)));
+                vst1_s16(dst.as_mut_ptr(), vqshrn_n_s32::<6>(vaddq_s32(a, b)));
             }
         }
         return;
@@ -584,10 +622,8 @@ fn filter_v_i16<const N: usize>(
                 if N == 8 {
                     sum = _mm_add_epi32(sum, _mm_add_epi32(pair(4), pair(6)));
                 }
-                // Sign-extend bits 6..21 for an exact wrapping cast to i16,
-                // including arbitrary signed intermediate samples.
-                let lo = _mm_srai_epi32::<16>(_mm_slli_epi32::<10>(sum));
-                _mm_storel_epi64(dst.as_mut_ptr().cast(), _mm_packs_epi32(lo, lo));
+                let v = _mm_srai_epi32::<6>(sum);
+                _mm_storel_epi64(dst.as_mut_ptr().cast(), _mm_packs_epi32(v, v));
             }
         }
         return;
@@ -608,7 +644,7 @@ fn filter_v_i16<const N: usize>(
         }
         let o: &mut [i16; 8] = (&mut out[c * 8..c * 8 + 8]).try_into().unwrap();
         for l in 0..8 {
-            o[l] = (acc[l] >> shift) as i16;
+            o[l] = saturated(acc[l] >> shift);
         }
     }
     // Narrow chroma blocks (2, 4 or 6 wide) and any tail.
@@ -617,8 +653,13 @@ fn filter_v_i16<const N: usize>(
         for k in 0..N {
             a += f[k] as i32 * rows[k][i] as i32;
         }
-        out[i] = (a >> shift) as i16;
+        out[i] = saturated(a >> shift);
     }
+}
+
+#[inline(always)]
+fn saturated(v: i32) -> i16 {
+    v.clamp(i16::MIN.into(), i16::MAX.into()) as i16
 }
 
 /// Destination for the rows `interp_block` produces. `row(j, w)` gives the
@@ -626,6 +667,10 @@ fn filter_v_i16<const N: usize>(
 trait RowSink {
     fn row(&mut self, j: usize, w: usize) -> &mut [i16];
     fn done(&mut self, j: usize);
+    /// All the rows of an 8-bit block at once, on a processor with AVX2.
+    /// Returns false, with nothing written, to have them one by one.
+    #[cfg(target_arch = "x86_64")]
+    fn block<const N: usize>(&mut self, window: &x86::inter::Window<'_, N>) -> bool;
 }
 
 /// Writes 14-bit intermediates straight into a block of i16s
@@ -642,6 +687,13 @@ impl RowSink for I16Sink<'_> {
     }
     #[inline(always)]
     fn done(&mut self, _j: usize) {}
+    #[cfg(target_arch = "x86_64")]
+    #[inline(always)]
+    fn block<const N: usize>(&mut self, window: &x86::inter::Window<'_, N>) -> bool {
+        x86::inter::Kept::new(self.dst, self.stride, window.size)
+            // SAFETY: only called with AVX2, for a block that fits `dst`.
+            .is_some_and(|out| unsafe { x86::inter::interpolate(window, out) })
+    }
 }
 
 /// Rounds each row of 14-bit intermediates to pixels:
@@ -715,6 +767,66 @@ impl<P: Pixel> RowSink for PixelSink<'_, P> {
             }
         }
     }
+    #[cfg(target_arch = "x86_64")]
+    #[inline(always)]
+    fn block<const N: usize>(&mut self, window: &x86::inter::Window<'_, N>) -> bool {
+        (self.shift, self.offset) == (6, 32)
+            && as_bytes_mut(self.dst)
+                .and_then(|dst| x86::inter::Rounded::new(dst, self.stride, window.size))
+                // SAFETY: only called with AVX2, for a block that fits `dst`.
+                .is_some_and(|out| unsafe { x86::inter::interpolate(window, out) })
+    }
+}
+
+/// Averages each row with the same one of a first prediction, for the
+/// default bi-prediction. As in [`put_rows`], a row that would fall outside
+/// the plane ends the block.
+struct MeanSink<'a, P: Pixel> {
+    /// The first prediction, rows of `w` words.
+    first: &'a [i16],
+    plane: &'a mut SharedTable<P>,
+    off: usize,
+    stride: usize,
+    w: usize,
+    bit_depth: u8,
+    buf: [i16; MAX_PB_SIZE],
+}
+
+impl<P: Pixel> RowSink for MeanSink<'_, P> {
+    #[inline(always)]
+    fn row(&mut self, _j: usize, w: usize) -> &mut [i16] {
+        &mut self.buf[..w]
+    }
+    #[inline(always)]
+    fn done(&mut self, j: usize) {
+        let (start, w) = (self.off + j * self.stride, self.w);
+        if start + w <= self.plane.len() {
+            bi_average_row(
+                &mut self.plane[start..start + w],
+                &self.first[j * w..][..w],
+                &self.buf[..w],
+                crate::pixel::bipred_offset(self.bit_depth) as i16,
+                crate::pixel::bipred_shift(self.bit_depth) as u32,
+                self.bit_depth,
+            );
+        }
+    }
+    #[cfg(target_arch = "x86_64")]
+    #[inline(always)]
+    fn block<const N: usize>(&mut self, window: &x86::inter::Window<'_, N>) -> bool {
+        if std::any::TypeId::of::<P>() != std::any::TypeId::of::<u8>() {
+            return false;
+        }
+        let Some(to) = self.plane.rows(self.off, self.stride, window.size) else {
+            return false;
+        };
+        // SAFETY: only called with AVX2. `P` is `u8`, and `to` leads to the
+        // rows of this block, which this thread alone accesses.
+        unsafe {
+            x86::inter::Mean::new(self.first, self.w, to.cast(), self.stride, window.size)
+                .is_some_and(|out| x86::inter::interpolate(window, out))
+        }
+    }
 }
 
 /// Default bi-prediction (spec 8.5.3.3.4.2):
@@ -775,6 +887,12 @@ fn bi_average_row<P: Pixel>(
 // samples shifted by mc_shift. Their rounded mean cancels this factor.
 #[inline(always)]
 fn average_samples<P: Pixel>(dst: &mut [P], a: &[P], b: &[P], depth: u8) {
+    #[cfg(target_arch = "x86_64")]
+    if let (Some(a), Some(b)) = (as_bytes(a), as_bytes(b))
+        && let Some(dst) = as_bytes_mut(dst)
+    {
+        return x86::inter::mean(dst, a, b);
+    }
     for ((out, &x), &y) in dst.iter_mut().zip(a).zip(b) {
         *out = P::from_i32_clamped((x.to_i32() + y.to_i32() + 1) >> 1, depth);
     }
@@ -812,8 +930,9 @@ fn ref_plane<P: Pixel>(pic: &DecodedPicture, c: usize, rows: usize) -> &[P] {
 /// Row stride of the padded edge buffer: a 64-wide block plus the 7-sample
 /// luma filter margin.
 pub(crate) const MC_EDGE_STRIDE: usize = MAX_PB_SIZE + 7;
-/// Length of the padded edge buffer: 71 rows of `MC_EDGE_STRIDE`.
-pub(crate) const MC_EDGE_LEN: usize = MC_EDGE_STRIDE * (MAX_PB_SIZE + 7);
+/// Length of the padded edge buffer: 71 rows of `MC_EDGE_STRIDE`, then what
+/// kernels that load whole registers read past the last one.
+pub(crate) const MC_EDGE_LEN: usize = MC_EDGE_STRIDE * (MAX_PB_SIZE + 7) + 16;
 
 /// Locate the reference samples a block's filter needs: the `ww × wh`
 /// window whose top-left is `(wx0, wy0)` in the reference plane.
@@ -1293,7 +1412,7 @@ pub fn motion_compensation_pu<P: Pixel>(
             return;
         }
         // Bi-prediction: compute the 14-bit L0 and L1 intermediates (i16,
-        // before the final clip), then combine as specified by the HEVC spec:
+        // before the final clip) and combine them, by default as follows:
         //   output = clip((L0 + L1 + bipred_offset) >> bipred_shift)
         // For 8-bit: shift = 7, offset = 64. For 10-bit: shift = 5, offset = 16.
         let pred_l0_y = &mut luma0[..];
@@ -1382,11 +1501,81 @@ pub fn motion_compensation_pu<P: Pixel>(
         {
             let rw = ref_pic_l1.width as i32;
             let rh = ref_pic_l1.height as i32;
+            let rows = ref_rows(y0, h, mvf.mv[1].y);
+            if !weighted_pred_flag {
+                // Average with the first prediction row by row, rather than
+                // keep this one too
+                let mv = mvf.mv[1];
+                mc_block::<P, 8>(
+                    &QPEL_FILTER,
+                    ref_plane::<P>(ref_pic_l1, 0, rows),
+                    ref_pic_l1.y_stride,
+                    rw,
+                    rh,
+                    (
+                        x0 as i32 + (mv.x >> 2) as i32,
+                        y0 as i32 + (mv.y >> 2) as i32,
+                        (mv.x & 3) as usize,
+                        (mv.y & 3) as usize,
+                    ),
+                    w,
+                    h,
+                    bit_depth,
+                    &mut tmp[..],
+                    &mut edge[..],
+                    &mut MeanSink {
+                        first: pred_l0_y,
+                        plane: &mut state.y_plane,
+                        off: y0 as usize * y_stride + x0 as usize,
+                        stride: y_stride,
+                        w,
+                        bit_depth,
+                        buf: [0; MAX_PB_SIZE],
+                    },
+                );
+                if !has_chroma {
+                    return;
+                }
+                let (mv_x, mv_y) = (chroma_mv(mv.x, csw), chroma_mv(mv.y, csh));
+                for (c, first, plane) in [
+                    (1, &*pred_l0_u, &mut state.u_plane),
+                    (2, &*pred_l0_v, &mut state.v_plane),
+                ] {
+                    mc_block::<P, 4>(
+                        &EPEL_FILTER,
+                        ref_plane::<P>(ref_pic_l1, c, rows),
+                        ref_pic_l1.uv_stride,
+                        rw >> csw,
+                        rh >> csh,
+                        (
+                            x0_c + (mv_x >> 3),
+                            y0_c + (mv_y >> 3),
+                            (mv_x & 7) as usize,
+                            (mv_y & 7) as usize,
+                        ),
+                        w_c,
+                        h_c,
+                        bit_depth_c,
+                        &mut tmp[..],
+                        &mut edge[..],
+                        &mut MeanSink {
+                            first,
+                            plane,
+                            off: c_off,
+                            stride: uv_stride,
+                            w: w_c,
+                            bit_depth: bit_depth_c,
+                            buf: [0; MAX_PB_SIZE],
+                        },
+                    );
+                }
+                return;
+            }
             let rs = ref_pic_l1.y_stride;
             mc_luma_i16::<P>(
                 pred_l1_y,
                 w,
-                ref_plane::<P>(ref_pic_l1, 0, ref_rows(y0, h, mvf.mv[1].y)),
+                ref_plane::<P>(ref_pic_l1, 0, rows),
                 rs,
                 rw,
                 rh,
@@ -1409,7 +1598,7 @@ pub fn motion_compensation_pu<P: Pixel>(
                 mc_chroma_i16::<P>(
                     pred_l1_u,
                     w_c,
-                    ref_plane::<P>(ref_pic_l1, 1, ref_rows(y0, h, mvf.mv[1].y)),
+                    ref_plane::<P>(ref_pic_l1, 1, rows),
                     rs_c,
                     rw_c,
                     rh_c,
@@ -1426,7 +1615,7 @@ pub fn motion_compensation_pu<P: Pixel>(
                 mc_chroma_i16::<P>(
                     pred_l1_v,
                     w_c,
-                    ref_plane::<P>(ref_pic_l1, 2, ref_rows(y0, h, mvf.mv[1].y)),
+                    ref_plane::<P>(ref_pic_l1, 2, rows),
                     rs_c,
                     rw_c,
                     rh_c,
@@ -1443,10 +1632,9 @@ pub fn motion_compensation_pu<P: Pixel>(
             }
         }
 
-        // Combine in i32: (L0 + L1 + bipred_offset) >> bipred_shift, then clip.
+        // Explicit weighted bi-prediction (spec 8.5.3.3.4.3): weights and
+        // offsets for each list and plane.
         let y_off = (y0 as usize) * y_stride + (x0 as usize);
-        // Explicit weighted bi-prediction (spec 8.5.3.3.4.3) uses per-list
-        // weights and offsets for each plane; otherwise the default average.
         let wt = pred_weight_table;
         let plane_weights = |c: usize| -> (i32, i32, i32, i32, i32) {
             let bd = if c == 0 { bit_depth } else { bit_depth_c };
@@ -1477,33 +1665,15 @@ pub fn motion_compensation_pu<P: Pixel>(
         };
         let bi = |plane: &mut SharedTable<P>, c: usize, off, stride, a: &[i16], b: &[i16], w, h| {
             let bit_depth = if c == 0 { bit_depth } else { bit_depth_c };
-            let bi_shift = crate::pixel::bipred_shift(bit_depth) as i32;
-            let bi_offset = crate::pixel::bipred_offset(bit_depth);
-            if weighted_pred_flag {
-                let (w0, w1, o0, o1, log2wd) = plane_weights(c);
-                let round = (o0 + o1 + 1) << log2wd;
-                put_rows(plane, off, stride, w, h, |d, j| {
-                    let (a, b) = (&a[j * w..][..w], &b[j * w..][..w]);
-                    for ((o, &x), &y) in d.iter_mut().zip(a).zip(b) {
-                        let (x, y) = (x as i32, y as i32);
-                        *o = P::from_i32_clamped(
-                            (x * w0 + y * w1 + round) >> (log2wd + 1),
-                            bit_depth,
-                        );
-                    }
-                })
-            } else {
-                put_rows(plane, off, stride, w, h, |d, j| {
-                    bi_average_row(
-                        d,
-                        &a[j * w..][..w],
-                        &b[j * w..][..w],
-                        bi_offset as i16,
-                        bi_shift as u32,
-                        bit_depth,
-                    );
-                })
-            }
+            let (w0, w1, o0, o1, log2wd) = plane_weights(c);
+            let round = (o0 + o1 + 1) << log2wd;
+            put_rows(plane, off, stride, w, h, |d, j| {
+                let (a, b) = (&a[j * w..][..w], &b[j * w..][..w]);
+                for ((o, &x), &y) in d.iter_mut().zip(a).zip(b) {
+                    let (x, y) = (x as i32, y as i32);
+                    *o = P::from_i32_clamped((x * w0 + y * w1 + round) >> (log2wd + 1), bit_depth);
+                }
+            })
         };
         bi(
             &mut state.y_plane,
@@ -2048,7 +2218,7 @@ mod tests {
                             .enumerate()
                             .map(|(k, &c)| i32::from(c) * i32::from(input[x + k * pitch]))
                             .sum();
-                        assert_eq!(out[x], (sum >> 6) as i16);
+                        assert_eq!(out[x], saturated(sum >> 6));
                     }
                 }
             }
@@ -2100,7 +2270,7 @@ mod tests {
                                     }
                                     sum += i32::from(v) * ((t >> (bd - 8)) as i16 as i32);
                                 }
-                                assert_eq!(out[y * (w + 1) + x], (sum >> 6) as i16);
+                                assert_eq!(out[y * (w + 1) + x], saturated(sum >> 6));
                             }
                             assert_eq!(out[y * (w + 1) + w], 12345);
                         }

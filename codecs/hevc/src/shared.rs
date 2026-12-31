@@ -1,8 +1,8 @@
 //! Picture tables shared between the threads decoding one picture.
 //!
-//! This is the only module of the crate with `unsafe` code. It exists so
-//! that picture tables can be read by one thread while another thread
-//! writes other parts of them:
+//! Apart from vector kernels, this is the only module of the crate with
+//! `unsafe` code. It exists so that picture tables can be read by one thread
+//! while another thread writes other parts of them:
 //!
 //! - Wavefront parallel processing: several CTB rows of one picture decode
 //!   at the same time, each writing its own part of the sample planes and
@@ -218,6 +218,24 @@ impl<T> SharedTable<T> {
                 unsafe { std::slice::from_raw_parts_mut(self.ptr.add(w[0]), w[1] - w[0]) }
             })
             .collect()
+    }
+
+    /// Where `size.1` rows of `size.0` elements start, `stride` apart from
+    /// `first` on, for a kernel that writes them through the pointer and
+    /// touches nothing else. `None` when they are not all in the table.
+    /// Works on views, like as many ranges for writing.
+    #[inline]
+    pub fn rows(&mut self, first: usize, stride: usize, size: (usize, usize)) -> Option<*mut T> {
+        let last = size.1.checked_sub(1)?.checked_mul(stride)?;
+        if last.checked_add(first)?.checked_add(size.0)? > self.len {
+            return None;
+        }
+        #[cfg(test)]
+        for at in (0..size.1).map(|r| first + r * stride) {
+            self.check_write(at..at + size.0);
+        }
+        // SAFETY: `first` is in bounds, as the last row is.
+        Some(unsafe { self.ptr.add(first) })
     }
 
     #[inline(always)]

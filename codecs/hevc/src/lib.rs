@@ -135,6 +135,8 @@ mod sps;
 #[allow(dead_code)]
 mod vps;
 mod wavefront;
+#[cfg(target_arch = "x86_64")]
+mod x86;
 
 // --- Internal but needs pub(crate) access from decoder ---
 #[allow(dead_code)]

@@ -15,7 +15,7 @@
 /// use a subset of these rows (16-pt = rows 0,2,...,30; 8-pt = rows 0,4,...,28;
 /// 4-pt = rows 0,8,16,24).
 #[rustfmt::skip]
-const TRANSFORM: [[i8; 32]; 32] = [
+pub(crate) const TRANSFORM: [[i8; 32]; 32] = [
     [ 64,  64,  64,  64,  64,  64,  64,  64,  64,  64,  64,  64,  64,  64,  64,  64,
       64,  64,  64,  64,  64,  64,  64,  64,  64,  64,  64,  64,  64,  64,  64,  64],
     [ 90,  90,  88,  85,  82,  78,  73,  67,  61,  54,  46,  38,  31,  22,  13,   4,
@@ -261,6 +261,13 @@ macro_rules! impl_idct_skip {
             const N: usize = $n;
             const H: usize = $h;
             const L: usize = 8;
+            // SAFETY: AVX2 is available.
+            #[cfg(target_arch = "x86_64")]
+            if crate::x86::available()
+                && unsafe { crate::x86::transform::idct::<N>(coeffs, bit_depth, nz_cols, nz_rows) }
+            {
+                return;
+            }
             let coeffs: &mut [i16; N * N] = (&mut coeffs[..N * N]).try_into().unwrap();
             let (nz_cols, nz_rows) = (nz_cols.clamp(1, N), nz_rows.clamp(1, N));
 
