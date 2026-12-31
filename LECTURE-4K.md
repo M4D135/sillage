@@ -1,5 +1,11 @@
 # Lecture 4K sur Mac M5
 
+## Contrôle de la version suivante
+
+Le lecteur `8bd2611` traite les arêtes AVC en place, convertit les couleurs par paires de pixels et adapte la réserve HEVC UHD. Les 177 tests du lecteur, les 293 tests AVC, les 273 tests HEVC et les sept tests de l’analyse des retards passent sur Mac M5. Les [1 472 images contrôlées](mesures/controle-27.jsonl) correspondent aux références YUV. La comparaison complète face à VLC ci-dessous reste celle de la série 26.
+
+Dans [quatre lectures de diagnostic](mesures/pression-hevc-27.jsonl) du même film HEVC 4K avec une charge moyenne du Mac supérieure à 22, la version `538cb9a` cumule 397 retards sur 400 images et `8bd2611` en cumule 373. Le pire retard passe de 25,13 à 2,83 secondes. La lecture reste trop lente et le démarrage de la nouvelle version demande autour de six secondes. Ce diagnostic ne mesure pas VLC.
+
 ## Série 26
 
 Le 2026-12-31, le MacBook Air M5 a lu les mêmes extraits de huit secondes à 25 images/s dans Sillage `538cb9a` et libVLC 3.0.24 arm64. Les deux décodent en logiciel. Le profil de compilation de Sillage vient de passages distincts des mêmes deux sources. Les deux lecteurs ont alterné sur chaque film, avec la session ouverte. [Versions, bibliothèques liées et empreintes](mesures/provenance-26.json)

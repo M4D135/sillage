@@ -2,9 +2,11 @@
 
 ## [Comparatif sur Mac M5](LECTURE-4K.md)
 
+**Dernier comparatif complet, sous charge variable.** La [série 26](LECTURE-4K.md#série-26) compare Sillage `538cb9a` à libVLC 3.0.24. Les lectures en mémoire ont coïncidé avec d’autres compilations. Les [mesures précédentes](LECTURE-4K.md#série-25) et le [contrôle de la version suivante](LECTURE-4K.md#contrôle-de-la-version-suivante) restent séparés.
+
 **CPU stabilisé.** Sillage gagne **2/12 en mémoire** et **9/12 avec fenêtre et son**. Par rapport à VLC, Sillage consomme **22,5 % de plus** en mémoire et **6,2 % de moins** en fenêtre avec son. Sur la lecture complète, démarrage inclus, il consomme respectivement **19,7 % de moins** et **33,2 % de moins**.
 
-**Pendant les lectures CPU**, Sillage a enregistré 416 retards d’au moins 40 ms en mémoire et 0 images sautées en fenêtre. [Détail des incidents et de la charge](LECTURE-4K.md#incidents-pendant-les-mesures-cpu)
+**Pendant les lectures CPU**, Sillage a enregistré 416 retards d’au moins 40 ms en mémoire et aucune image sautée en fenêtre. [Détail des incidents et de la charge](LECTURE-4K.md#incidents-pendant-les-mesures-cpu)
 
 **Fluidité à 25 images/s sur les lectures séparées avec horodatage commun.** Sur 4 800 images, Sillage en livre **4 800 à temps** et VLC **4 796**. Le pire écart de Sillage à la cadence fixe représente **44,4 % de moins** en mémoire et **48,3 % de moins** en fenêtre.
 
