@@ -1253,94 +1253,140 @@ pub fn luma_mc_block(
     );
 }
 
-/// Luma deblocking of 16 lines across one edge; see
-/// `scalar::deblock_luma_lines`. All 16 lines are processed at once, the
+/// Which filters an edge needs, from its strengths (one byte per line): the
+/// normal one for bS 1 to 3, the strong one for bS 4.
+#[inline(always)]
+fn deblock_filters(bs: u128) -> (bool, bool) {
+    // Bit 2 is set in 4 alone, bit 0 or 1 in 1 to 3 alone
+    let any = |bits: u8| bs & u128::from_ne_bytes([bits; 16]) != 0;
+    (any(3), any(4))
+}
+
+/// Luma deblocking of the 16 lines of one edge, in place; see
+/// `scalar::deblock_luma_edge`. All 16 lines are processed at once, the
 /// per-line decisions applied as lane masks (as FFmpeg's NEON filter).
+///
+/// Real edges have bS 4 everywhere or nowhere, so only the filter that is
+/// needed runs: the usual one works on bytes throughout and writes back the
+/// four samples it can change. Nothing is written when no line passes the
+/// sample test.
 #[inline(never)]
-pub fn deblock_luma_lines(
-    s: &mut [[u8; 16]; 8],
-    bs: &[i8; 16],
-    tc0: &[i8; 16],
+pub fn deblock_luma_edge<const VERTICAL: bool>(
+    edge: &mut [u8],
+    stride: usize,
+    bs: u128,
+    tc0: u128,
     alpha: i32,
     beta: i32,
 ) {
-    // SAFETY: every load and store is 16 bytes within one of the fixed-size
-    // rows of `s`, `bs` or `tc0`.
+    // Check the entire footprint before forming pointers, including
+    // strides that would wrap (rows - 1) * stride in release builds.
+    let (rows, width) = if VERTICAL { (16, 8) } else { (8, 16) };
+    let len = edge.len();
+    assert!(len >= width && stride <= (len - width) / (rows - 1));
+    let (any_normal, any_strong) = deblock_filters(bs);
+    // SAFETY: the assert covers every load and store: 8 bytes in each of 16
+    // rows for a vertical edge, 16 bytes in each of 8 for a horizontal one.
     unsafe {
-        let ld = |k: usize| vld1q_u8(s[k].as_ptr());
-        let (p3, p2, p1, p0) = (ld(0), ld(1), ld(2), ld(3));
-        let (q0, q1, q2, q3) = (ld(4), ld(5), ld(6), ld(7));
-        let bsv = vreinterpretq_u8_s8(vld1q_s8(bs.as_ptr()));
-        let tc0v = vreinterpretq_u8_s8(vld1q_s8(tc0.as_ptr()));
+        let base = edge.as_mut_ptr();
+        let row = |i: usize| base.add(i * stride);
+        let [p3, p2, p1, p0, q0, q1, q2, q3] = if VERTICAL {
+            transpose_8x8_pair(core::array::from_fn(|i| {
+                vcombine_u8(vld1_u8(row(i)), vld1_u8(row(8 + i)))
+            }))
+        } else {
+            core::array::from_fn(|k| vld1q_u8(row(k)))
+        };
+        let lanes = |v: u128| vcombine_u8(vcreate_u8(v as u64), vcreate_u8((v >> 64) as u64));
+        let (bsv, tc0v) = (lanes(bs), lanes(tc0));
         let alpha_v = vdupq_n_u8(alpha.clamp(0, 255) as u8);
         let beta_v = vdupq_n_u8(beta.clamp(0, 255) as u8);
 
         // Line test: bS > 0, |p0 - q0| < alpha, |p1 - p0| < beta, |q1 - q0| < beta
+        let gap = vabdq_u8(p0, q0);
         let mut filt = vcgtq_u8(bsv, vdupq_n_u8(0));
-        filt = vandq_u8(filt, vcltq_u8(vabdq_u8(p0, q0), alpha_v));
+        filt = vandq_u8(filt, vcltq_u8(gap, alpha_v));
         filt = vandq_u8(filt, vcltq_u8(vabdq_u8(p1, p0), beta_v));
         filt = vandq_u8(filt, vcltq_u8(vabdq_u8(q1, q0), beta_v));
+        if vmaxvq_u8(filt) == 0 {
+            return;
+        }
         let ap = vcltq_u8(vabdq_u8(p2, p0), beta_v);
         let aq = vcltq_u8(vabdq_u8(q2, q0), beta_v);
         let strong = vandq_u8(filt, vceqq_u8(bsv, vdupq_n_u8(4)));
-        let normal = vbicq_u8(filt, strong);
 
-        // --- Normal filter (bS 1..3) ---
-        // p1' = clamp((p2 + avg) >> 1, p1 - tc0, p1 + tc0), avg = (p0 + q0 + 1) >> 1
-        let avg = vrhaddq_u8(p0, q0);
-        let np1 = vminq_u8(
-            vmaxq_u8(vhaddq_u8(p2, avg), vqsubq_u8(p1, tc0v)),
-            vqaddq_u8(p1, tc0v),
-        );
-        let nq1 = vminq_u8(
-            vmaxq_u8(vhaddq_u8(q2, avg), vqsubq_u8(q1, tc0v)),
-            vqaddq_u8(q1, tc0v),
-        );
-        // tc = tc0 + ap + aq
-        // Each comparison produces 0 or 0xff (minus one modulo 256).
-        let tc = vsubq_u8(vsubq_u8(tc0v, ap), aq);
-        // delta = clamp((((q0 - p0) << 2) + (p1 - q1) + 4) >> 3, -tc, tc), in i16
-        let half = |lo: bool| {
-            let w = |v: uint8x16_t| -> int16x8_t {
-                if lo {
-                    vreinterpretq_s16_u16(vmovl_u8(vget_low_u8(v)))
-                } else {
-                    vreinterpretq_s16_u16(vmovl_high_u8(v))
-                }
+        let (mut np1, mut np0, mut nq0, mut nq1) = (p1, p0, q0, q1);
+        if any_normal {
+            // --- Normal filter (bS 1..3) ---
+            // The other lines get limits of 0, which leave them as they are
+            let normal = vbicq_u8(filt, strong);
+            let tc0v = vandq_u8(tc0v, normal);
+            // p1' = clamp((p2 + avg) >> 1, p1 - tc0, p1 + tc0), avg = (p0 + q0 + 1) >> 1
+            let avg = vrhaddq_u8(p0, q0);
+            let toward_avg = |x2: uint8x16_t, x1: uint8x16_t, close: uint8x16_t| {
+                let limit = vandq_u8(tc0v, close);
+                vminq_u8(
+                    vmaxq_u8(vhaddq_u8(x2, avg), vqsubq_u8(x1, limit)),
+                    vqaddq_u8(x1, limit),
+                )
             };
-            let (wp0, wq0, wp1, wq1, wtc) = (w(p0), w(q0), w(p1), w(q1), w(tc));
-            let d = vaddq_s16(vshlq_n_s16(vsubq_s16(wq0, wp0), 2), vsubq_s16(wp1, wq1));
-            let d = vminq_s16(vmaxq_s16(vrshrq_n_s16(d, 3), vnegq_s16(wtc)), wtc);
-            (
-                vqmovun_s16(vaddq_s16(wp0, d)),
-                vqmovun_s16(vsubq_s16(wq0, d)),
-            )
-        };
-        let (lo_p0, lo_q0) = half(true);
-        let (hi_p0, hi_q0) = half(false);
-        let np0 = vcombine_u8(lo_p0, hi_p0);
-        let nq0 = vcombine_u8(lo_q0, hi_q0);
-
-        // A normal edge changes only p1, p0, q0, q1. A strength-4
-        // lane which failed the line test also leaves the outer pairs
-        // unchanged. Keep mixed edges on the full per-lane path.
-        if vmaxvq_u8(strong) == 0 {
-            for (k, v) in [
-                (2, vbslq_u8(vandq_u8(normal, ap), np1, p1)),
-                (3, vbslq_u8(normal, np0, p0)),
-                (4, vbslq_u8(normal, nq0, q0)),
-                (5, vbslq_u8(vandq_u8(normal, aq), nq1, q1)),
-            ] {
-                vst1q_u8(s[k].as_mut_ptr(), v);
+            np1 = toward_avg(p2, p1, ap);
+            nq1 = toward_avg(q2, q1, aq);
+            // tc = tc0 + ap + aq (a true mask is -1)
+            let tc = vandq_u8(vsubq_u8(vsubq_u8(tc0v, ap), aq), normal);
+            // delta = (((q0 - p0) << 2) + (p1 - q1) + 4) >> 3, clamped to
+            // -tc..=tc. With a = q0 - p0 and b = p1 - q1 it is
+            //   (a >> 1) + (((a & 1) + (b >> 2) + 1) >> 1)
+            // and averaging a sample with the complement of another halves
+            // their difference, offset by 128. So bytes are enough for
+            // d = 161 + delta, which saturates only for a delta above 94,
+            // well past any tc (27 at most).
+            let half_a = vrhaddq_u8(q0, vmvnq_u8(p0)); // 128 + (a >> 1)
+            let half_b = vrhaddq_u8(p1, vmvnq_u8(q1)); // 128 + (b >> 1)
+            let quarter_b = vrhaddq_u8(half_b, vdupq_n_u8(3)); // 66 + (b >> 2)
+            let odd_a = vandq_u8(veorq_u8(p0, q0), vdupq_n_u8(1)); // a & 1
+            let d = vqaddq_u8(half_a, vrhaddq_u8(quarter_b, odd_a));
+            let zero = vdupq_n_u8(161);
+            let up = vminq_u8(vqsubq_u8(d, zero), tc); // a positive delta
+            let down = vminq_u8(vqsubq_u8(zero, d), tc); // a negative one
+            np0 = vqsubq_u8(vqaddq_u8(p0, up), down);
+            nq0 = vqsubq_u8(vqaddq_u8(q0, down), up);
+        }
+        if !any_strong {
+            if VERTICAL {
+                // p1, p0, q0 and q1 of each row
+                let a = vtrnq_u8(np1, np0);
+                let b = vtrnq_u8(nq0, nq1);
+                let u16x = vreinterpretq_u16_u8;
+                let even = vtrnq_u16(u16x(a.0), u16x(b.0));
+                let odd = vtrnq_u16(u16x(a.1), u16x(b.1));
+                // `v` holds rows i, i + 4, i + 8 and i + 12
+                let put = |i: usize, v: uint16x8_t| {
+                    let v = vreinterpretq_u32_u16(v);
+                    let at = |i: usize| row(i).add(2).cast::<u32>();
+                    at(i).write_unaligned(vgetq_lane_u32::<0>(v));
+                    at(i + 4).write_unaligned(vgetq_lane_u32::<1>(v));
+                    at(i + 8).write_unaligned(vgetq_lane_u32::<2>(v));
+                    at(i + 12).write_unaligned(vgetq_lane_u32::<3>(v));
+                };
+                put(0, even.0);
+                put(1, odd.0);
+                put(2, even.1);
+                put(3, odd.1);
+            } else {
+                vst1q_u8(row(2), np1);
+                vst1q_u8(row(3), np0);
+                vst1q_u8(row(4), nq0);
+                vst1q_u8(row(5), nq1);
             }
             return;
         }
 
         // --- Strong filter (bS 4), sums in u16 ---
         let small = vdupq_n_u8(((alpha >> 2) + 2).clamp(0, 255) as u8);
-        let gap = vcltq_u8(vabdq_u8(p0, q0), small);
-        let sp = vandq_u8(gap, ap);
-        let sq = vandq_u8(gap, aq);
+        let flat = vandq_u8(strong, vcltq_u8(gap, small));
+        let sp = vandq_u8(flat, ap);
+        let sq = vandq_u8(flat, aq);
         let strong_side = |a3: uint8x16_t,
                            a2: uint8x16_t,
                            a1: uint8x16_t,
@@ -1381,36 +1427,157 @@ pub fn deblock_luma_lines(
 
         // --- Select ---
         let sel = |m: uint8x16_t, a: uint8x16_t, b: uint8x16_t| vbslq_u8(m, a, b);
-        let out_p0 = sel(normal, np0, sel(strong, sel(sp, sp0, wp0), p0));
-        let out_q0 = sel(normal, nq0, sel(strong, sel(sq, sq0, wq0), q0));
-        let out_p1 = sel(
-            vandq_u8(normal, ap),
-            np1,
-            sel(vandq_u8(strong, sp), sp1, p1),
-        );
-        let out_q1 = sel(
-            vandq_u8(normal, aq),
-            nq1,
-            sel(vandq_u8(strong, sq), sq1, q1),
-        );
-        let out_p2 = sel(vandq_u8(strong, sp), sp2, p2);
-        let out_q2 = sel(vandq_u8(strong, sq), sq2, q2);
-        for (k, v) in [
-            (1, out_p2),
-            (2, out_p1),
-            (3, out_p0),
-            (4, out_q0),
-            (5, out_q1),
-            (6, out_q2),
-        ] {
-            vst1q_u8(s[k].as_mut_ptr(), v);
+        let lines = [
+            p3,
+            sel(sp, sp2, p2),
+            sel(sp, sp1, np1),
+            sel(sp, sp0, sel(strong, wp0, np0)),
+            sel(sq, sq0, sel(strong, wq0, nq0)),
+            sel(sq, sq1, nq1),
+            sel(sq, sq2, q2),
+            q3,
+        ];
+        if VERTICAL {
+            for (i, v) in transpose_8x8_pair(lines).into_iter().enumerate() {
+                vst1_u8(row(i), vget_low_u8(v));
+                vst1_u8(row(8 + i), vget_high_u8(v));
+            }
+        } else {
+            // p3 and q3 never change
+            for (k, v) in lines.into_iter().enumerate().take(7).skip(1) {
+                vst1q_u8(row(k), v);
+            }
         }
     }
 }
 
-/// Chroma deblocking of 16 lines across one edge; see
-/// `scalar::deblock_chroma_lines`.
+/// See `scalar::deblock_luma_lines`: lines given as lanes are the columns
+/// of a horizontal edge in a plane 16 samples wide.
+#[inline]
+pub fn deblock_luma_lines(
+    s: &mut [[u8; 16]; 8],
+    bs: &[i8; 16],
+    tc0: &[i8; 16],
+    alpha: i32,
+    beta: i32,
+) {
+    let [bs, tc0] = [bs, tc0].map(|v| u128::from_le_bytes(v.map(|b| b as u8)));
+    deblock_luma_edge::<false>(s.as_flattened_mut(), 16, bs, tc0, alpha, beta);
+}
+
+/// Chroma deblocking of 8 lines of one edge in each of two planes, in
+/// place; see `scalar::deblock_chroma_pair`. As for luma, only the filter
+/// that is needed runs, on bytes.
 #[inline(never)]
+pub fn deblock_chroma_pair<const VERTICAL: bool>(
+    u: &mut [u8],
+    v: &mut [u8],
+    stride: usize,
+    bs: u128,
+    tc0: u128,
+    alpha: i32,
+    beta: i32,
+) {
+    // Check the entire footprint before forming pointers, including
+    // strides that would wrap (rows - 1) * stride in release builds.
+    let (rows, width) = if VERTICAL { (8, 4) } else { (4, 8) };
+    let len = u.len().min(v.len());
+    assert!(len >= width && stride <= (len - width) / (rows - 1));
+    let (any_normal, any_strong) = deblock_filters(bs);
+    // SAFETY: the assert covers every load and store in both planes: 4 bytes
+    // in each of 8 rows for a vertical edge, 8 bytes in each of 4 for a
+    // horizontal one.
+    unsafe {
+        let (u, v) = (u.as_mut_ptr(), v.as_mut_ptr());
+        let [p1, p0, q0, q1] = if VERTICAL {
+            // Rows i and i + 4 of `u`, then of `v`, 4 bytes each
+            let rows = |i: usize| {
+                let load = |p: *mut u8, i: usize| p.add(i * stride).cast::<u32>().read_unaligned();
+                let r = vdupq_n_u32(load(u, i));
+                let r = vsetq_lane_u32::<1>(load(u, i + 4), r);
+                let r = vsetq_lane_u32::<2>(load(v, i), r);
+                let r = vsetq_lane_u32::<3>(load(v, i + 4), r);
+                vreinterpretq_u8_u32(r)
+            };
+            let a = vtrnq_u8(rows(0), rows(1));
+            let b = vtrnq_u8(rows(2), rows(3));
+            let u16x = vreinterpretq_u16_u8;
+            let even = vtrnq_u16(u16x(a.0), u16x(b.0));
+            let odd = vtrnq_u16(u16x(a.1), u16x(b.1));
+            let u8x = vreinterpretq_u8_u16;
+            [u8x(even.0), u8x(odd.0), u8x(even.1), u8x(odd.1)]
+        } else {
+            core::array::from_fn(|k| {
+                let at = k * stride;
+                vcombine_u8(vld1_u8(u.add(at)), vld1_u8(v.add(at)))
+            })
+        };
+        let lanes = |v: u128| vcombine_u8(vcreate_u8(v as u64), vcreate_u8((v >> 64) as u64));
+        let (bsv, tc0v) = (lanes(bs), lanes(tc0));
+        let alpha_v = vdupq_n_u8(alpha.clamp(0, 255) as u8);
+        let beta_v = vdupq_n_u8(beta.clamp(0, 255) as u8);
+        let mut filt = vcgtq_u8(bsv, vdupq_n_u8(0));
+        filt = vandq_u8(filt, vcltq_u8(vabdq_u8(p0, q0), alpha_v));
+        filt = vandq_u8(filt, vcltq_u8(vabdq_u8(p1, p0), beta_v));
+        filt = vandq_u8(filt, vcltq_u8(vabdq_u8(q1, q0), beta_v));
+        if vmaxvq_u8(filt) == 0 {
+            return;
+        }
+        let strong = vandq_u8(filt, vceqq_u8(bsv, vdupq_n_u8(4)));
+
+        let (mut np0, mut nq0) = (p0, q0);
+        if any_normal {
+            // Normal: tc = tc0 + 1, or 0 to leave a line as it is. The delta
+            // is computed as in `deblock_luma_edge`.
+            let one = vdupq_n_u8(1);
+            let tc = vandq_u8(vaddq_u8(tc0v, one), vbicq_u8(filt, strong));
+            let half_a = vrhaddq_u8(q0, vmvnq_u8(p0));
+            let half_b = vrhaddq_u8(p1, vmvnq_u8(q1));
+            let quarter_b = vrhaddq_u8(half_b, vdupq_n_u8(3));
+            let odd_a = vandq_u8(veorq_u8(p0, q0), one);
+            let d = vqaddq_u8(half_a, vrhaddq_u8(quarter_b, odd_a));
+            let zero = vdupq_n_u8(161);
+            let up = vminq_u8(vqsubq_u8(d, zero), tc);
+            let down = vminq_u8(vqsubq_u8(zero, d), tc);
+            np0 = vqsubq_u8(vqaddq_u8(p0, up), down);
+            nq0 = vqsubq_u8(vqaddq_u8(q0, down), up);
+        }
+        if any_strong {
+            // Strong: (2p1 + p0 + q1 + 2) >> 2 and (2q1 + q0 + p1 + 2) >> 2.
+            // 2p1 + 2 is even, so the bit lost in (p0 + q1) >> 1 never counts.
+            np0 = vbslq_u8(strong, vrhaddq_u8(p1, vhaddq_u8(p0, q1)), np0);
+            nq0 = vbslq_u8(strong, vrhaddq_u8(q1, vhaddq_u8(q0, p1)), nq0);
+        }
+
+        if VERTICAL {
+            // p0 and q0 of each row
+            let pairs = vzipq_u8(np0, nq0);
+            let put = |p: *mut u8, pairs: uint8x16_t| {
+                let pairs = vreinterpretq_u16_u8(pairs);
+                let at = |i: usize| p.add(i * stride + 1).cast::<u16>();
+                at(0).write_unaligned(vgetq_lane_u16::<0>(pairs));
+                at(1).write_unaligned(vgetq_lane_u16::<1>(pairs));
+                at(2).write_unaligned(vgetq_lane_u16::<2>(pairs));
+                at(3).write_unaligned(vgetq_lane_u16::<3>(pairs));
+                at(4).write_unaligned(vgetq_lane_u16::<4>(pairs));
+                at(5).write_unaligned(vgetq_lane_u16::<5>(pairs));
+                at(6).write_unaligned(vgetq_lane_u16::<6>(pairs));
+                at(7).write_unaligned(vgetq_lane_u16::<7>(pairs));
+            };
+            put(u, pairs.0);
+            put(v, pairs.1);
+        } else {
+            vst1_u8(u.add(stride), vget_low_u8(np0));
+            vst1_u8(v.add(stride), vget_high_u8(np0));
+            vst1_u8(u.add(2 * stride), vget_low_u8(nq0));
+            vst1_u8(v.add(2 * stride), vget_high_u8(nq0));
+        }
+    }
+}
+
+/// See `scalar::deblock_chroma_lines`: each half of the lanes is taken as
+/// the 8 columns of a horizontal edge in a plane of its own.
+#[inline]
 pub fn deblock_chroma_lines(
     s: &mut [[u8; 16]; 8],
     bs: &[i8; 16],
@@ -1418,72 +1585,41 @@ pub fn deblock_chroma_lines(
     alpha: i32,
     beta: i32,
 ) {
-    // SAFETY: every load and store is 16 bytes within one of the fixed-size
-    // rows of `s`, `bs` or `tc0`.
-    unsafe {
-        let (p1, p0) = (vld1q_u8(s[2].as_ptr()), vld1q_u8(s[3].as_ptr()));
-        let (q0, q1) = (vld1q_u8(s[4].as_ptr()), vld1q_u8(s[5].as_ptr()));
-        let bsv = vreinterpretq_u8_s8(vld1q_s8(bs.as_ptr()));
-        let tc = vaddq_u8(vreinterpretq_u8_s8(vld1q_s8(tc0.as_ptr())), vdupq_n_u8(1));
-        let alpha_v = vdupq_n_u8(alpha.clamp(0, 255) as u8);
-        let beta_v = vdupq_n_u8(beta.clamp(0, 255) as u8);
-        let mut filt = vcgtq_u8(bsv, vdupq_n_u8(0));
-        filt = vandq_u8(filt, vcltq_u8(vabdq_u8(p0, q0), alpha_v));
-        filt = vandq_u8(filt, vcltq_u8(vabdq_u8(p1, p0), beta_v));
-        filt = vandq_u8(filt, vcltq_u8(vabdq_u8(q1, q0), beta_v));
-        let strong = vandq_u8(filt, vceqq_u8(bsv, vdupq_n_u8(4)));
-        let half = |lo: bool| {
-            let w = |v: uint8x16_t| -> int16x8_t {
-                if lo {
-                    vreinterpretq_s16_u16(vmovl_u8(vget_low_u8(v)))
-                } else {
-                    vreinterpretq_s16_u16(vmovl_high_u8(v))
-                }
-            };
-            let (wp1, wp0, wq0, wq1, wtc) = (w(p1), w(p0), w(q0), w(q1), w(tc));
-            // Normal: delta = clamp((((q0 - p0) << 2) + (p1 - q1) + 4) >> 3, -tc, tc)
-            let d = vaddq_s16(vshlq_n_s16(vsubq_s16(wq0, wp0), 2), vsubq_s16(wp1, wq1));
-            let d = vminq_s16(vmaxq_s16(vrshrq_n_s16(d, 3), vnegq_s16(wtc)), wtc);
-            let np0 = vqmovun_s16(vaddq_s16(wp0, d));
-            let nq0 = vqmovun_s16(vsubq_s16(wq0, d));
-            // Strong: (2p1 + p0 + q1 + 2) >> 2 and (2q1 + q0 + p1 + 2) >> 2
-            let sp0 = vqrshrun_n_s16(vaddq_s16(vaddq_s16(vshlq_n_s16(wp1, 1), wp0), wq1), 2);
-            let sq0 = vqrshrun_n_s16(vaddq_s16(vaddq_s16(vshlq_n_s16(wq1, 1), wq0), wp1), 2);
-            (np0, nq0, sp0, sq0)
-        };
-        let (a, b, c, d) = half(true);
-        let (e, f, g, h) = half(false);
-        let (np0, nq0, sp0, sq0) = (
-            vcombine_u8(a, e),
-            vcombine_u8(b, f),
-            vcombine_u8(c, g),
-            vcombine_u8(d, h),
-        );
-        let out_p0 = vbslq_u8(filt, vbslq_u8(strong, sp0, np0), p0);
-        let out_q0 = vbslq_u8(filt, vbslq_u8(strong, sq0, nq0), q0);
-        vst1q_u8(s[3].as_mut_ptr(), out_p0);
-        vst1q_u8(s[4].as_mut_ptr(), out_q0);
+    // p1, p0, q0 and q1 of lines 0..8, then of lines 8..16
+    let mut halves = [[[0u8; 8]; 4]; 2];
+    for (k, row) in s[2..6].iter().enumerate() {
+        halves[0][k].copy_from_slice(&row[..8]);
+        halves[1][k].copy_from_slice(&row[8..]);
+    }
+    let [u, v] = &mut halves;
+    let (u, v) = (u.as_flattened_mut(), v.as_flattened_mut());
+    let [bs, tc0] = [bs, tc0].map(|v| u128::from_le_bytes(v.map(|b| b as u8)));
+    deblock_chroma_pair::<false>(u, v, 8, bs, tc0, alpha, beta);
+    for (k, row) in s[3..5].iter_mut().enumerate() {
+        row[..8].copy_from_slice(&halves[0][k + 1]);
+        row[8..].copy_from_slice(&halves[1][k + 1]);
     }
 }
 
-/// Transpose 8 rows of 8 bytes into 8 columns.
+/// Transpose two 8x8 blocks of bytes at once: 8 rows each, one block in the
+/// low halves of the registers and the other in the high halves.
 #[inline(always)]
-unsafe fn transpose_8x8(r: [uint8x8_t; 8]) -> [uint8x8_t; 8] {
-    let t0 = vtrn_u8(r[0], r[1]);
-    let t1 = vtrn_u8(r[2], r[3]);
-    let t2 = vtrn_u8(r[4], r[5]);
-    let t3 = vtrn_u8(r[6], r[7]);
-    let u16x = vreinterpret_u16_u8;
-    let u0 = vtrn_u16(u16x(t0.0), u16x(t1.0));
-    let u1 = vtrn_u16(u16x(t0.1), u16x(t1.1));
-    let u2 = vtrn_u16(u16x(t2.0), u16x(t3.0));
-    let u3 = vtrn_u16(u16x(t2.1), u16x(t3.1));
-    let u32x = vreinterpret_u32_u16;
-    let v0 = vtrn_u32(u32x(u0.0), u32x(u2.0));
-    let v1 = vtrn_u32(u32x(u1.0), u32x(u3.0));
-    let v2 = vtrn_u32(u32x(u0.1), u32x(u2.1));
-    let v3 = vtrn_u32(u32x(u1.1), u32x(u3.1));
-    let b = vreinterpret_u8_u32;
+unsafe fn transpose_8x8_pair(r: [uint8x16_t; 8]) -> [uint8x16_t; 8] {
+    let t0 = vtrnq_u8(r[0], r[1]);
+    let t1 = vtrnq_u8(r[2], r[3]);
+    let t2 = vtrnq_u8(r[4], r[5]);
+    let t3 = vtrnq_u8(r[6], r[7]);
+    let u16x = vreinterpretq_u16_u8;
+    let u0 = vtrnq_u16(u16x(t0.0), u16x(t1.0));
+    let u1 = vtrnq_u16(u16x(t0.1), u16x(t1.1));
+    let u2 = vtrnq_u16(u16x(t2.0), u16x(t3.0));
+    let u3 = vtrnq_u16(u16x(t2.1), u16x(t3.1));
+    let u32x = vreinterpretq_u32_u16;
+    let v0 = vtrnq_u32(u32x(u0.0), u32x(u2.0));
+    let v1 = vtrnq_u32(u32x(u1.0), u32x(u3.0));
+    let v2 = vtrnq_u32(u32x(u0.1), u32x(u2.1));
+    let v3 = vtrnq_u32(u32x(u1.1), u32x(u3.1));
+    let b = vreinterpretq_u8_u32;
     [
         b(v0.0),
         b(v1.0),
@@ -1505,10 +1641,9 @@ pub fn load_edge_lines_v(plane: &[u8], base: usize, stride: usize) -> [[u8; 16];
     // stores are 16 bytes into the rows of `s`.
     unsafe {
         let row = |i: usize| vld1_u8(plane.as_ptr().add(base + i * stride));
-        let lo = transpose_8x8(core::array::from_fn(row));
-        let hi = transpose_8x8(core::array::from_fn(|i| row(8 + i)));
-        for k in 0..8 {
-            vst1q_u8(s[k].as_mut_ptr(), vcombine_u8(lo[k], hi[k]));
+        let rows = core::array::from_fn(|i| vcombine_u8(row(i), row(8 + i)));
+        for (line, v) in s.iter_mut().zip(transpose_8x8_pair(rows)) {
+            vst1q_u8(line.as_mut_ptr(), v);
         }
     }
     s
@@ -1521,13 +1656,121 @@ pub fn store_edge_lines_v(plane: &mut [u8], base: usize, stride: usize, s: &[[u8
     // SAFETY: loads are 16 bytes from the rows of `s`; the assert covers
     // the 8 bytes written to each of the 16 rows.
     unsafe {
-        let k = |k: usize| vld1q_u8(s[k].as_ptr());
-        let cols: [uint8x16_t; 8] = core::array::from_fn(k);
-        let lo = transpose_8x8(core::array::from_fn(|c| vget_low_u8(cols[c])));
-        let hi = transpose_8x8(core::array::from_fn(|c| vget_high_u8(cols[c])));
-        for i in 0..8 {
-            vst1_u8(plane.as_mut_ptr().add(base + i * stride), lo[i]);
-            vst1_u8(plane.as_mut_ptr().add(base + (8 + i) * stride), hi[i]);
+        let rows = transpose_8x8_pair(core::array::from_fn(|k| vld1q_u8(s[k].as_ptr())));
+        let start = plane.as_mut_ptr().add(base);
+        for (i, v) in rows.into_iter().enumerate() {
+            vst1_u8(start.add(i * stride), vget_low_u8(v));
+            vst1_u8(start.add((8 + i) * stride), vget_high_u8(v));
         }
+    }
+}
+
+#[cfg(test)]
+mod checked_edges {
+    use super::*;
+    use crate::simd::scalar;
+    use alloc::vec::Vec;
+
+    // Include the last legal byte, odd pitches, padding and unaligned starts.
+    // The rest of each plane must be unchanged, even on a mixed-strength edge.
+    fn compare<const V: bool>() {
+        for stride in [16, 17, 47, 128] {
+            for (alpha, beta) in [(0, 0), (12, 4), (255, 18)] {
+                for seed in 0..96u32 {
+                    let mut state = seed;
+                    let mut byte = || {
+                        state = state.wrapping_mul(1664525).wrapping_add(1013904223);
+                        (state >> 24) as u8
+                    };
+                    let bs: [i8; 16] = core::array::from_fn(|i| match seed % 4 {
+                        0 => 4,
+                        1 => (i % 4) as i8,
+                        2 => 0,
+                        _ => (byte() % 5) as i8,
+                    });
+                    let tc: [i8; 16] = core::array::from_fn(|_| (byte() % 26) as i8);
+                    let packed = |v: [i8; 16]| u128::from_le_bytes(v.map(|n| n as u8));
+                    let index =
+                        |i: usize, k: usize| 1 + if V { i * stride + k } else { k * stride + i };
+                    let mut fill =
+                        |n: usize| {
+                            (0..n)
+                                .map(|_| {
+                                    let x = byte();
+                                    if seed & 4 == 0 {
+                                        x
+                                    } else {
+                                        ((seed as u8 * 2) + (x & 15))
+                                            .saturating_add(if seed & 8 == 0 { 0 } else { 64 })
+                                    }
+                                })
+                                .collect::<Vec<_>>()
+                        };
+                    let mut y = fill(index(15, 7) + 1);
+                    let mut expected = y.clone();
+                    let mut lanes =
+                        core::array::from_fn(|k| core::array::from_fn(|i| y[index(i, k)]));
+                    scalar::deblock_luma_lines(&mut lanes, &bs, &tc, alpha, beta);
+                    for (k, row) in lanes.iter().enumerate() {
+                        for (i, &v) in row.iter().enumerate() {
+                            expected[index(i, k)] = v;
+                        }
+                    }
+                    deblock_luma_edge::<V>(
+                        &mut y[1..],
+                        stride,
+                        packed(bs),
+                        packed(tc),
+                        alpha,
+                        beta,
+                    );
+                    assert_eq!(y, expected);
+                    let n = index(7, 3) + 1;
+                    let mut uv = [fill(n), fill(n)];
+                    let mut expected = uv.clone();
+                    let mut lanes = [[0u8; 16]; 8];
+                    for (k, row) in lanes[2..6].iter_mut().enumerate() {
+                        for (i, v) in row.iter_mut().enumerate() {
+                            *v = uv[i / 8][index(i % 8, k)];
+                        }
+                    }
+                    scalar::deblock_chroma_lines(&mut lanes, &bs, &tc, alpha, beta);
+                    for (k, row) in lanes[2..6].iter().enumerate() {
+                        for (i, &v) in row.iter().enumerate() {
+                            expected[i / 8][index(i % 8, k)] = v;
+                        }
+                    }
+                    let [u, v] = &mut uv;
+                    deblock_chroma_pair::<V>(
+                        &mut u[1..],
+                        &mut v[1..],
+                        stride,
+                        packed(bs),
+                        packed(tc),
+                        alpha,
+                        beta,
+                    );
+                    assert_eq!(uv, expected);
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn exact_edges_and_padding_match_scalar() {
+        compare::<false>();
+        compare::<true>();
+    }
+
+    #[test]
+    #[should_panic]
+    fn reject_wrapping_luma_stride() {
+        deblock_luma_edge::<true>(&mut [0; 128], usize::MAX / 15 + 1, 0, 0, 0, 0);
+    }
+
+    #[test]
+    #[should_panic]
+    fn reject_wrapping_chroma_stride() {
+        deblock_chroma_pair::<false>(&mut [0; 32], &mut [0; 32], usize::MAX / 3 + 1, 0, 0, 0, 0);
     }
 }

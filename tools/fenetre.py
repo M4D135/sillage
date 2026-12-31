@@ -77,6 +77,8 @@ for i, (media, reference) in enumerate(sorted(references.items())):
         raise RuntimeError(("Piste invalide", media))
     height = result["video"]["size"][1]
     for trial in range(4):
+        if os.environ.get("SILLAGE_CALME") == "1":
+            subprocess.run([sys.executable, Path(__file__).resolve().parent / "retards" / "repos.py"], check=True)
         order = list(bins)
         if (trial+i) % 2:
             order.reverse()

@@ -108,44 +108,48 @@ fn rgb16<const N: usize>(lines: [[u8; 16]; N], u: [u8; 8], v: [u8; 8]) -> [[u32;
     use bytemuck::cast;
     use core::arch::aarch64::*;
 
-    // Centrer les trois résultats sur 128 avant la saturation signée.
-    // 298*(Y-16)+128 est pair, donc on peut diviser les coefficients
-    // par deux en arrondissant 409*V vers le bas, même pour V négatif.
+    // Garder Y et les trois termes de chroma dans des i16. Le biais
+    // répartit 64 - 149*16 entre les deux termes pour que le dernier
+    // décalage convertisse directement une somme signée en octet.
+    const BIAS: i16 = 5504;
+    let offset = vdupq_n_s16(BIAS + 64 - 149 * 16);
     let center = |p: uint8x8_t| vreinterpretq_s16_u16(vsubl_u8(p, vdup_n_u8(128)));
     let u = center(cast(u));
     let v = center(cast(v));
-    let r = vmlaq_n_s16(vshrq_n_s16::<1>(v), v, 204);
-    let g = vmlaq_n_s16(vmulq_n_s16(u, -50), v, -104);
-    // 258*U peut sortir de i16. Ajouter 2*U à la luminance et
-    // 256*U en dernier. Seule la somme finale peut saturer.
+    // Arrondi vers le bas de 409*V/2, y compris si V est négatif.
+    let r = vmlaq_n_s16(vaddq_s16(offset, vshrq_n_s16::<1>(v)), v, 204);
+    let g = vmlaq_n_s16(vmlaq_n_s16(offset, u, -50), v, -104);
+    // 258*U dépasse i16. La dernière addition est toujours positive,
+    // donc une saturation intermédiaire haute reste blanche. Une somme
+    // sous -32768 reste négative même après l'ajout de 3438 au plus.
     let hi = vshlq_n_s16::<8>(u);
-    let lo = vshlq_n_s16::<1>(u);
+    let lo = vmlaq_n_s16(offset, u, 2);
     let channels = |luma: uint8x8_t| {
         let y = vreinterpretq_s16_u16(vmovl_u8(luma));
-        let c = vmlaq_n_s16(vdupq_n_s16(64 - 149 * 16 - 128 * 128), y, 149);
-        let channel = |l, chroma| {
-            let value = vqshrn_n_s16::<7>(vqaddq_s16(l, chroma));
-            veor_u8(vreinterpret_u8_s8(value), vdup_n_u8(128))
-        };
-        [channel(vaddq_s16(c, lo), hi), channel(c, g), channel(c, r)]
+        let c = vmlaq_n_s16(vdupq_n_s16(-BIAS), y, 149);
+        let channel = |l, chroma| vqshrun_n_s16::<7>(vqaddq_s16(l, chroma));
+        [channel(vqaddq_s16(c, hi), lo), channel(c, g), channel(c, r)]
     };
     lines.map(|y| {
         let y: uint8x16_t = cast(y);
         let (a, b) = (vget_low_u8(y), vget_high_u8(y));
         let even = channels(vuzp1_u8(a, b));
         let odd = channels(vuzp2_u8(a, b));
-        let interleave =
-            |i: usize| vcombine_u8(vzip1_u8(even[i], odd[i]), vzip2_u8(even[i], odd[i]));
-        let (blue, g, r) = (interleave(0), interleave(1), interleave(2));
-        let bg0 = vreinterpretq_u16_u8(vzip1q_u8(blue, g));
-        let bg1 = vreinterpretq_u16_u8(vzip2q_u8(blue, g));
-        let r0 = vmovl_u8(vget_low_u8(r));
-        let r1 = vmovl_u8(vget_high_u8(r));
+        let expand = |[b, g, r]: [uint8x8_t; 3]| {
+            let bg = vreinterpretq_u16_u8(vcombine_u8(vzip1_u8(b, g), vzip2_u8(b, g)));
+            let red = vmovl_u8(r);
+            [
+                vreinterpretq_u32_u16(vzip1q_u16(bg, red)),
+                vreinterpretq_u32_u16(vzip2q_u16(bg, red)),
+            ]
+        };
+        let [a, b] = expand(even);
+        let [c, d] = expand(odd);
         cast([
-            vzip1q_u16(bg0, r0),
-            vzip2q_u16(bg0, r0),
-            vzip1q_u16(bg1, r1),
-            vzip2q_u16(bg1, r1),
+            vzip1q_u32(a, c),
+            vzip2q_u32(a, c),
+            vzip1q_u32(b, d),
+            vzip2q_u32(b, d),
         ])
     })
 }
@@ -825,10 +829,10 @@ impl Video {
                 }
             }
             Self::Hevc(d, ls, q, first) => {
-                if promote.take().is_some() {
+                if let Some(limit) = promote.take() {
                     // Conserver les références et la file de présentation.
                     let serial = std::mem::take(&mut **d);
-                    **d = serial.with_threads(2);
+                    **d = serial.with_threads(limit);
                 }
                 ensure!(q.len() < 32, "Plus de 32 images HEVC en attente");
 

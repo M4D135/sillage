@@ -69,6 +69,8 @@ for trial in (1, 2, 3):
         for mode in modes:
             if mode not in ("son", "video"):
                 raise ValueError(mode)
+            if os.environ.get("SILLAGE_CALME") == "1":
+                subprocess.run([sys.executable, base / "repos.py"], check=True)
             order = ["Rust", "VLC"]
             if (trial + i + int(mode == "video")) % 2:
                 order.reverse()

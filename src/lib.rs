@@ -164,10 +164,10 @@ fn uhd_lookahead_is_bounded_by_resolution() {
 const AVC_PRIME: usize = 6;
 // Même plafond pour le lot initial et la file pendant la lecture. Chaque
 // place contient une seule image 4:2:0 à huit bits, hors références du codec.
-const AVC_UHD_BYTES: usize = 3 * UHD_BYTES;
-const AVC_UHD_FRAMES: usize = AVC_UHD_BYTES / (UHD as usize * 3 / 2);
+const UHD_RESERVE_BYTES: usize = 3 * UHD_BYTES;
+const UHD_RESERVE_FRAMES: usize = UHD_RESERVE_BYTES / (UHD as usize * 3 / 2);
 
-// En AVC UHD le premier lot est déjà entièrement décodé. Le transmettre
+// En UHD le premier lot est déjà entièrement décodé. Le transmettre
 // par groupes bornés le fait entrer dans le même quota que la suite du film.
 fn send_video_batch<T>(
     tx: &std::sync::mpsc::SyncSender<Vec<T>>,
@@ -202,13 +202,13 @@ fn pair_delivery_preserves_odd_tail_and_order() {
 #[test]
 fn avc_prime_shares_queue_capacity_and_respects_cancellation() {
     use std::sync::mpsc::sync_channel;
-    let (tx, rx) = sync_channel(AVC_UHD_FRAMES - 1);
+    let (tx, rx) = sync_channel(UHD_RESERVE_FRAMES - 1);
     std::thread::scope(|scope| {
         let task = scope.spawn(move || {
-            send_video_batch(&tx, &mut (0..AVC_UHD_FRAMES).collect(), Some(1))?;
-            send_video_batch(&tx, &mut vec![AVC_UHD_FRAMES], Some(1))
+            send_video_batch(&tx, &mut (0..UHD_RESERVE_FRAMES).collect(), Some(1))?;
+            send_video_batch(&tx, &mut vec![UHD_RESERVE_FRAMES], Some(1))
         });
-        for i in 0..=AVC_UHD_FRAMES {
+        for i in 0..=UHD_RESERVE_FRAMES {
             assert_eq!(rx.recv().unwrap(), vec![i]);
         }
         assert_eq!(task.join().unwrap(), Some(()));
@@ -224,40 +224,40 @@ fn avc_prime_shares_queue_capacity_and_respects_cancellation() {
 // Avant la sixième image, une pointe de latence peut à elle seule
 // dépasser l’ancien délai de 500 ms. Laisser le temps d’observer le lot
 // tout en bornant l’attente, y compris si les dates sont incohérentes.
-const AVC_START_CAP_MS: u64 = 1600;
+const UHD_START_CAP_MS: u64 = 1600;
 fn avc_start_timeout(elapsed: std::time::Duration) -> std::time::Duration {
     use std::time::Duration;
     elapsed.saturating_mul(2).clamp(
         Duration::from_millis(900),
-        Duration::from_millis(AVC_START_CAP_MS),
+        Duration::from_millis(UHD_START_CAP_MS),
     )
 }
 
 // En cas de déficit persistant sur seize images, couvrir le travail
 // manquant sur les quatre prochaines secondes. Une seule décision, sans
 // étendre la file au cours de la lecture ni décaler les échéances.
-const AVC_MAX_FRAMES: usize = 4 * AVC_UHD_FRAMES;
-fn avc_preroll(first: i64, current: i64, elapsed: std::time::Duration) -> usize {
+const UHD_MAX_FRAMES: usize = 4 * UHD_RESERVE_FRAMES;
+fn uhd_preroll(first: i64, current: i64, elapsed: std::time::Duration) -> usize {
     let span = current.saturating_sub(first);
     let cost = elapsed.as_micros().min(u64::MAX as u128);
     if span <= 0 || cost <= span as u128 {
-        return AVC_UHD_FRAMES;
+        return UHD_RESERVE_FRAMES;
     }
     let duration = span as u128;
-    let frames = 4_000_000 * (AVC_UHD_FRAMES - 1) as u128;
+    let frames = 4_000_000 * (UHD_RESERVE_FRAMES - 1) as u128;
     let extra = (frames * (cost - duration)).div_ceil(cost * duration);
-    AVC_UHD_FRAMES + extra.min((AVC_MAX_FRAMES - AVC_UHD_FRAMES) as u128) as usize
+    UHD_RESERVE_FRAMES + extra.min((UHD_MAX_FRAMES - UHD_RESERVE_FRAMES) as u128) as usize
 }
 
 #[test]
-fn avc_preroll_follows_throughput_and_is_bounded() {
+fn uhd_preroll_follows_throughput_and_is_bounded() {
     use std::time::Duration as D;
     for (ms, count) in [(500, 16), (600, 16), (750, 36), (900, 50), (1200, 64)] {
-        assert_eq!(avc_preroll(100, 600_100, D::from_millis(ms)), count);
+        assert_eq!(uhd_preroll(100, 600_100, D::from_millis(ms)), count);
     }
-    assert_eq!(avc_preroll(100, 100, D::MAX), 16);
-    assert_eq!(avc_preroll(0, 1, D::MAX), 64);
-    assert!(AVC_MAX_FRAMES * UHD as usize * 3 / 2 <= 4 * AVC_UHD_BYTES);
+    assert_eq!(uhd_preroll(100, 100, D::MAX), 16);
+    assert_eq!(uhd_preroll(0, 1, D::MAX), 64);
+    assert!(UHD_MAX_FRAMES * UHD as usize * 3 / 2 <= 4 * UHD_RESERVE_BYTES);
 }
 
 fn avc_start_limit(first: i64, current: i64, elapsed: std::time::Duration) -> usize {
@@ -265,7 +265,7 @@ fn avc_start_limit(first: i64, current: i64, elapsed: std::time::Duration) -> us
         return AVC_PRIME;
     }
     if elapsed.as_micros() > current.saturating_sub(first) as u128 {
-        AVC_UHD_FRAMES
+        UHD_RESERVE_FRAMES
     } else {
         10
     }
@@ -276,7 +276,7 @@ fn avc_start_respects_period_and_limits_backlog() {
     use std::time::Duration as D;
     // Un décalage de 535 ms dès la deuxième image ne doit pas
     // publier un lot incomplet avant la décision à six images.
-    assert!(D::from_millis(535) < D::from_millis(AVC_START_CAP_MS));
+    assert!(D::from_millis(535) < D::from_millis(UHD_START_CAP_MS));
     assert_eq!(avc_start_timeout(D::from_millis(200)), D::from_millis(900));
     assert_eq!(avc_start_timeout(D::from_millis(600)), D::from_millis(1200));
     assert_eq!(avc_start_timeout(D::MAX), D::from_millis(1600));
@@ -332,7 +332,16 @@ impl DecodePace {
     // Lors du passage définitif au parallèle, éviter d’engager tous les
     // fils pour un déficit modéré. Une période et demie de calcul par
     // période affichée demande davantage de travail en vol.
-    fn workers(&self, pts: i64) -> usize {
+    fn workers(&self, pts: i64, hevc: bool) -> usize {
+        if hevc {
+            // Les références HEVC coûtent de la mémoire. Une paire suffit
+            // habituellement. Réserver les fils de plus aux déficits UHD.
+            let span = self.first.map_or(0, |first| pts.saturating_sub(first));
+            if self.uhd && span > 0 && self.elapsed.as_micros() * 4 >= 5 * span as u128 {
+                return 4;
+            }
+            return 2;
+        }
         if let (Some(_), Some(first)) = (self.avc_reserve_us, self.first) {
             let span = pts.saturating_sub(first);
             if span > 0 && self.elapsed.as_micros() * 2 >= 3 * span as u128 {
@@ -410,8 +419,22 @@ fn avc_handoff_scales_with_the_duration_of_the_deficit() {
             elapsed: std::time::Duration::from_micros(us),
             ..DecodePace::default()
         };
-        assert_eq!(pace.workers(180_000), workers);
-        assert_eq!(pace.workers(20_000), 3);
+        assert_eq!(pace.workers(180_000, false), workers);
+        assert_eq!(pace.workers(20_000, false), 3);
+    }
+}
+
+#[test]
+fn hevc_workers_expand_only_on_large_uhd_deficits() {
+    for (uhd, us, workers) in [(true, 199_999, 2), (true, 200_000, 4), (false, 400_000, 2)] {
+        let pace = DecodePace {
+            first: Some(20_000),
+            uhd,
+            elapsed: std::time::Duration::from_micros(us),
+            ..DecodePace::default()
+        };
+        assert_eq!(pace.workers(180_000, true), workers);
+        assert_eq!(pace.workers(20_000, true), 2);
     }
 }
 
@@ -519,6 +542,21 @@ fn hd_queue_boundaries() {
         assert_eq!(file_workers(FULL_HD, false), 1);
         assert_eq!(file_workers(FULL_HD - 1, false), 1);
     }
+}
+
+fn hevc_needs_reserve(first: i64, pts: i64, elapsed: std::time::Duration) -> bool {
+    let span = pts.saturating_sub(first);
+    span > 0 && elapsed.as_micros() >= span as u128
+}
+
+#[test]
+fn hevc_reserve_uses_actual_intervals() {
+    use std::time::Duration as D;
+    assert!(!hevc_needs_reserve(50_000, 170_000, D::from_millis(119)));
+    assert!(hevc_needs_reserve(50_000, 170_000, D::from_millis(120)));
+    assert!(hevc_needs_reserve(0, 360_000, D::from_millis(365)));
+    assert!(!hevc_needs_reserve(5, 5, D::MAX));
+    assert!(!hevc_needs_reserve(5, -1, D::MAX));
 }
 
 // Une réserve plus longue aide les fichiers HD et UHD si la production des
@@ -897,6 +935,7 @@ impl Input {
             .and_then(|p| p.video())
             .map(|p| p.codec);
         let avc_uhd = mac_uhd && pixels == UHD && codec == Some(CODEC_ID_H264);
+        let hevc_uhd = mac_uhd && pixels == UHD && codec == Some(CODEC_ID_HEVC);
         let avc_full_hd = full_hd && codec == Some(CODEC_ID_H264);
         // La taille du canal en régime établi est distincte du premier lot.
         let slots = if group.is_some() {
@@ -906,7 +945,7 @@ impl Input {
         } else if hd {
             5
         } else if avc_uhd {
-            AVC_UHD_FRAMES - 1
+            UHD_RESERVE_FRAMES - 1
         } else if mac_uhd {
             uhd_slots(pixels, codec == Some(CODEC_ID_HEVC))
         } else {
@@ -969,16 +1008,20 @@ impl Input {
                             let capacity = if avc_uhd {
                                 // Le nombre total de places reste borné. Sur un
                                 // démarrage lent, garder la remise immédiate.
-                                if count <= AVC_UHD_FRAMES {
+                                if count <= UHD_RESERVE_FRAMES {
                                     per_slot = 2;
                                 }
                                 // Le consommateur garde la paire courante,
                                 // le producteur peut en préparer une autre.
                                 if per_slot == 2 {
-                                    AVC_UHD_FRAMES / 2 - 2
+                                    UHD_RESERVE_FRAMES / 2 - 2
                                 } else {
                                     slots.max(count.saturating_sub(1))
                                 }
+                            } else if hevc_uhd && count > 10 {
+                                // Le premier lot étendu partage la file de la
+                                // suite du film. Ne pas doubler sa capacité.
+                                count - 1
                             } else {
                                 slots
                             };
@@ -991,7 +1034,8 @@ impl Input {
                             // recevoir le lot avant le retour de send.
                             ready.fetch_add(count, AtomicOrder::Relaxed);
                         }
-                        send_video_batch(queue.as_ref()?, batch, avc_uhd.then_some(per_slot))?;
+                        let split = avc_uhd || (hevc_uhd && count > 10);
+                        send_video_batch(queue.as_ref()?, batch, split.then_some(per_slot))?;
                         if hd {
                             *budget = if full_hd { 3 } else { 6 } * mib;
                         }
@@ -1040,7 +1084,17 @@ impl Input {
                         if priming {
                             let first = *first_ready.get_or_insert(now);
                             let count = if mac_uhd { 4 } else { 3 };
-                            if avc_uhd {
+                            if (avc_uhd || hevc_uhd) && batch.len() == UHD_RESERVE_FRAMES {
+                                limit = uhd_preroll(
+                                    batch[0].pts,
+                                    batch[UHD_RESERVE_FRAMES - 1].pts,
+                                    now - first,
+                                );
+                                if limit > UHD_RESERVE_FRAMES {
+                                    budget = 4 * UHD_RESERVE_BYTES;
+                                    due = Some(first + std::time::Duration::from_secs(5));
+                                }
+                            } else if avc_uhd {
                                 if batch.len() == AVC_PRIME {
                                     limit = avc_start_limit(
                                         batch[0].pts,
@@ -1048,20 +1102,25 @@ impl Input {
                                         now - first,
                                     );
                                     if limit > AVC_PRIME {
-                                        budget = AVC_UHD_BYTES;
+                                        budget = UHD_RESERVE_BYTES;
                                         due = Some(first + avc_start_timeout(now - first));
                                     }
-                                } else if batch.len() == AVC_UHD_FRAMES {
-                                    limit = avc_preroll(
-                                        batch[0].pts,
-                                        batch[AVC_UHD_FRAMES - 1].pts,
-                                        now - first,
-                                    );
-                                    if limit > AVC_UHD_FRAMES {
-                                        budget = 4 * AVC_UHD_BYTES;
-                                        due = Some(first + std::time::Duration::from_secs(5));
-                                    }
                                 }
+                            } else if hevc_uhd
+                                && matches!(batch.len(), 4 | 10)
+                                && hevc_needs_reserve(
+                                    batch[0].pts,
+                                    batch[batch.len() - 1].pts,
+                                    now - first,
+                                )
+                            {
+                                // Attendre la mise en route des fils HEVC puis
+                                // mesurer le débit réel à la seizième image.
+                                budget = UHD_RESERVE_BYTES;
+                                limit = UHD_RESERVE_FRAMES;
+                                due = Some(
+                                    first + std::time::Duration::from_millis(UHD_START_CAP_MS),
+                                );
                             } else if batch.len() == count
                                 && slow_start(batch[0].pts, batch[count - 1].pts, now - first)
                             {
@@ -1075,8 +1134,8 @@ impl Input {
                             }
                         }
                         let deadline = *due.get_or_insert_with(|| {
-                            now + std::time::Duration::from_millis(if avc_uhd {
-                                AVC_START_CAP_MS
+                            now + std::time::Duration::from_millis(if avc_uhd || hevc_uhd {
+                                UHD_START_CAP_MS
                             } else if avc_full_hd {
                                 2000
                             } else if full_hd || uhd {
@@ -1175,7 +1234,7 @@ impl Input {
                     && let Video::Avc(video::AvcDecoder::Parallel(d, _), ..) = &mut decoder
                 {
                     d.set_before_picture(Some(
-                        if depth.load(AtomicOrder::Relaxed) < AVC_UHD_FRAMES / 2 {
+                        if depth.load(AtomicOrder::Relaxed) < UHD_RESERVE_FRAMES / 2 {
                             apple_clock::urgent_picture
                         } else {
                             apple_clock::video_worker
@@ -1214,7 +1273,7 @@ impl Input {
                         p.observe(frame.pts)
                     }
                 {
-                    promote = Some(p.workers(frame.pts));
+                    promote = Some(p.workers(frame.pts, matches!(&decoder, Video::Hevc(..))));
                     pace = None;
                 }
                 if !deliver(frame)? {

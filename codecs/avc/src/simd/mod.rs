@@ -355,6 +355,112 @@ mod tests {
         }
     }
 
+    /// Filter an edge at the start of `planes` (the first one alone for luma)
+    /// with the active backend and with `scalar`, and compare whole planes so
+    /// that stray writes show up too.
+    fn check_edge<const VERTICAL: bool>(
+        luma: bool,
+        planes: [Vec<u8>; 2],
+        stride: usize,
+        (bs, tc0): (u128, u128),
+        (alpha, beta): (i32, i32),
+    ) {
+        use super::scalar as s;
+        let (mut got, mut want) = (planes.clone(), planes);
+        let ([gu, gv], [wu, wv]) = (&mut got, &mut want);
+        if luma {
+            super::deblock_luma_edge::<VERTICAL>(gu, stride, bs, tc0, alpha, beta);
+            s::deblock_luma_edge::<VERTICAL>(wu, stride, bs, tc0, alpha, beta);
+        } else {
+            super::deblock_chroma_pair::<VERTICAL>(gu, gv, stride, bs, tc0, alpha, beta);
+            s::deblock_chroma_pair::<VERTICAL>(wu, wv, stride, bs, tc0, alpha, beta);
+        }
+        assert_eq!(
+            got, want,
+            "vertical={VERTICAL} luma={luma} bs={bs:032x} tc0={tc0:032x} a={alpha} b={beta}"
+        );
+    }
+
+    /// The kernels that deblock in place match `scalar` at random strides, on
+    /// samples on both sides of every threshold, with one strength for the
+    /// edge, one per 4 lines or one per line.
+    #[test]
+    fn edges_in_place_match_scalar() {
+        let mut seed = 0x0026_DEB1_0C4B_51A6u64;
+        let mut next = |m: usize| {
+            seed ^= seed << 13;
+            seed ^= seed >> 7;
+            seed ^= seed << 17;
+            (seed >> 32) as usize % m
+        };
+        for round in 0..20_000 {
+            let (luma, vertical) = (round % 2 == 0, round % 4 < 2);
+            let (reach, lines) = if luma { (4, 16) } else { (2, 8) };
+            let (cols, rows) = if vertical {
+                (2 * reach, lines)
+            } else {
+                (lines, 2 * reach)
+            };
+            // The last sample of the edge is often the last of the plane
+            let stride = cols + next(20);
+            let len = (rows - 1) * stride + cols + next(3);
+            let (level, noise, step) = (next(256), 1 + next(24), next(80));
+            let planes = core::array::from_fn(|_| {
+                let samples = (0..len).map(|i| {
+                    let across = if vertical { i % stride } else { i / stride };
+                    let v = level + next(noise) + if across < reach { step } else { 40 };
+                    v.saturating_sub(50).min(255) as u8
+                });
+                samples.collect()
+            });
+            let (mut bs, mut tc0) = ([0u8; 16], [0u8; 16]);
+            for run in bs.chunks_mut([16, 4, 1][next(3)]) {
+                run.fill(next(5) as u8);
+            }
+            tc0.fill_with(|| next(26) as u8);
+            let params = (u128::from_le_bytes(bs), u128::from_le_bytes(tc0));
+            // Mostly the betas of the standard, 18 at most
+            let betas = [19, 19, 256][next(3)];
+            let limits = (next(256) as i32, next(betas) as i32);
+            if vertical {
+                check_edge::<true>(luma, planes, stride, params, limits);
+            } else {
+                check_edge::<false>(luma, planes, stride, params, limits);
+            }
+        }
+    }
+
+    /// The normal filter works on bytes: it matches `scalar` for every pair of
+    /// differences q0 - p0 and p1 - q1, with the largest tC there is.
+    #[test]
+    fn byte_filter_matches_scalar_for_all_differences() {
+        let every_line = |v: u8| u128::from_ne_bytes([v; 16]);
+        let params = (every_line(3), every_line(25));
+        for a in -255..=255i32 {
+            for first in (-255..=255i32).step_by(16) {
+                // Rows p3 to q3 of a horizontal edge, a pair per column
+                let mut rows = [[0u8; 16]; 8];
+                for i in 0..16 {
+                    let b = (first + i as i32).min(255);
+                    let (p0, q1) = (127 - (a >> 1), 127 - (b >> 1));
+                    let (q0, p1) = (p0 + a, q1 + b);
+                    let line = [p0, p0, p1, p0, q0, q1, q0, q0];
+                    for (row, v) in rows.iter_mut().zip(line) {
+                        row[i] = v as u8;
+                    }
+                }
+                let y = rows.as_flattened().to_vec();
+                check_edge::<false>(true, [y, Vec::new()], 16, params, (255, 255));
+                // The same columns as 8 of Cb and 8 of Cr
+                let half = |from: usize| -> Vec<u8> {
+                    let rows = rows[2..6].iter();
+                    rows.flat_map(|row| row[from..from + 8].to_vec()).collect()
+                };
+                check_edge::<false>(false, [half(0), half(8)], 8, params, (255, 255));
+            }
+        }
+    }
+
     use crate::decoder::OrderedDecoder;
     use crate::nal::parse_annex_b;
     use crate::sha256::sha256_hex;

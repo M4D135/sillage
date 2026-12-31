@@ -35,8 +35,9 @@ use crate::once::OnceLock;
 use super::scalar::{self, hv_sample, v_sample};
 
 pub use super::scalar::{
-    deblock_chroma_lines, deblock_luma_lines, load_edge_lines_v, store_edge_lines_v, weighted_bi,
-    weighted_bi_implicit, weighted_bi_implicit_strided, weighted_bi_strided, weighted_uni,
+    deblock_chroma_lines, deblock_chroma_pair, deblock_luma_edge, deblock_luma_lines,
+    load_edge_lines_v, store_edge_lines_v, weighted_bi, weighted_bi_implicit,
+    weighted_bi_implicit_strided, weighted_bi_strided, weighted_uni,
 };
 
 /// Detected CPU capability level, in ascending order. `Scalar` is only

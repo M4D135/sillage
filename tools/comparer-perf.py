@@ -75,6 +75,8 @@ for height in ((1080, 2160) if film else (720, 1080)):
                 raise RuntimeError(f"Pixels ou horodatages différents {media.name} {result}")
             verified = {"video": result}
         for i in range(4):
+            if os.environ.get("SILLAGE_CALME") == "1":
+                subprocess.run([sys.executable, Path(__file__).resolve().parent / "retards" / "repos.py"], check=True)
             order = list(bins)
             pos = i % len(order)
             for name in order[pos:] + order[:pos]:

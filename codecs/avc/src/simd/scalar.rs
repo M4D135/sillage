@@ -554,3 +554,78 @@ pub fn store_edge_lines_v<P: Pixel>(
         }
     }
 }
+
+/// Deblock the 16 lines of one luma edge of 8-bit samples in place: 16 rows
+/// for a vertical edge, 16 columns for a horizontal one, rows `stride`
+/// apart. `edge` starts at sample p3 of line 0. `bs` and `tc0` hold a byte
+/// per line, line 0 lowest, used as in [`deblock_luma_lines`].
+pub fn deblock_luma_edge<const VERTICAL: bool>(
+    edge: &mut [u8],
+    stride: usize,
+    bs: u128,
+    tc0: u128,
+    alpha: i32,
+    beta: i32,
+) {
+    let [bs, tc0] = [bs, tc0].map(|v| v.to_le_bytes().map(|b| b as i8));
+    if VERTICAL {
+        let mut s: [[u8; 16]; 8] = load_edge_lines_v(edge, 0, stride);
+        deblock_luma_lines(&mut s, &bs, &tc0, alpha, beta);
+        store_edge_lines_v(edge, 0, stride, &s);
+        return;
+    }
+    let mut s = [[0u8; 16]; 8];
+    for (k, row) in s.iter_mut().enumerate() {
+        row.copy_from_slice(&edge[k * stride..][..16]);
+    }
+    deblock_luma_lines(&mut s, &bs, &tc0, alpha, beta);
+    // p3 and q3 never change
+    for (k, row) in s.iter().enumerate().take(7).skip(1) {
+        edge[k * stride..][..16].copy_from_slice(row);
+    }
+}
+
+/// Deblock 8 lines of one chroma edge of 8-bit samples in each of two
+/// planes, in place: lines 0..8 are those of `u`, 8..16 those of `v`. As
+/// [`deblock_luma_edge`], but the planes start at sample p1 of their first
+/// line: the filter ([`deblock_chroma_lines`]) stops at p1 and q1.
+pub fn deblock_chroma_pair<const VERTICAL: bool>(
+    u: &mut [u8],
+    v: &mut [u8],
+    stride: usize,
+    bs: u128,
+    tc0: u128,
+    alpha: i32,
+    beta: i32,
+) {
+    let [bs, tc0] = [bs, tc0].map(|v| v.to_le_bytes().map(|b| b as i8));
+    let mut s = [[0u8; 16]; 8];
+    for (plane, base) in [(&*u, 0), (&*v, 8)] {
+        if VERTICAL {
+            for i in 0..8 {
+                let [p1, p0, q0, q1]: [u8; 4] = plane[i * stride..][..4].try_into().unwrap();
+                s[2][base + i] = p1;
+                s[3][base + i] = p0;
+                s[4][base + i] = q0;
+                s[5][base + i] = q1;
+            }
+        } else {
+            for (k, row) in s[2..6].iter_mut().enumerate() {
+                row[base..base + 8].copy_from_slice(&plane[k * stride..][..8]);
+            }
+        }
+    }
+    deblock_chroma_lines(&mut s, &bs, &tc0, alpha, beta);
+    for (plane, base) in [(u, 0), (v, 8)] {
+        if VERTICAL {
+            for i in 0..8 {
+                let pair = [s[3][base + i], s[4][base + i]];
+                plane[i * stride + 1..][..2].copy_from_slice(&pair);
+            }
+        } else {
+            for k in [1, 2] {
+                plane[k * stride..][..8].copy_from_slice(&s[2 + k][base..base + 8]);
+            }
+        }
+    }
+}

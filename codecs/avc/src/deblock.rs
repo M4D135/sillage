@@ -444,17 +444,22 @@ fn filter_frame_inner_px<P: Pixel>(
             // Luma: the 16 lines of the edge at once, line i taking the bS
             // of its segment
             if alpha != 0 && beta != 0 {
-                let lp = LineParams::segments::<P, 4>(index_a, seg_bs);
-                filter_v_lines::<P>(
-                    &mut frame.y,
-                    stride_y,
-                    edge_x,
-                    mb_y,
-                    16,
-                    &lp,
-                    (alpha, beta),
-                    true,
-                );
+                if P::BYTES == 1 {
+                    let off = mb_y * stride_y + edge_x;
+                    filter_luma_edge::<true>(&mut frame.y, off, stride_y, seg_bs, eqp.luma);
+                } else {
+                    let lp = LineParams::segments::<P, 4>(index_a, seg_bs);
+                    filter_v_lines::<P>(
+                        &mut frame.y,
+                        stride_y,
+                        edge_x,
+                        mb_y,
+                        16,
+                        &lp,
+                        (alpha, beta),
+                        true,
+                    );
+                }
             }
 
             // Chroma: each line takes the bS of the luma segment beside it
@@ -573,9 +578,13 @@ fn filter_frame_inner_px<P: Pixel>(
             // Luma: the 16 lines (columns) of the edge at once, line i taking
             // the bS of its segment
             if !skip_luma && alpha != 0 && beta != 0 {
-                let lp = LineParams::segments::<P, 4>(index_a, seg_bs);
                 let off = edge_y * stride_y + mb_x;
-                filter_h_lines::<P>(&mut frame.y, off, stride_y, 16, &lp, (alpha, beta), true);
+                if P::BYTES == 1 {
+                    filter_luma_edge::<false>(&mut frame.y, off, stride_y, seg_bs, eqp.luma);
+                } else {
+                    let lp = LineParams::segments::<P, 4>(index_a, seg_bs);
+                    filter_h_lines::<P>(&mut frame.y, off, stride_y, 16, &lp, (alpha, beta), true);
+                }
             }
 
             // Chroma: each column takes the bS of the luma segment above it.
@@ -1814,8 +1823,68 @@ fn filter_v_lines<P: Pixel>(
     }
 }
 
-/// With equal QPs, the two 8-sample chroma edges share all parameters.
-/// Pack Cb in the low lanes and Cr in the high lanes for one SIMD pass.
+/// `TC0_TABLE` by bS itself: 0 for bS 0 and 4, which have no tC0. Rows of 8
+/// so that a masked bS indexes them without a bounds check.
+static TC0_BY_BS: [[u8; 8]; 52] = {
+    let mut table = [[0; 8]; 52];
+    let mut ia = 0;
+    while ia < 52 {
+        let [a, b, c] = TC0_TABLE[ia];
+        table[ia] = [0, a as u8, b as u8, c as u8, 0, 0, 0, 0];
+        ia += 1;
+    }
+    table
+};
+
+/// bS and tC0 of the lines of an 8-bit edge, a byte per line with line 0
+/// lowest, from the bS of its four segments. `LANES` lines per segment: 4
+/// for the 16 lines of a luma edge, 2 for the 8 lines of a Cb edge followed
+/// by the same ones for Cr.
+#[inline]
+fn line_bytes<const LANES: usize>(index_a: usize, strengths: [i32; 4]) -> (u128, u128) {
+    // The products copy each byte to the lines after it, without carries
+    let spread = |values: [u8; 4]| {
+        let [a, b, c, d] = values.map(u64::from);
+        let (low, high) = if LANES == 4 {
+            ((a | (b << 32)) * 0x0101_0101, (c | (d << 32)) * 0x0101_0101)
+        } else {
+            let lines = (a | (b << 16) | (c << 32) | (d << 48)) * 0x0101;
+            (lines, lines)
+        };
+        u128::from(low) | (u128::from(high) << 64)
+    };
+    let tc0 = &TC0_BY_BS[index_a];
+    (
+        spread(strengths.map(|b| b as u8)),
+        spread(strengths.map(|b| tc0[b as usize & 7])),
+    )
+}
+
+/// Deblock the 16 lines of one luma edge of an 8-bit plane, in place. `off`
+/// is the position of its first q0 sample; as in `filter_v_lines` and
+/// `filter_h_lines`, an edge that is not entirely in the plane (malformed
+/// stream) is left alone.
+fn filter_luma_edge<const VERTICAL: bool>(
+    plane: &mut [u8],
+    off: usize,
+    stride: usize,
+    bs: [i32; 4],
+    (index_a, alpha, beta): (usize, i32, i32),
+) {
+    // From sample p3 of the first line to sample q3 of the last one
+    let (across, along) = if VERTICAL { (1, stride) } else { (stride, 1) };
+    let Some(first) = off.checked_sub(4 * across) else {
+        return;
+    };
+    let Some(edge) = plane.get_mut(first..first + 7 * across + 15 * along + 1) else {
+        return;
+    };
+    let (bs, tc0) = line_bytes::<4>(index_a, bs);
+    crate::simd::deblock_luma_edge::<VERTICAL>(edge, stride, bs, tc0, alpha, beta);
+}
+
+/// With equal QPs, the two 8-sample chroma edges share all parameters: one
+/// SIMD pass filters both, in place.
 fn filter_uv_pair<const VERTICAL: bool>(
     u: &mut [u8],
     v: &mut [u8],
@@ -1827,7 +1896,6 @@ fn filter_uv_pair<const VERTICAL: bool>(
     if alpha == 0 || beta == 0 {
         return;
     }
-    let mut lp = LineParams::segments::<u8, 2>(index, bs);
     let extent = if VERTICAL { 2 } else { 4 * stride };
     let Some(top) = off.checked_sub(extent) else {
         return;
@@ -1839,6 +1907,7 @@ fn filter_uv_pair<const VERTICAL: bool>(
     };
     if end > u.len().min(v.len()) {
         // Preserve the single-plane bounds policy on truncated chroma.
+        let lp = LineParams::segments::<u8, 2>(index, bs);
         for plane in [u, v] {
             if VERTICAL {
                 filter_v_lines::<u8>(
@@ -1857,40 +1926,18 @@ fn filter_uv_pair<const VERTICAL: bool>(
         }
         return;
     }
-    lp.bs.copy_within(..8, 8);
-    lp.tc0.copy_within(..8, 8);
-    let mut s = [[0; 16]; 8];
-    for (plane, base) in [(&*u, 0), (&*v, 8)] {
-        if VERTICAL {
-            for i in 0..8 {
-                let pos = top + i * stride;
-                let [a, b, c, d]: [u8; 4] = plane[pos..pos + 4].try_into().unwrap();
-                s[2][base + i] = a;
-                s[3][base + i] = b;
-                s[4][base + i] = c;
-                s[5][base + i] = d;
-            }
-        } else {
-            for (k, row) in s.iter_mut().enumerate().take(6).skip(2) {
-                let pos = top + k * stride;
-                row[base..base + 8].copy_from_slice(&plane[pos..pos + 8]);
-            }
-        }
-    }
-    chroma_edge_lines::<u8>(&mut s, &lp, alpha, beta);
-    for (plane, base) in [(u, 0), (v, 8)] {
-        if VERTICAL {
-            for i in 0..8 {
-                let pos = off + i * stride;
-                plane[pos - 1..pos + 1].copy_from_slice(&[s[3][base + i], s[4][base + i]]);
-            }
-        } else {
-            for k in [3, 4] {
-                let pos = top + k * stride;
-                plane[pos..pos + 8].copy_from_slice(&s[k][base..base + 8]);
-            }
-        }
-    }
+    // The first sample the chroma filter reads is p1, two before q0
+    let first = if VERTICAL { top } else { top + 2 * stride };
+    let (bs, tc0) = line_bytes::<2>(index, bs);
+    crate::simd::deblock_chroma_pair::<VERTICAL>(
+        &mut u[first..],
+        &mut v[first..],
+        stride,
+        bs,
+        tc0,
+        alpha,
+        beta,
+    );
 }
 
 #[test]
@@ -1920,6 +1967,121 @@ fn paired_chroma_matches_independent_planes() {
                     assert_eq!([u, v], expected);
                 }
             }
+        }
+    }
+}
+
+/// `line_bytes` packs the parameters `LineParams` spells out line by line.
+#[test]
+fn line_bytes_match_line_params() {
+    for index in 0..52 {
+        for code in 0..625 {
+            let bs = [code % 5, code / 5 % 5, code / 25 % 5, code / 125];
+            let luma = LineParams::segments::<u8, 4>(index, bs);
+            let mut pair = LineParams::segments::<u8, 2>(index, bs);
+            pair.bs.copy_within(..8, 8);
+            pair.tc0.copy_within(..8, 8);
+            let packed =
+                |lp: LineParams| [lp.bs, lp.tc0].map(|v| u128::from_le_bytes(v.map(|b| b as u8)));
+            assert_eq!(<[u128; 2]>::from(line_bytes::<4>(index, bs)), packed(luma));
+            assert_eq!(<[u128; 2]>::from(line_bytes::<2>(index, bs)), packed(pair));
+        }
+    }
+}
+
+/// Edges filtered in place give what the per-sample filters give segment by
+/// segment, for every index and strengths of all kinds, and nothing around
+/// them changes.
+#[test]
+fn edges_in_place_match_sample_filters() {
+    const STRIDE: usize = 29;
+    // Lines 5 onwards of a Y, a Cb and a Cr plane, q0 in column (or row) 6
+    fn check<const VERTICAL: bool>(
+        planes: [Vec<u8>; 3],
+        bs: [i32; 4],
+        (index, alpha, beta): (usize, i32, i32),
+    ) {
+        let off = if VERTICAL {
+            5 * STRIDE + 6
+        } else {
+            6 * STRIDE + 5
+        };
+        let (mut got, mut want) = (planes.clone(), planes);
+        let [y, u, v] = &mut got;
+        filter_luma_edge::<VERTICAL>(y, off, STRIDE, bs, (index, alpha, beta));
+        filter_uv_pair::<VERTICAL>(u, v, off, STRIDE, bs, (index, alpha, beta));
+        for (k, plane) in want.iter_mut().enumerate() {
+            let n = if k == 0 { 4 } else { 2 };
+            for (seg, b) in bs.into_iter().enumerate().filter(|&(_, b)| b != 0) {
+                let (at, tc0) = (5 + n * seg, tc0_for::<u8>(index, b));
+                if VERTICAL {
+                    filter_edge_v_inner::<u8>(plane, STRIDE, 6, at, n, b, alpha, beta, tc0, k > 0);
+                } else {
+                    filter_edge_h_inner::<u8>(plane, STRIDE, at, 6, n, b, alpha, beta, tc0, k > 0);
+                }
+            }
+        }
+        assert_eq!(got, want, "{VERTICAL} index={index} beta={beta} bs={bs:?}");
+    }
+
+    let mut seed = 0x51A6_E026_DEB1_0C4Bu64;
+    let mut next = |m: i32| {
+        seed ^= seed << 13;
+        seed ^= seed >> 7;
+        seed ^= seed << 17;
+        ((seed >> 32) % m as u64) as i32
+    };
+    for index in 0..52 {
+        let alpha = scaled_alpha::<u8>(index);
+        for round in 0..60 {
+            let bs = if round < 5 {
+                [round; 4]
+            } else {
+                core::array::from_fn(|_| next(5))
+            };
+            let beta = scaled_beta::<u8>(next(52) as usize);
+            for vertical in [true, false] {
+                // Noise up to about beta, and a step up to about alpha
+                let (level, noise) = (next(256), 1 + next(beta + 2));
+                let step = next(2 * alpha + 9) - alpha - 4;
+                let planes = core::array::from_fn(|_| {
+                    let samples = (0..STRIDE * 25).map(|i| {
+                        let across = if vertical { i % STRIDE } else { i / STRIDE };
+                        let v = level + next(noise) + if across < 6 { 0 } else { step };
+                        v.clamp(0, 255) as u8
+                    });
+                    samples.collect()
+                });
+                if vertical {
+                    check::<true>(planes, bs, (index, alpha, beta));
+                } else {
+                    check::<false>(planes, bs, (index, alpha, beta));
+                }
+            }
+        }
+    }
+}
+
+/// An edge that does not fit in the plane is left alone, by the same rule as
+/// in `filter_v_lines` and `filter_h_lines`.
+#[test]
+fn edges_outside_the_plane_are_left_alone() {
+    const STRIDE: usize = 24;
+    let (index, bs) = (40, [3, 1, 4, 2]);
+    let (alpha, beta) = (scaled_alpha::<u8>(index), scaled_beta::<u8>(index));
+    let lp = LineParams::segments::<u8, 4>(index, bs);
+    for len in 0..STRIDE * 20 {
+        let samples: Vec<u8> = (0..len).map(|i| (100 + i * 7 % 11) as u8).collect();
+        for (x, y) in (0..12).map(|i| (4 + i % 2 * 4, i / 2)) {
+            let off = y * STRIDE + x;
+            let (mut got, mut want) = (samples.clone(), samples.clone());
+            filter_luma_edge::<true>(&mut got, off, STRIDE, bs, (index, alpha, beta));
+            filter_v_lines::<u8>(&mut want, STRIDE, x, y, 16, &lp, (alpha, beta), true);
+            assert_eq!(got, want, "vertical len={len} x={x} y={y}");
+            let (mut got, mut want) = (samples.clone(), samples.clone());
+            filter_luma_edge::<false>(&mut got, off, STRIDE, bs, (index, alpha, beta));
+            filter_h_lines::<u8>(&mut want, off, STRIDE, 16, &lp, (alpha, beta), true);
+            assert_eq!(got, want, "horizontal len={len} x={x} y={y}");
         }
     }
 }
