@@ -11,6 +11,8 @@
 
 use std::sync::Arc;
 
+#[cfg(target_arch = "x86_64")]
+use crate::shared::Rows;
 use crate::shared::SharedTable;
 
 use crate::cu_tree::PictureState;
@@ -163,26 +165,6 @@ fn ref_sample<P: Pixel>(plane: &[P], stride: usize, x: i32, y: i32, w: i32, h: i
     plane[idx].to_i32()
 }
 
-/// The samples as bytes, when that is what they are.
-#[cfg(target_arch = "x86_64")]
-#[inline(always)]
-fn as_bytes<P: Pixel>(samples: &[P]) -> Option<&[u8]> {
-    let bytes = std::any::TypeId::of::<P>() == std::any::TypeId::of::<u8>();
-    // SAFETY: `P` is `u8`.
-    bytes.then(|| unsafe { std::slice::from_raw_parts(samples.as_ptr().cast(), samples.len()) })
-}
-
-/// [`as_bytes`] for writing.
-#[cfg(target_arch = "x86_64")]
-#[inline(always)]
-fn as_bytes_mut<P: Pixel>(samples: &mut [P]) -> Option<&mut [u8]> {
-    let bytes = std::any::TypeId::of::<P>() == std::any::TypeId::of::<u8>();
-    // SAFETY: `P` is `u8`.
-    bytes.then(|| unsafe {
-        std::slice::from_raw_parts_mut(samples.as_mut_ptr().cast(), samples.len())
-    })
-}
-
 /// Run `f(row, j)` on each destination row `j` of a `w × h` block whose
 /// top-left is `plane[off]`. A row that would fall outside `plane` ends the
 /// loop instead of panicking (malformed-stream safety); every row of a
@@ -272,7 +254,7 @@ fn mc_block<P: Pixel, const N: usize>(
     let vf = (y_frac != 0).then(|| &filters[y_frac]);
     #[cfg(target_arch = "x86_64")]
     if x86::available()
-        && let Some(src) = as_bytes(src)
+        && let Some(src) = x86::bytes(src)
         && sink.block(&x86::inter::Window {
             src,
             first: org,
@@ -771,7 +753,7 @@ impl<P: Pixel> RowSink for PixelSink<'_, P> {
     #[inline(always)]
     fn block<const N: usize>(&mut self, window: &x86::inter::Window<'_, N>) -> bool {
         (self.shift, self.offset) == (6, 32)
-            && as_bytes_mut(self.dst)
+            && x86::bytes_mut(self.dst)
                 .and_then(|dst| x86::inter::Rounded::new(dst, self.stride, window.size))
                 // SAFETY: only called with AVX2, for a block that fits `dst`.
                 .is_some_and(|out| unsafe { x86::inter::interpolate(window, out) })
@@ -888,8 +870,8 @@ fn bi_average_row<P: Pixel>(
 #[inline(always)]
 fn average_samples<P: Pixel>(dst: &mut [P], a: &[P], b: &[P], depth: u8) {
     #[cfg(target_arch = "x86_64")]
-    if let (Some(a), Some(b)) = (as_bytes(a), as_bytes(b))
-        && let Some(dst) = as_bytes_mut(dst)
+    if let (Some(a), Some(b)) = (x86::bytes(a), x86::bytes(b))
+        && let Some(dst) = x86::bytes_mut(dst)
     {
         return x86::inter::mean(dst, a, b);
     }

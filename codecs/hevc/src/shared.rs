@@ -220,14 +220,29 @@ impl<T> SharedTable<T> {
             .collect()
     }
 
+    #[inline(always)]
+    fn range_bounds(&self, r: &Range<usize>) {
+        if r.start > r.end || r.end > self.len {
+            range_fail(r, self.len);
+        }
+    }
+}
+
+/// Elements that are accessed by rows of a block: a slice or a table.
+pub(crate) trait Rows<T>: IndexMut<Range<usize>, Output = [T]> {
     /// Where `size.1` rows of `size.0` elements start, `stride` apart from
-    /// `first` on, for a kernel that writes them through the pointer and
-    /// touches nothing else. `None` when they are not all in the table.
-    /// Works on views, like as many ranges for writing.
+    /// `first` on, for a kernel that accesses them through the pointer and
+    /// touches nothing else. `None` when they are not all there. Works on
+    /// views, like as many ranges for writing.
+    #[cfg(target_arch = "x86_64")]
+    fn rows(&mut self, first: usize, stride: usize, size: (usize, usize)) -> Option<*mut T>;
+}
+
+impl<T> Rows<T> for SharedTable<T> {
+    #[cfg(target_arch = "x86_64")]
     #[inline]
-    pub fn rows(&mut self, first: usize, stride: usize, size: (usize, usize)) -> Option<*mut T> {
-        let last = size.1.checked_sub(1)?.checked_mul(stride)?;
-        if last.checked_add(first)?.checked_add(size.0)? > self.len {
+    fn rows(&mut self, first: usize, stride: usize, size: (usize, usize)) -> Option<*mut T> {
+        if crate::x86::end(first, stride, size)? > self.len {
             return None;
         }
         #[cfg(test)]
@@ -237,12 +252,14 @@ impl<T> SharedTable<T> {
         // SAFETY: `first` is in bounds, as the last row is.
         Some(unsafe { self.ptr.add(first) })
     }
+}
 
-    #[inline(always)]
-    fn range_bounds(&self, r: &Range<usize>) {
-        if r.start > r.end || r.end > self.len {
-            range_fail(r, self.len);
-        }
+impl<T> Rows<T> for [T] {
+    #[cfg(target_arch = "x86_64")]
+    #[inline]
+    fn rows(&mut self, first: usize, stride: usize, size: (usize, usize)) -> Option<*mut T> {
+        let fits = crate::x86::end(first, stride, size)? <= self.len();
+        fits.then(|| self[first..].as_mut_ptr())
     }
 }
 

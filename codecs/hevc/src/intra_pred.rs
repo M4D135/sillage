@@ -17,9 +17,12 @@
 //! in 16-bit lanes, which LLVM vectorises. The per-sample forms they come
 //! from (`*_scalar`) are kept in test builds as their reference.
 
-use std::ops::{Index, IndexMut, Range};
+#[cfg(target_arch = "x86_64")]
+use std::any::TypeId;
+use std::ops::{Index, Range};
 
 use crate::pixel::Pixel;
+use crate::shared::Rows;
 
 /// Default reference sample value when nothing is available
 /// (`1 << (BitDepth - 1)` per HEVC spec 8.4.4.2.2).
@@ -1025,8 +1028,21 @@ pub(crate) fn add_residual_at<P, D>(
     bit_depth: u8,
 ) where
     P: Pixel,
-    D: IndexMut<Range<usize>, Output = [P]> + ?Sized,
+    D: Rows<P> + ?Sized,
 {
+    #[cfg(target_arch = "x86_64")]
+    {
+        let (n, bytes) = (1 << log2_size, TypeId::of::<P>() == TypeId::of::<u8>());
+        if bytes
+            && matches!(log2_size, 2..=5)
+            && crate::x86::available()
+            && let Some(to) = dst.rows(off, stride, (n, n))
+        {
+            // SAFETY: AVX2 is available. `P` is `u8`, and `to` leads to the
+            // rows of this block, which this thread alone accesses.
+            return unsafe { crate::x86::filters::add_residual(to.cast(), stride, residual, n) };
+        }
+    }
     match log2_size {
         2 => add_rows::<P, D, 4>(dst, off, stride, residual, bit_depth),
         3 => add_rows::<P, D, 8>(dst, off, stride, residual, bit_depth),
@@ -1046,7 +1062,7 @@ fn add_rows<P, D, const N: usize>(
     bit_depth: u8,
 ) where
     P: Pixel,
-    D: IndexMut<Range<usize>, Output = [P]> + ?Sized,
+    D: Rows<P> + ?Sized,
 {
     for (y, residual) in residual[..N * N].chunks_exact(N).enumerate() {
         let start = off + y * stride;

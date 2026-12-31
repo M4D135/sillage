@@ -24,6 +24,8 @@ use crate::pixel::Pixel;
 use crate::shared::SharedTable;
 use crate::slice::SliceHeader;
 use crate::sps::Sps;
+#[cfg(target_arch = "x86_64")]
+use crate::x86;
 
 /// Per-CTB SAO type per plane.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
@@ -253,6 +255,25 @@ fn sao_band_filter<P: Pixel>(
     if width == 0 || height == 0 {
         return;
     }
+    #[cfg(target_arch = "x86_64")]
+    if bit_depth == 8
+        && x86::available()
+        && let (Some(dst), Some(src)) = (x86::bytes_mut(dst), x86::bytes(src))
+        && let &[_, a, b, c, d] = offset_val
+        && let Some(offsets) = as_i8([a, b, c, d])
+    {
+        let block = x86::filters::Block {
+            src,
+            from: y0 * stride_src + x0,
+            to: (y0 - dst_row0) * stride_dst + x0,
+            strides: (stride_src, stride_dst),
+            size: (width, height),
+        };
+        // SAFETY: AVX2 is available.
+        if unsafe { x86::filters::band_offsets(&block, dst, sao_left_class & 31, offsets) } {
+            return;
+        }
+    }
     // Contiguous runs: when the block spans whole rows of both planes with
     // equal strides, all rows form one run; otherwise one run per row.
     let whole = x0 == 0 && width == stride_dst && stride_dst == stride_src;
@@ -364,6 +385,13 @@ fn band_offset_run<P: Pixel>(
     }
 }
 
+/// Offsets as bytes, when they fit, as those of 8-bit samples do.
+#[cfg(target_arch = "x86_64")]
+fn as_i8<const N: usize>(offsets: [i16; N]) -> Option<[i8; N]> {
+    let small = offsets.map(|o| o as i8);
+    (small.map(i16::from) == offsets).then_some(small)
+}
+
 /// Compare-with-neighbor sign function used by edge offset.
 #[inline]
 fn cmp(a: i32, b: i32) -> i32 {
@@ -431,8 +459,17 @@ fn sao_edge_filter<P: Pixel>(
 
     let edge_ok =
         |x: isize, y: isize| neighbour_ok(x, y, a_dx, a_dy) && neighbour_ok(x, y, b_dx, b_dy);
-    for y in 0..height {
-        let yi = y as isize;
+    let mut next = 0;
+    while next < height {
+        // All rows but the first and the last have their neighbours in the
+        // same CTBs.
+        let rows = if next == 0 || next + 1 == height {
+            next..next + 1
+        } else {
+            next..height - 1
+        };
+        next = rows.end;
+        let yi = rows.start as isize;
         // Interior samples (x in 1..width-1) have both neighbours in this
         // CTB column, so only the CTB rows above / below matter. The first
         // and last sample may reach into the CTB to the left / right or
@@ -451,31 +488,50 @@ fn sao_edge_filter<P: Pixel>(
         } else {
             (0, 0)
         };
-        if start < end {
-            let n = end - start;
-            let row = (y0 + y) * stride_src + x0 + start;
-            let cur = &src[row..row + n];
-            let a = &src[(row as isize + a_off) as usize..][..n];
-            let b = &src[(row as isize + b_off) as usize..][..n];
-            let drow = (y0 + y - dst_row0) * stride_dst + x0 + start;
-            let out = &mut dst[drow..drow + n];
-            edge_offset_row(out, cur, a, b, &off_by_sum, bit_depth);
-        }
-        // Edge samples not covered by the run (no interior run, or a run
-        // that had to stop short of them) take the per-sample path.
-        let edges: &[usize] = if width == 1 { &[0] } else { &[0, width - 1] };
-        for &x in edges {
-            if x >= start && x < end {
-                continue;
+        #[cfg(target_arch = "x86_64")]
+        let done = if start < end
+            && bit_depth == 8
+            && x86::available()
+            && let (Some(dst), Some(src)) = (x86::bytes_mut(dst), x86::bytes(src))
+            && let [m2, m1, _, p1, p2] = off_by_sum.map(|o| o as i16)
+            && let Some(offsets) = as_i8([m2, m1, 0, p1, p2])
+        {
+            let block = x86::filters::Block {
+                src,
+                from: (y0 + rows.start) * stride_src + x0 + start,
+                to: (y0 + rows.start - dst_row0) * stride_dst + x0 + start,
+                strides: (stride_src, stride_dst),
+                size: (end - start, rows.len()),
+            };
+            // SAFETY: AVX2 is available.
+            unsafe { x86::filters::edge_offsets(&block, dst, [a_off, b_off], offsets) }
+        } else {
+            false
+        };
+        #[cfg(not(target_arch = "x86_64"))]
+        let done = false;
+        for y in rows {
+            if start < end && !done {
+                let n = end - start;
+                let row = (y0 + y) * stride_src + x0 + start;
+                let cur = &src[row..row + n];
+                let a = &src[(row as isize + a_off) as usize..][..n];
+                let b = &src[(row as isize + b_off) as usize..][..n];
+                let drow = (y0 + y - dst_row0) * stride_dst + x0 + start;
+                let out = &mut dst[drow..drow + n];
+                edge_offset_row(out, cur, a, b, &off_by_sum, bit_depth);
             }
-            let xi = x as isize;
-            if edge_ok(xi, yi) {
-                let si = (y0 + y) * stride_src + x0 + x;
-                let cur = src[si].to_i32();
-                let a = src[(si as isize + a_off) as usize].to_i32();
-                let b = src[(si as isize + b_off) as usize].to_i32();
-                dst[(y0 + y - dst_row0) * stride_dst + x0 + x] =
-                    P::from_i32_clamped(edge(cur, a, b), bit_depth);
+            // Edge samples not covered by the run (no interior run, or a run
+            // that had to stop short of them) take the per-sample path.
+            for (x, ok) in [(0, first_ok), (width - 1, last_ok)] {
+                if ok && !(start..end).contains(&x) {
+                    let si = (y0 + y) * stride_src + x0 + x;
+                    let cur = src[si].to_i32();
+                    let a = src[(si as isize + a_off) as usize].to_i32();
+                    let b = src[(si as isize + b_off) as usize].to_i32();
+                    dst[(y0 + y - dst_row0) * stride_dst + x0 + x] =
+                        P::from_i32_clamped(edge(cur, a, b), bit_depth);
+                }
             }
         }
     }

@@ -22,6 +22,8 @@ use crate::pixel::Pixel;
 use crate::pps::Pps;
 use crate::slice::SliceHeader;
 use crate::sps::Sps;
+#[cfg(target_arch = "x86_64")]
+use crate::x86;
 
 /// HEVC β table indexed by clipped QP, spec table 8-13.
 #[rustfmt::skip]
@@ -264,6 +266,18 @@ fn filter_luma_edge<P: Pixel, const VERTICAL: bool>(
         },
     ];
 
+    #[cfg(target_arch = "x86_64")]
+    if bit_depth == 8
+        && no_filter == [[false; 2]; 2]
+        && x86::available()
+        && let Some(plane) = x86::bytes_mut(plane)
+        && let Some(first) = pix_base.checked_sub(4 * xstride as usize)
+        // SAFETY: AVX2 is available.
+        && unsafe { x86::filters::luma_edge::<VERTICAL>(plane, first, stride as usize, beta, tcs) }
+    {
+        return;
+    }
+
     for (j, &tc) in tcs.iter().enumerate() {
         if tc == 0 || no_filter[j] == [true; 2] {
             continue;
@@ -357,6 +371,27 @@ fn filter_chroma_edge<P: Pixel>(
             0
         },
     ];
+    #[cfg(target_arch = "x86_64")]
+    if bit_depth == 8
+        && tcs != [0; 2]
+        && no_filter == [[false; 2]; 2]
+        && x86::available()
+        && let Some(plane) = x86::bytes_mut(plane)
+        && let Some(first) = pix_base.checked_sub(2 * xstride as usize)
+    {
+        use x86::filters::chroma_edge;
+        // SAFETY: AVX2 is available.
+        let done = unsafe {
+            if xstride == 1 {
+                chroma_edge::<true>(plane, first, ystride as usize, tcs)
+            } else {
+                chroma_edge::<false>(plane, first, xstride as usize, tcs)
+            }
+        };
+        if done {
+            return;
+        }
+    }
     for j in 0..2 {
         if tcs[j] == 0 {
             continue;
