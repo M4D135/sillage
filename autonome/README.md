@@ -12,13 +12,29 @@ Le décodeur conserve une image de référence. Une erreur de décodage invalide
 
 L’[intégration dans Vibe Lib](../lecteur/README.md) fournit le démultiplexage MPEG-TS et l’horloge de présentation. Le moteur intégré utilise aussi ses dépendances pour H.264, HEVC et l’audio. Le noyau autonome ne comprend pas ces décodeurs. VP9 et AV1 restent hors du périmètre pris en charge.
 
+## Mémoire et affichage
+
+Utiliser `decode_view` pour présenter une image avant de demander la suivante. La vue emprunte les trois plans de référence du décodeur. Ses itérateurs `rows()` donnent les lignes visibles sans copier les pixels, même lorsque la largeur ou la hauteur MPEG-4 doit être arrondie au macrobloc. L’[exemple plans](examples/plans.rs) écrit directement ces lignes. Pour remettre une image à une file asynchrone, `decode` ou `to_image` détache les pixels visibles.
+
+Deux images intra successives de même géométrie réemploient leurs trois allocations. Une image prédite requiert encore une référence et une image en cours. À 3 840 × 2 160 en 4:2:0 sur 8 bits, une copie complète représente 12 441 600 octets. Il s’agit du volume de pixels, et non de la mémoire totale du lecteur.
+
+## Démo pour NES
+
+Le [générateur Rust](examples/nes.rs) décode sur l’ordinateur les 16 images MPEG-2 de notre onde originale. Il transforme la luminance en tuiles à quatre niveaux et produit une [cartouche CNROM](https://www.nesdev.org/wiki/CNROM) de 49 168 octets, en-tête compris. Depuis la racine du dépôt, exécuter la commande suivante.
+
+```sh
+cargo run --manifest-path autonome/Cargo.toml --release --locked --offline --example nes -- autonome/tests/mires/onde.m2v Vibe-NES.nes
+```
+
+Ouvrir la ROM dans un émulateur NES NTSC compatible avec le mapper 3. Appuyer sur Start pour mettre en pause ou reprendre. La fenêtre vidéo mesure 128 × 56 pixels. Chaque image reste affichée pendant quatre rafraîchissements, soit environ 15 images/s en NTSC. La console lit les tuiles préparées et ne met à jour l’affichage que lorsque l’image ou la pause change. La boucle est muette. Le décodage MPEG-2 et la conversion s’effectuent entièrement sur l’ordinateur.
+
 ## Validation hors ligne
 
 Depuis la racine du dépôt, ces commandes compilent le noyau, affichent les dépendances et testent les images. Pour tester ensuite le lecteur complet, utiliser les commandes du [guide](../GUIDE.md).
 
 ```sh
 cargo tree --manifest-path autonome/Cargo.toml --offline --locked
-cargo test --manifest-path autonome/Cargo.toml --release --offline --locked
+cargo test --manifest-path autonome/Cargo.toml --release --offline --locked --all-targets
 cargo test --release --locked -p vibe-lib-core --test autonome
 ```
 

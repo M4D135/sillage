@@ -279,9 +279,20 @@ impl Mpeg2 {
 
     /// Une unité complète, sans préfixe PES. Une erreur invalide la référence.
     pub fn decode(&mut self, data: &[u8]) -> Result<Image> {
+        Ok(self.decode_view(data)?.to_image())
+    }
+
+    /// Décode sans copier les plans. La vue emprunte la référence interne.
+    pub fn decode_view(&mut self, data: &[u8]) -> Result<super::View<'_>> {
         let result = self.picture(data);
-        self.reference = result.as_ref().ok().cloned();
-        result
+        self.reference = None;
+        let image = self.reference.insert(result?);
+        let (width, height) = (self.width, self.height);
+        Ok(super::View {
+            image,
+            width,
+            height,
+        })
     }
     fn picture(&mut self, data: &[u8]) -> Result<Image> {
         let mut next = 0;
@@ -319,7 +330,17 @@ impl Mpeg2 {
                     {
                         return Err("référence MPEG-2 absente");
                     }
-                    frame = Some(Image::blank(self.width, self.height)?);
+                    // En intra chaque macrobloc doit être entièrement écrit. Le
+                    // contrôle de continuité dans slice interdit toute zone omise.
+                    if kind == Some(true) {
+                        frame = self
+                            .reference
+                            .take()
+                            .filter(|p| (p.width, p.height) == (self.width, self.height));
+                    }
+                    if frame.is_none() {
+                        frame = Some(Image::blank(self.width, self.height)?);
+                    }
                 }
                 0xb5 => match b.take(4)? {
                     1 if kind.is_none() => {

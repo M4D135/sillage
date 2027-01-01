@@ -314,21 +314,20 @@ pub struct Visual {
 }
 impl Visual {
     pub fn decode(&mut self, data: &[u8]) -> Result<Image> {
+        Ok(self.decode_view(data)?.to_image())
+    }
+
+    /// Décode sans copier les plans. La vue emprunte la référence interne.
+    pub fn decode_view(&mut self, data: &[u8]) -> Result<super::View<'_>> {
         let result = self.picture(data);
-        self.reference = result.as_ref().ok().cloned();
-        let mut frame = result?;
-        let (w, h) = (self.layer.w, self.layer.h);
-        for (c, buf) in frame.planes.iter_mut().enumerate() {
-            let div = if c == 0 { 1 } else { 2 };
-            let step = frame.width / div;
-            for y in 0..h / div {
-                buf.copy_within(y * step..y * step + w / div, y * w / div);
-            }
-            buf.truncate((h / div) * (w / div));
-        }
-        frame.width = w;
-        frame.height = h;
-        Ok(frame)
+        self.reference = None;
+        let image = self.reference.insert(result?);
+        let (width, height) = (self.layer.w, self.layer.h);
+        Ok(super::View {
+            image,
+            width,
+            height,
+        })
     }
     fn picture(&mut self, data: &[u8]) -> Result<Image> {
         let mut starts = data
@@ -344,7 +343,13 @@ impl Visual {
             let (&code, payload) = unit.split_first().ok_or("code Visual vide")?;
             let mut b = Bits::new(payload);
             match code {
-                0x20..=0x2f => self.layer = Layer::read(&mut b)?,
+                0x20..=0x2f if image.is_none() => {
+                    let layer = Layer::read(&mut b)?;
+                    if (layer.w, layer.h) != (self.layer.w, self.layer.h) {
+                        self.reference = None;
+                    }
+                    self.layer = layer;
+                }
                 0xb6 if image.is_none() => image = Some(self.vop(&mut b)?),
                 0..=0x1f | 0xb0..=0xb3 | 0xb5 => (),
                 _ => return Err("code Visual non pris en charge"),
@@ -352,9 +357,9 @@ impl Visual {
         }
         image.ok_or("VOP absent")
     }
-    fn vop(&self, b: &mut Bits) -> Result<Image> {
+    fn vop(&mut self, b: &mut Bits) -> Result<Image> {
         let l = &self.layer;
-        let mut out = Image::blank(l.w.next_multiple_of(16), l.h.next_multiple_of(16))?;
+        let size = (l.w.next_multiple_of(16), l.h.next_multiple_of(16));
         let is_p = match b.take(2)? {
             0 => false,
             1 => true,
@@ -364,7 +369,7 @@ impl Visual {
             && !self
                 .reference
                 .as_ref()
-                .is_some_and(|p| (p.width, p.height) == (out.width, out.height))
+                .is_some_and(|p| (p.width, p.height) == size)
         {
             return Err("référence Visual absente");
         }
@@ -373,7 +378,7 @@ impl Visual {
         b.take(l.time)?;
         marker(b)?;
         if !b.flag()? {
-            return self.reference.clone().ok_or("VOP vide sans référence");
+            return self.reference.take().ok_or("VOP vide sans référence");
         }
         let rounding = i32::from(is_p && b.flag()?);
         let limit = [32, 13, 15, 17, 19, 21, 23, 0][b.take(3)? as usize];
@@ -382,6 +387,12 @@ impl Visual {
         if q == 0 || fc == 0 {
             return Err("paramètres VOP invalides");
         }
+        let mut out = match self.reference.as_ref() {
+            Some(prev) if !is_p && (prev.width, prev.height) == size => {
+                self.reference.take().ok_or("référence absente")?
+            }
+            _ => Image::blank(size.0, size.1)?,
+        };
         let cols = l.w.div_ceil(16);
         let total = cols * l.h.div_ceil(16);
         let mut borders = [

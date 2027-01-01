@@ -101,3 +101,45 @@ fn short_prefixes_never_decode_a_complete_frame() {
         assert!(Visual::default().decode(&visual[..len]).is_err());
     }
 }
+
+#[test]
+fn view_reuses_intra_memory_and_preserves_every_plane() {
+    let packets = packets();
+    let mut m = Mpeg2::default();
+    let mut v = Visual::default();
+    let mut avi = Avi::open(Cursor::new(V)).unwrap();
+    let (_, packet) = avi.packet().unwrap().unwrap();
+    let mut previous = None;
+    for _ in 0..3 {
+        let pair = [
+            m.decode_view(packets[0]).unwrap(),
+            v.decode_view(&packet).unwrap(),
+        ];
+        let ptrs = pair
+            .each_ref()
+            .map(|view| view.rows().map(|mut p| p.next().unwrap().as_ptr()));
+        if let Some(expected) = previous {
+            assert_eq!(ptrs, expected);
+        }
+        previous = Some(ptrs);
+        for view in pair {
+            assert_eq!((view.width(), view.height()), (64, 48));
+            let owned = view.to_image();
+            for (rows, plane) in view.rows().into_iter().zip(&owned.planes) {
+                assert!(rows.flatten().eq(plane));
+            }
+        }
+    }
+}
+
+#[test]
+fn visual_rejects_a_layer_after_the_picture() {
+    let mut avi = Avi::open(Cursor::new(V)).unwrap();
+    let mut packet = avi.packet().unwrap().unwrap().1;
+    let end = packet
+        .windows(4)
+        .position(|p| p == [0, 0, 1, 0xb6])
+        .unwrap();
+    packet.extend_from_within(..end);
+    assert!(Visual::default().decode_view(&packet).is_err());
+}

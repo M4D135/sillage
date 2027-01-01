@@ -20,6 +20,57 @@ pub struct Image {
     pub planes: [Vec<u8>; 3],
 }
 
+/// Image empruntée jusqu'au prochain appel au décodeur. Les lignes visibles
+/// excluent le bourrage des macroblocs de la référence MPEG-4.
+pub struct View<'a> {
+    image: &'a Image,
+    width: usize,
+    height: usize,
+}
+
+impl<'a> View<'a> {
+    pub fn width(&self) -> usize {
+        self.width
+    }
+    pub fn height(&self) -> usize {
+        self.height
+    }
+
+    /// Plans Y, Cb et Cr dans cet ordre. Chaque itérateur exclut les marges.
+    pub fn rows(&self) -> [impl ExactSizeIterator<Item = &'a [u8]> + Clone; 3] {
+        std::array::from_fn(|c| {
+            let div = if c == 0 { 1 } else { 2 };
+            let w = self.width / div;
+            self.image.planes[c]
+                .chunks_exact(self.image.width / div)
+                .take(self.height / div)
+                .map(move |line| &line[..w])
+        })
+    }
+
+    /// Détache uniquement les pixels visibles pour un usage asynchrone.
+    pub fn to_image(&self) -> Image {
+        let planes = std::array::from_fn(|c| {
+            let div = if c == 0 { 1 } else { 2 };
+            let (w, h, step) = (self.width / div, self.height / div, self.image.width / div);
+            let src = &self.image.planes[c];
+            if w == step {
+                return src[..w * h].to_vec();
+            }
+            let mut out = Vec::with_capacity(w * h);
+            for row in src.chunks_exact(step).take(h) {
+                out.extend_from_slice(&row[..w]);
+            }
+            out
+        });
+        Image {
+            width: self.width,
+            height: self.height,
+            planes,
+        }
+    }
+}
+
 impl Image {
     fn blank(width: usize, height: usize) -> Result<Self> {
         if width == 0 || height == 0 || width > 4096 || height > 2304 || (width | height) & 1 != 0 {
@@ -58,8 +109,10 @@ impl Image {
             for y in top..(top + size).min(h) {
                 let r = row(y as i32 + (dy >> 1));
                 let b = row(y as i32 + (dy >> 1) + 1);
-                if (dx | dy) == 0 {
-                    dst[y * w + left..y * w + end].copy_from_slice(&src[r + left..r + end]);
+                let start = left as i32 + (dx >> 1);
+                if (dx | dy) & 1 == 0 && start >= 0 && start as usize + (end - left) <= w {
+                    let i = r + start as usize;
+                    dst[y * w + left..y * w + end].copy_from_slice(&src[i..i + end - left]);
                     continue;
                 }
                 for x in left..end {
@@ -147,12 +200,15 @@ impl<'a> Bits<'a> {
     }
     fn code(&mut self, tree: &Tree) -> Result<i32> {
         let mut i = 0;
-        for _ in 0..16 {
-            let next = tree[i][self.take(1)? as usize];
+        let n = self.left().min(16);
+        let bits = self.peek(n)?;
+        for len in 1..=n {
+            let next = tree[i][((bits >> (n - len)) & 1) as usize];
             if next == 0 {
                 return Err("mot de longueur variable invalide");
             }
             if next < 0 {
+                self.pos += len;
                 return Ok(-next - 32768);
             }
             i = next as usize;
@@ -236,6 +292,9 @@ fn idct(block: [i32; 64]) -> [i32; 64] {
         }
     }
     for k in 0..8 {
+        if block[k * 8..k * 8 + 8].iter().all(|&x| x == 0) {
+            continue;
+        }
         for (y, r) in out.iter_mut().enumerate() {
             for (p, &v) in r.iter_mut().zip(&temp[k]) {
                 *p += basis[k][y] * v;

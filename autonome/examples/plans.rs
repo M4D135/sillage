@@ -8,13 +8,15 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     for (i, p) in std::env::args().skip(2).enumerate() {
         let a = std::fs::read(p)?;
         let image = match codec.as_str() {
-            "mpeg2" => mpeg.decode(&a),
-            "mpeg4" => visual.decode(&a),
+            "mpeg2" => mpeg.decode_view(&a),
+            "mpeg4" => visual.decode_view(&a),
             _ => return Err("codec inconnu".into()),
         }
         .map_err(|why| format!("image {i} {why}"))?;
-        for plane in &image.planes {
-            out.write_all(plane)?;
+        for plane in image.rows() {
+            for row in plane {
+                out.write_all(row)?;
+            }
         }
     }
     out.flush()?;
