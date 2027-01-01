@@ -52,7 +52,7 @@ Les deux moteurs réussissent les 12 sauts et les 16 contrôles de canaux audio.
 
 ### Noyau vidéo sans dépendance externe
 
-Le [noyau autonome](autonome/README.md) décode deux profils en Rust sûr, MPEG-2 progressif et MPEG-4 Visual simple, avec images I et P. La vue empruntée évite de copier les plans. [Vibe Cinéma sur NES](autonome/README.md#film-du-banc-sur-nes) présente les 200 images de ce même film. Le PC décode le HEVC et prépare les tuiles. La console les lit à 176 × 96 pixels. L’ensemble de Vibe Lib conserve ses [composants tiers](TIERS.md), notamment pour H.264, HEVC et l’audio.
+Le [noyau autonome](autonome/README.md) décode deux profils en Rust sûr, MPEG-2 progressif et MPEG-4 Visual simple, avec images I et P. La vue empruntée évite de copier les plans. En [émulation Amiga](autonome/amiga/README.md), Vibe Lib lit directement une mire MPEG-2 de 64 × 48 sans conversion préalable. L’A500 avec extension atteint 0,51 image/s et l’A1200 atteint 2,67 images/s pour une source à 25 images/s. Le décodage direct sur NES reste à réaliser. L’ensemble de Vibe Lib conserve ses [composants tiers](TIERS.md), notamment pour H.264, HEVC et l’audio.
 
 ## Vibe Lib dans Vibe Player
 

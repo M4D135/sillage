@@ -1,23 +1,34 @@
 //! Décodage vidéo en Rust sûr, sans dépendance de production.
 //! Les API reçoivent des flux élémentaires. Les dates restent à l'appelant.
 #![forbid(unsafe_code)]
+#![cfg_attr(target_os = "none", no_std)]
+#[cfg(not(target_os = "none"))]
 mod avi;
+#[cfg(target_os = "none")]
+pub mod compact;
+#[cfg(not(target_os = "none"))]
 pub use avi::Avi;
 mod mpeg2;
 mod tables;
+#[cfg(not(target_os = "none"))]
 mod visual;
+#[cfg(not(target_os = "none"))]
 mod visual_tables;
 pub use mpeg2::Mpeg2;
+#[cfg(not(target_os = "none"))]
 pub use visual::Visual;
 
-type Result<T> = std::result::Result<T, &'static str>;
+type Result<T> = core::result::Result<T, &'static str>;
 
 /// Plans Y, Cb, Cr en 4:2:0 sur 8 bits, sans bourrage de fin de ligne.
 #[derive(Clone, Debug)]
 pub struct Image {
     pub width: usize,
     pub height: usize,
+    #[cfg(not(target_os = "none"))]
     pub planes: [Vec<u8>; 3],
+    #[cfg(target_os = "none")]
+    planes: compact::Planes,
 }
 
 /// Image empruntée jusqu'au prochain appel au décodeur. Les lignes visibles
@@ -38,7 +49,7 @@ impl<'a> View<'a> {
 
     /// Plans Y, Cb et Cr dans cet ordre. Chaque itérateur exclut les marges.
     pub fn rows(&self) -> [impl ExactSizeIterator<Item = &'a [u8]> + Clone; 3] {
-        std::array::from_fn(|c| {
+        core::array::from_fn(|c| {
             let div = if c == 0 { 1 } else { 2 };
             let w = self.width / div;
             self.image.planes[c]
@@ -49,8 +60,9 @@ impl<'a> View<'a> {
     }
 
     /// Détache uniquement les pixels visibles pour un usage asynchrone.
+    #[cfg(not(target_os = "none"))]
     pub fn to_image(&self) -> Image {
-        let planes = std::array::from_fn(|c| {
+        let planes = core::array::from_fn(|c| {
             let div = if c == 0 { 1 } else { 2 };
             let (w, h, step) = (self.width / div, self.height / div, self.image.width / div);
             let src = &self.image.planes[c];
@@ -76,10 +88,18 @@ impl Image {
         if width == 0 || height == 0 || width > 4096 || height > 2304 || (width | height) & 1 != 0 {
             return Err("dimensions vidéo hors limites");
         }
+        #[cfg(target_os = "none")]
+        if width > 64 || height > 48 {
+            return Err("image hors du profil mémoire");
+        }
+        #[cfg(not(target_os = "none"))]
         let count = width * height;
         Ok(Self {
             width,
             height,
+            #[cfg(target_os = "none")]
+            planes: compact::Planes::blank(),
+            #[cfg(not(target_os = "none"))]
             planes: [vec![0; count], vec![0; count / 4], vec![0; count / 4]],
         })
     }
@@ -262,6 +282,7 @@ const ZIG: [usize; 64] = [
 ];
 
 // Transformée séparable. Les facteurs cosinus sont calculés une seule fois.
+#[cfg(not(target_os = "none"))]
 fn idct(block: [i32; 64]) -> [i32; 64] {
     use std::sync::OnceLock;
     static BASIS: OnceLock<[[f32; 8]; 8]> = OnceLock::new();
@@ -269,8 +290,8 @@ fn idct(block: [i32; 64]) -> [i32; 64] {
         return [((block[0] + 4) >> 3); 64];
     }
     let basis = BASIS.get_or_init(|| {
-        std::array::from_fn(|k| {
-            std::array::from_fn(|x| {
+        core::array::from_fn(|k| {
+            core::array::from_fn(|x| {
                 if k == 0 {
                     0.5 * std::f32::consts::FRAC_1_SQRT_2
                 } else {
@@ -301,5 +322,8 @@ fn idct(block: [i32; 64]) -> [i32; 64] {
             }
         }
     }
-    std::array::from_fn(|i| (out[i / 8][i % 8] + 0.5).floor() as i32)
+    core::array::from_fn(|i| (out[i / 8][i % 8] + 0.5).floor() as i32)
 }
+
+#[cfg(target_os = "none")]
+use compact::idct;

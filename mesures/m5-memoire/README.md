@@ -37,7 +37,7 @@ Ce contrôle compare deux façons de lire les mêmes données avec le décodeur 
 
 La vue empruntée utilise 14,2 Mio de mémoire résidente contre 26,1 Mio avec copie. Le CPU passe de 0,401 s avec copie à 0,420 s avec la vue. La réduction de mémoire s’accompagne donc ici d’un surcoût CPU de 4,7 %. L’API asynchrone du lecteur conserve des images indépendantes. Cette économie concerne la lecture synchrone avec la vue.
 
-[Mesures des plans](plans4k.json) · [Code Rust](plans4k.rs) · [Lanceur](plans4k.py) · [Démonstration NES](../../autonome/README.md#démo-pour-nes)
+[Mesures des plans](plans4k.json) · [Code Rust](plans4k.rs) · [Lanceur](plans4k.py)
 
 ## Lecture en mémoire
 
@@ -115,5 +115,3 @@ python3 -B plans4k.py intra-4k.m2v
 ### Contrôles complémentaires
 
 Pour les [trois mires de 40 images](mires40.json) en 640 × 360, la comparaison porte sur les trois plans YUV avant conversion d’affichage. La différence absolue moyenne avec les pixels de référence FFmpeg est de 0,0044 niveau en MPEG-2 et 0,0547 en MPEG-4 Visual, avec des maxima de deux et trois niveaux. Les 27 648 000 octets du HEVC Main 10 en sortie logicielle sur dix bits concordent. La sortie d’affichage de la bibliothèque reste sur huit bits.
-
-Le [film transformé pour la NES](../../autonome/README.md#film-du-banc-sur-nes) reprend le même MP4 HEVC 4K. Les [contrôles en émulation](nes.json) sont distincts du tableau de performances.

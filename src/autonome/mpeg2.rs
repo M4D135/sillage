@@ -24,7 +24,7 @@ fn motion(b: &mut Bits, prev: i32, fc: usize) -> Result<i32> {
         return Ok(prev);
     }
     let f = 1 << (fc - 1);
-    let delta = code.signum() * ((code.abs() - 1) * f + b.take(fc - 1)? as i32 + 1);
+    let delta = ((code >> 31) | 1) * ((code.abs() - 1) * f + b.take(fc - 1)? as i32 + 1);
     Ok((prev + delta + 16 * f).rem_euclid(32 * f) - 16 * f)
 }
 
@@ -59,7 +59,7 @@ fn residual(b: &mut Bits, dc: Option<i32>, scale: i32, matrix: &[i32; 64]) -> Re
         };
         pos += run;
         let &index = ZIG.get(pos).ok_or("bloc MPEG-2 trop long")?;
-        let add = if dc.is_some() { 0 } else { level.signum() };
+        let add = if dc.is_some() { 0 } else { (level >> 31) | 1 };
         let value = ((2 * level + add) * scale * matrix[index] / 32).clamp(-2048, 2047);
         block[index] = value;
         sum += value;
@@ -278,6 +278,7 @@ impl Mpeg2 {
     }
 
     /// Une unité complète, sans préfixe PES. Une erreur invalide la référence.
+    #[cfg(not(target_os = "none"))]
     pub fn decode(&mut self, data: &[u8]) -> Result<Image> {
         Ok(self.decode_view(data)?.to_image())
     }
@@ -299,11 +300,18 @@ impl Mpeg2 {
         let mut frame = None;
         let mut head = None;
         let mut kind = None;
+        let mut prefix = u32::MAX;
         let mut units = data
-            .windows(3)
+            .iter()
             .enumerate()
-            .filter(|(_, s)| *s == [0, 0, 1])
-            .map(|(i, _)| i)
+            .filter_map(|(i, &byte)| {
+                prefix = (prefix << 8) | u32::from(byte);
+                if prefix & 0x00ff_ffff == 1 {
+                    Some(i - 2)
+                } else {
+                    None
+                }
+            })
             .peekable();
         while let Some(i) = units.next() {
             let end = units.peek().copied().unwrap_or(data.len());
