@@ -1,8 +1,32 @@
 # Lecture 4K sur Mac M5
 
+## Série 32
+
+Le 1ᵉʳ janvier 2027, le lecteur autonome [`2d19b5e`](mesures/provenance-32.json) et libVLC 3.0.24 arm64 ont lu les quatre mêmes films sur le Mac M5 en décodage logiciel. Cette série mesure le changement de gestion de la première image en fenêtre, avec son. Le banc sans fenêtre reste celui de la série 31.
+
+Sur les douze duels, Sillage cumule **22,89 s** de CPU stabilisé contre **35,25 s** pour VLC (−35,1 %). Le [banc](tools/fenetre.py) alterne les deux lecteurs sur une surface de 1 920 × 1 080 avec les haut-parleurs internes. Il attend deux relevés de charge sous 5,5 et de CPU cumulé sous 180 % avant chaque duel. La charge peut évoluer pendant la lecture. Le calcul couvre les secondes 0,6 à 7,4 de chaque passage après exclusion des huit échauffements.
+
+Le tableau donne les médianes de trois [lectures par film et par lecteur](mesures/fenetre-32.jsonl). Les pics sont les maxima de mémoire résidente. La colonne 31 fournit le repère historique. Seuls les deux lecteurs de la série 32 servent au calcul des écarts.
+
+| Film | CPU Sillage / VLC (s) | Écart CPU | Duels gagnés | Sillage 31 (Mio) | Sillage 32 (Mio) | VLC 32 (Mio) | Écart mémoire face à VLC |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| H.264 1080p | 0,82 / 1,50 | −45,3 % | 3/3 | 332,2 | 250,4 | 261,6 | −4,3 % |
+| H.264 4K | 2,72 / 4,11 | −33,8 % | 3/3 | 688,2 | 542,2 | 645,1 | −16,0 % |
+| HEVC 1080p | 0,75 / 1,59 | −52,8 % | 3/3 | 335,0 | 212,6 | 292,5 | −27,3 % |
+| HEVC 4K | 3,12 / 4,33 | −27,9 % | 3/3 | 565,4 | 505,2 | 776,0 | −34,9 % |
+
+Les [24 lectures instrumentées](mesures/retards-32.jsonl) comptent séparément les présentations au rendu. Le retard suit l’échéance de chaque lecteur. Le P95 et le maximum mesurent l’écart absolu à la cadence fixe. Aucun des deux lecteurs ne signale d’alerte audio à 48 kHz.
+
+| Sortie | Lecteur | Images distinctes | Absentes | Répétitions | Retards ≥ 40 ms | P95 à 25 i/s | Maximum à 25 i/s |
+|---|---|---:|---:|---:|---:|---:|---:|
+| Fenêtre et son | Sillage | 2 400 | 0 | 0 | 0 | 0,447 ms | 0,650 ms |
+| Fenêtre et son | VLC | 2 400 | 0 | 12 | 0 | 12,473 ms | 14,716 ms |
+
+La commande `python3 -B tools/comparatif-31.py --check` vérifie les deux séries et le visuel historique.
+
 ## Série 31
 
-Le MacBook Air M5 a lu quatre extraits de huit secondes à 25 images/s, le 31 décembre 2026 en mémoire et le 1ᵉʳ janvier 2027 avec fenêtre et son. Sillage et libVLC 3.0.24 arm64 décodent en logiciel. Le journal de compilation indique `3f5d757`. Le code du lecteur Mac est celui de `fe0f42a`. Les changements de gestion de la mémoire proposés après la série 31 et le lecteur intégré à Dock restent à mesurer séparément. Sillage utilise le [profil de compilation M5](PLATEFORMES.md#profil-de-compilation). Les résultats s’appliquent aux [exécutables mesurés](mesures/provenance-31.json).
+Le MacBook Air M5 a lu quatre extraits de huit secondes à 25 images/s, le 31 décembre 2026 en mémoire et le 1ᵉʳ janvier 2027 avec fenêtre et son. Sillage et libVLC 3.0.24 arm64 décodent en logiciel. Le journal de compilation indique `3f5d757`. Le code du lecteur Mac est celui de `fe0f42a`. La série 31 précède les changements de gestion de la première image. Elle concerne le lecteur autonome. Sillage utilise le [profil de compilation M5](PLATEFORMES.md#profil-de-compilation). Les résultats s’appliquent aux [exécutables mesurés](mesures/provenance-31.json).
 
 **Avec fenêtre et son**, Sillage gagne 12 duels sur 12 et cumule 28,75 s de CPU stabilisé contre 47,24 s pour VLC (−39,1 %). **En mémoire**, Sillage gagne les 9 duels à 200 images de chaque côté, avec 22,44 s contre 31,10 s (−27,8 %). Sur les 12 duels, les temps sont de 26,62 s et 36,06 s (−26,2 %).
 

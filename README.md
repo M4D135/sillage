@@ -3,14 +3,16 @@
 | CPU stabilisé cumulé, dernière série | Sillage | VLC | Sillage face à VLC | Duels gagnés | Sillage mesuré |
 |---|---:|---:|---:|---:|---|
 | [Spark Linux ARM64](#spark-linux-arm64) · mémoire | 🟢 **32,39 s** | 53,51 s | 39,5 % de moins | 12/12 | version actuelle |
-| [Mac M5](LECTURE-4K.md#série-31) · fenêtre et son | 🟢 **28,75 s** | 47,24 s | −39,1 % | 12/12 | `fe0f42a` |
+| [Mac M5](LECTURE-4K.md#série-32) · fenêtre et son | 🟢 **22,89 s** | 35,25 s | −35,1 % | 12/12 | `2d19b5e` |
 | [Mac M5](LECTURE-4K.md#série-31) · mémoire · 200 images | 🟢 **22,44 s** | 31,10 s | −27,8 % | 9/9 | `fe0f42a` |
 | [Mac M5](LECTURE-4K.md#série-31) · mémoire · tous les duels | 26,62 s | 36,06 s | −26,2 % | 12/12 | `fe0f42a` |
 | [Windows x64](#windows-x64) · mémoire · 200 images | 🟢 **11,59 s** | 12,47 s | −7,0 % | 4/4 | `fe0f42a` |
 
 En mémoire sur Mac, VLC livre 199 images dans trois lectures sur douze. La ligne « 200 images » retient les neuf duels complets. La ligne suivante donne les douze mesures, y compris ces trois duels. Sous Windows, 4 duels sur 12 livrent exactement 200 images de chaque côté. Le [détail par film](#windows-x64) précise les exclusions.
 
-## [Comparatif sur Mac M5](LECTURE-4K.md#série-31)
+**[Série 32 avec fenêtre et son](LECTURE-4K.md#série-32)** · Le pic mémoire médian de Sillage est inférieur à celui de VLC sur les quatre films. L’écart va de 4,3 % en H.264 1080p à 34,9 % en HEVC 4K. Les deux lecteurs présentent les 2 400 images attendues. La série 31 ci-dessous reste le point de comparaison historique.
+
+## [Mac M5 · série 31](LECTURE-4K.md#série-31)
 
 **Avec fenêtre et son, Sillage utilise 39,1 % de temps CPU en moins que VLC.** Il gagne les douze duels en décodage logiciel. En mémoire sans son, le gain atteint 27,8 % sur les neuf duels complets et 26,2 % sur l’ensemble des douze. Ces mesures concernent le lecteur autonome.
 

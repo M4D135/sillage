@@ -1,0 +1,83 @@
+{
+  "revision": "2d19b5e5b645afd3511e938cca22090c0b03aa13",
+  "code_lecteur_mac": "2d19b5e5b645afd3511e938cca22090c0b03aa13",
+  "commentaire": "Lecteur autonome, fenêtre et son uniquement. Les mesures en mémoire sans fenêtre restent celles de la série 31.",
+  "dates": {
+    "fenetre": "2027-01-01"
+  },
+  "plateforme": "MacBook Air M5 arm64",
+  "environnement_verifie_apres_mesure": {
+    "macOS": "27.2.1",
+    "rustc": "rustc 1.96.1 (31fca3adb 2026-06-26)",
+    "cargo": "cargo 1.96.1 (356927216 2026-06-26)"
+  },
+  "libvlc": "3.0.24",
+  "decodage": "logiciel",
+  "unite_empreintes": "SHA-256",
+  "mac_m5": {
+    "fenetre-vlc": "cb1328849c0f21e7988bf422c018c481c9c3064a6c07df8b48659c61ab250d31",
+    "fenetre-chrono": "9abc48edc223ec99b946194373ff420b350e52fd71a42d081d018e785b51e2a7",
+    "sondes/libsillagetime_plugin.dylib": "3c2c9b34a43b919ff306668f902ee1e591298f285f139ceb2d7adde8df9ffbb7",
+    "sillage": "0a0709114886867620925e3c8bf63b37ddb67d36ed6f7775c684c3458b29d92c"
+  },
+  "libvlc_sha256": {
+    "libvlc.5.dylib": "8108065eff0fea4130e7353a39c0f62cd6adb4a1b41a63b5f8f16c51d4ac9e2b",
+    "libvlccore.9.dylib": "720eaa8b2664314f6d027a3934c76020affaecbdfda7e0d335d25658c730241c"
+  },
+  "profil": {
+    "sha256": "b6aef99f5c2505629c807b7a68ed603dfe0bbe618ed2c6bdecef5ca99049726f",
+    "fonctions_sans_compteurs": {
+      "rust_h264": 35,
+      "rust_h265": 8,
+      "sillage": 35
+    },
+    "empreintes_de_fonctions_modifiees": 0,
+    "apprentissage": {
+      "264-1080.mp4": "98270753026959c8ee18d44c79b088721f84921a9152965fd29734c08ef8ea22",
+      "264-2160.mp4": "836191c2cde5b326eaebd3d791bce3131b198ba5a7619019f3087cf871f5880b",
+      "265-1080.mp4": "2cc66aba86b1c2a0d39395c42c7e79aead35e5e9bb464188dbb2c5a7486a3470",
+      "265-2160.mp4": "4223a4f932cee2e0c0a1b758bfa75d495494512d7e219c40523a7a1015f4605a"
+    }
+  },
+  "releves": {
+    "fenetre-32.jsonl": "459d5fb8c28264b7af88431d72b1f39b1e9e228f98612ddf8044ec29aee1724a",
+    "retards-32.jsonl": "804d3a0cfb51e13a41a852ccacddf8409e85e9760c0758058015f3e757896ef5"
+  },
+  "protocole": {
+    "tools/fenetre.py": "084d7f10687b65dfb6b5bcfbab613452dee4fb15c16d7a5ebe3486f5a000fc71",
+    "tools/retards/repos.py": "3565ea68805a68f1e937d77c3f3c0fff1f82db1878520a82a4e18093ef5fcc7f",
+    "tools/retards/mesurer.py": "708acbbf76f0d903a856f44e90c3384559b310e51642b6bc0c992de1c9f5410a",
+    "tools/retards/analyser.py": "1a275ff7365f4b744d25ee8f07568f7278fea5f27f6bfeb74740b71c531a841d"
+  },
+  "series": {
+    "son": {
+      "films": {
+        "264-1080.mp4": "c027010b7ecb43732243c64943e0e30f6e535c09fe4032239a8115a88be18a09",
+        "264-2160.mp4": "fac563e4785e0c14f6f79e34c04c921d93cb2bb7a49c6a188318d086bd7e2659",
+        "265-1080.mp4": "4c2afbfab5d425ed8ea40469ce4735a10e77f5ef3c672b55b3c7744104025b06",
+        "265-2160.mp4": "c33b4e7b7032d9a987f83eac418f3284b29cccf24935d3b40328d130af5abfa6"
+      },
+      "charge_cpu_stabilise_hors_echauffement": {
+        "load_start": [
+          2.35,
+          5.49
+        ],
+        "load_end": [
+          2.3,
+          5.37
+        ]
+      },
+      "charge_fluidite": {
+        "load_start": [
+          2.3,
+          3.95
+        ],
+        "load_end": [
+          2.55,
+          3.95
+        ]
+      },
+      "duels": 12
+    }
+  }
+}
