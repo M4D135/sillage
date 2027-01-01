@@ -1,5 +1,9 @@
 # Sillage 0.16.0 sur Mac, Linux et Windows
 
+Les [versions GitHub](https://github.com/M4D135/sillage/releases) proposent les archives Windows x64, macOS Apple Silicon et Linux x64 et ARM64. Les tests de chaque archive exécutent le vérificateur après extraction. Le lecteur de bureau utilise les décodeurs logiciels. Le moteur intégré à Dock peut aussi exploiter la puce vidéo du Mac.
+
+## Historique des premiers paquets
+
 Les trois exécutables proviennent du même lecteur en Rust. Les mesures en mémoire couvrent les trois plateformes. Les premiers paquets utilisent la révision [d566991](https://github.com/M4D135/sillage/commit/d566991aff8aec819e0ff4b6a0b9d4df10c66718). Les paquets de développement sont locaux. Les [sources](GUIDE.md), les mires et les [résultats du comparatif](README.md#spark-linux-arm64) sont publics.
 
 | Paquet | Vérifié | Limites |

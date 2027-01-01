@@ -17,7 +17,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-24.04, windows-latest, macos-latest]
+        os: [ubuntu-24.04, ubuntu-24.04-arm, windows-latest, macos-latest]
     defaults:
       run:
         shell: bash
@@ -72,3 +72,15 @@ jobs:
       - name: Recalculer les tableaux et le SVG de la série 31
         if: runner.os == 'Linux'
         run: python3 -B tools/comparatif-31.py --check
+
+      - name: Assembler et vérifier le ZIP de la plateforme
+        run: python3 -B tools/paquet.py
+
+      - name: Conserver le paquet vérifié
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: sillage-${{ matrix.os }}
+          path: dist/Sillage-*.zip
+          if-no-files-found: error
+          retention-days: 7
+          compression-level: 0

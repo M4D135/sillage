@@ -2,7 +2,18 @@
 
 Lecteur multimédia en Rust pour Windows, macOS et Linux. Ce dépôt réunit le lecteur autonome, la bibliothèque utilisée par Dock Player et les outils de mesure.
 
-[Téléchargements et versions](https://github.com/M4D135/sillage/releases) · [Démarrage](DEMARRAGE.md) · [Guide du lecteur](GUIDE.md) · [Bibliothèque Rust](lecteur/README.md) · [Licences](TIERS.md)
+[Téléchargements et versions](https://github.com/M4D135/sillage/releases) · [Premiers pas](GUIDE.md#essayer) · [Guide du lecteur](GUIDE.md) · [Bibliothèque Rust](lecteur/README.md) · [Licences](TIERS.md)
+
+## Télécharger le lecteur
+
+| Système | Paquet autonome | Après extraction |
+| --- | --- | --- |
+| Windows x64 | [ZIP Windows](https://github.com/M4D135/sillage/releases/latest/download/Sillage-Windows-x64.zip) | Lancer `.\sillage-verifier.exe` dans PowerShell |
+| macOS sur puce Apple | [ZIP macOS](https://github.com/M4D135/sillage/releases/latest/download/Sillage-macOS-arm64.zip) | Lancer `./sillage-verifier` dans le terminal |
+| Linux x64 | [ZIP Linux x64](https://github.com/M4D135/sillage/releases/latest/download/Sillage-Linux-x64.zip) | Lancer `./sillage-verifier` |
+| Linux ARM64 | [ZIP Linux ARM64](https://github.com/M4D135/sillage/releases/latest/download/Sillage-Linux-arm64.zip) | Lancer `./sillage-verifier` |
+
+Chaque ZIP inclut le lecteur, cinq contrôles hors ligne avec leurs mires et les notices. Conserver le dossier extrait. Les versions Linux sont construites sur Ubuntu 24.04. La signature macOS est locale, sans notarisation. Les [empreintes SHA-256](https://github.com/M4D135/sillage/releases/latest/download/SHA256SUMS.txt) permettent de vérifier les téléchargements.
 
 ## Utiliser Sillage
 
