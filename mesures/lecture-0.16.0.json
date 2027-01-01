@@ -1,0 +1,106 @@
+{
+  "release": "v0.16.0",
+  "revision": "eebed6d8a7a43e0a1b0e53214b88fc77d124f97f",
+  "date": "2027-01-01",
+  "archives_sha256": {
+    "Sillage-Linux-arm64.zip": "e8430c324f78997dac413b06af4111a5d41ceac650a236e3f78a17cc38f0e7c3",
+    "Sillage-Linux-x64.zip": "68eb8fa3ff04605230fe83a521a0fb03a49b2b0b16f83e9feb13547b31e9504e",
+    "Sillage-Windows-x64.zip": "3e8b2d2ec357dc86a2a7c8eff1863f1e0fdb1914bbec18991e8e9a98df94805d",
+    "Sillage-macOS-arm64.zip": "7e0878e66c109d8116f456f76ac03928fd76203da45b5f0a843950c383f7e96d"
+  },
+  "passages_par_film": 3,
+  "machines": {
+    "hp": "Windows 11 x64, Intel Core Ultra 5 325",
+    "mac": "macOS, Apple M5"
+  },
+  "commande": "sillage check FILM",
+  "films": {
+    "264-1080": {
+      "sha256": "13471dd40e9d979ff97313ebf104e77b3049cb0b1b75ae9eee8e45678a107c0f",
+      "images": 200,
+      "rgb_crc32": "e739b1f4",
+      "pts_crc32": "8e483309",
+      "medianes": {
+        "hp": {
+          "ms": 1143.0,
+          "cpu_ms": 1438.0
+        },
+        "mac": {
+          "ms": 726.24,
+          "cpu_ms": 902.65
+        }
+      }
+    },
+    "265-1080": {
+      "sha256": "3bede03cffda3c6842800a4478b9485f130f5c2a17a90a6822ad6cf55527403c",
+      "images": 200,
+      "rgb_crc32": "5e214772",
+      "pts_crc32": "8e483309",
+      "medianes": {
+        "hp": {
+          "ms": 1211.0,
+          "cpu_ms": 1484.0
+        },
+        "mac": {
+          "ms": 844.18,
+          "cpu_ms": 1028.59
+        }
+      }
+    },
+    "264-2160": {
+      "sha256": "c87dae02de21fa10ea7ad8e5848e9df6e0569b3fa85defc28baae0c3df2d646d",
+      "images": 200,
+      "rgb_crc32": "51eaedc6",
+      "pts_crc32": "8e483309",
+      "medianes": {
+        "hp": {
+          "ms": 1810.0,
+          "cpu_ms": 6250.0
+        },
+        "mac": {
+          "ms": 2687.64,
+          "cpu_ms": 3433.81
+        }
+      }
+    },
+    "265-2160": {
+      "sha256": "334d757db76218ace63ca162ff76b7e484264f8c667ceb5b083d72089039272f",
+      "images": 200,
+      "rgb_crc32": "f9945b5a",
+      "pts_crc32": "8e483309",
+      "medianes": {
+        "hp": {
+          "ms": 2539.0,
+          "cpu_ms": 6672.0
+        },
+        "mac": {
+          "ms": 3116.5,
+          "cpu_ms": 3884.09
+        }
+      }
+    }
+  },
+  "dock": {
+    "revision": "87262d008f54bc331467bdc184baf30c7cc74f3e",
+    "sillage": "6170d54ec3e56ad18d7bc481bd7e8a8095ea5246",
+    "vlc": "3.0.21",
+    "mesures": {
+      "264-1080": {
+        "ecart_pct": -27.4,
+        "pertes": 0
+      },
+      "264-2160": {
+        "ecart_pct": -21.5,
+        "pertes": 0
+      },
+      "265-1080": {
+        "ecart_pct": -29.9,
+        "pertes": 0
+      },
+      "265-2160": {
+        "ecart_pct": -15.8,
+        "pertes": 0
+      }
+    }
+  }
+}

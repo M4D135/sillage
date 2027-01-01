@@ -21,11 +21,40 @@ Chaque ZIP inclut le lecteur, cinq contrôles hors ligne avec leurs mires et les
 - **Intégrer le moteur** · Le paquet `sillage-lecteur` fournit les images, le son et les commandes de lecture à une autre application. Son [guide d’intégration](lecteur/README.md) décrit les formats et la réserve mémoire facultative.
 - **Comparer les versions** · Les [mesures 4K](LECTURE-4K.md) et les [résultats par plateforme](PLATEFORMES.md) identifient les révisions, les conditions et les limites de chaque série.
 
-## Sillage et VLC · lecteur autonome
+## Résultats du 1ᵉʳ janvier 2027
 
-| CPU stabilisé cumulé, dernière série | Sillage | VLC | Sillage face à VLC | Duels gagnés | Sillage mesuré |
+### Lecteur autonome · [version 0.16.0](https://github.com/M4D135/sillage/releases/tag/v0.16.0)
+
+**20 contrôles réussis sur 20** après extraction des quatre archives, à raison de cinq mires par système. Les [tests automatisés](https://github.com/M4D135/sillage/actions/runs/53137412507) vérifient H.264, HEVC, HLS et DASH. Les cinq mires passent aussi sur le PC Windows et le Mac physiques.
+
+Sur les quatre films de huit secondes, **4 800 images décodées sur 4 800 attendues**. Les empreintes des pixels et des dates concordent sur les deux machines pour les trois passages de chaque film.
+
+| Vidéo | Windows x64 · durée | Windows x64 · CPU | Mac M5 · durée | Mac M5 · CPU | CRC32 RVB |
+| --- | ---: | ---: | ---: | ---: | --- |
+| H.264 1080p | 1143 ms | 1438 ms | 726 ms | 903 ms | `e739b1f4` |
+| HEVC 1080p | 1211 ms | 1484 ms | 844 ms | 1029 ms | `5e214772` |
+| H.264 4K | 1810 ms | 6250 ms | 2688 ms | 3434 ms | `51eaedc6` |
+| HEVC 4K | 2539 ms | 6672 ms | 3116 ms | 3884 ms | `f9945b5a` |
+
+Médianes de trois exécutions de `sillage check film.mp4` sur Intel Core Ultra 5 325 et Apple M5, avec les exécutables publiés. Chaque processus décode 200 images à cadence libre et calcule les empreintes, ouverture comprise, sans fenêtre ni son. Le CPU additionne le travail des fils. La durée mesure le temps écoulé. Sous Windows, la mesure directe de fin du processus remplace un premier chronométrage arrondi par l’attente PowerShell. Les deux méthodes donnent les mêmes empreintes.
+
+[Mesures, machines et empreintes des fichiers](mesures/lecture-0.16.0.json) · [Méthode et limites](PLATEFORMES.md)
+
+### Bibliothèque Sillage dans Dock Player
+
+Le [candidat Windows x64 de Dock](https://github.com/M4D135/Dock-Player/commit/87262d008f54bc331467bdc184baf30c7cc74f3e) intègre `sillage-lecteur` avec la réserve mémoire, sans profil privé de compilation. **Quatre duels gagnés sur quatre, aucune image perdue.** Les deux moteurs reçoivent les mêmes films muets. L’ordre est Sillage, VLC, VLC puis Sillage, sur 175 images chronométrées par passage.
+
+| Temps CPU face à VLC 3.0.21 | H.264 1080p | H.264 4K | HEVC 1080p | HEVC 4K |
+| --- | ---: | ---: | ---: | ---: |
+| Windows x64 · Dock `87262d0` | −27,4 % | −21,5 % | −29,9 % | −15,8 % |
+
+Des essais distincts avec optimisation guidée par profil ont gagné **12 duels 4K sur 12** sans perte. Sur le PC Windows, les trois duels H.264 cumulent 28,4 % de CPU en moins et les trois HEVC 26,9 % de moins. Sous Linux x86-64-v3 en machine virtuelle, les six duels HEVC cumulent 12,3 % de moins. Le moteur a aussi remis les 1 000 images d’une boucle de 40 s. Ces chiffres concernent les configurations expérimentales et ne préjugent pas des performances sur un PC Linux physique.
+
+## Sillage et VLC · campagnes antérieures du lecteur autonome
+
+| CPU stabilisé cumulé, séries de référence | Sillage | VLC | Sillage face à VLC | Duels gagnés | Sillage mesuré |
 |---|---:|---:|---:|---:|---|
-| [Spark Linux ARM64](#spark-linux-arm64) · mémoire | 🟢 **32,39 s** | 53,51 s | 39,5 % de moins | 12/12 | version actuelle |
+| [Spark Linux ARM64](#spark-linux-arm64) · mémoire | 🟢 **32,39 s** | 53,51 s | 39,5 % de moins | 12/12 | [série blocs 16](mesures/spark-blocs-perf-16.jsonl) |
 | [Mac M5](LECTURE-4K.md#série-32) · fenêtre et son | 🟢 **22,89 s** | 35,25 s | −35,1 % | 12/12 | `2d19b5e` |
 | [Mac M5](LECTURE-4K.md#série-31) · mémoire · 200 images | 🟢 **22,44 s** | 31,10 s | −27,8 % | 9/9 | `fe0f42a` |
 | [Mac M5](LECTURE-4K.md#série-31) · mémoire · tous les duels | 26,62 s | 36,06 s | −26,2 % | 12/12 | `fe0f42a` |
