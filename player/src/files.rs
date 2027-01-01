@@ -91,7 +91,7 @@ end try"#]).output();
 Add-Type -AssemblyName System.Windows.Forms
 $d = New-Object System.Windows.Forms.OpenFileDialog
 $d.Multiselect = $true
-$d.Filter = 'Videos et playlists|*.mp4;*.m4v;*.mov;*.mkv;*.m3u;*.m3u8|Tous les fichiers|*.*'
+$d.Filter = 'Videos et playlists|*.mp4;*.m4v;*.mov;*.mkv;*.avi;*.m3u;*.m3u8|Tous les fichiers|*.*'
 if ($d.ShowDialog() -eq 'OK') { $d.FileNames }
 $d.Dispose()"#,
             ])

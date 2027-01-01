@@ -749,12 +749,46 @@ impl Picture {
                     .is_some_and(|n| n <= out.len()),
             "zone d’affichage invalide"
         );
-        let cols: Vec<_> = (0..width).map(|x| (2 * x + 1) * w / (2 * width)).collect();
-        let mut rows = vec![0; 2 * w];
+        let native = (width, height) == (w, h);
+        let thumbnail = width * 4 <= w && height * 2 <= h;
+        let cols: Vec<_> = (0..if native { 0 } else { width })
+            .map(|x| (2 * x + 1) * w / (2 * width))
+            .collect();
+        let mut rows = vec![0; if native || thumbnail { 0 } else { 2 * w }];
         let mut dest = 0;
         let mut convert = |y: usize, top: &[u8], bottom: &[u8], uv: Chroma<'_>| {
             let at = |i: usize| (2 * i + 1) * h / (2 * height);
             if dest == height || at(dest) >= y + 2 {
+                return;
+            }
+            let xrgb = |p: u32| u32::from_be_bytes(p.to_ne_bytes()) >> 8;
+            // Plein écran à la taille de la source, directement dans la fenêtre.
+            if native {
+                let (a, rest) = out[y * stride..].split_at_mut(w);
+                let b = if bottom.is_empty() {
+                    &mut [][..]
+                } else {
+                    &mut rest[stride - w..stride]
+                };
+                rgba::pair([top, bottom], uv, [a, b], self.full_range);
+                for line in [a, b] {
+                    for p in line {
+                        *p = xrgb(*p);
+                    }
+                }
+                dest += 2;
+                return;
+            }
+            // Une petite fenêtre ne doit pas convertir les pixels invisibles.
+            if thumbnail {
+                while dest < height && at(dest) < y + 2 {
+                    let line = if at(dest) == y { top } else { bottom };
+                    let start = dest * stride;
+                    for (dst, &x) in out[start..start + width].iter_mut().zip(&cols) {
+                        *dst = xrgb(rgba::texel(line[x], uv.at(x / 2), self.full_range));
+                    }
+                    dest += 1;
+                }
                 return;
             }
             let (a, b) = rows.split_at_mut(w);

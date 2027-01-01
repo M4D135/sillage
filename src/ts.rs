@@ -604,6 +604,16 @@ impl<R: Read> Demux<R> {
         }
         if waiting {
             if pes.codec != Codec::Aac && !random_access(pes.codec, &pes.data) {
+                // Une PMT MPEG-2 peut masquer un flux AVC ou HEVC. Exiger un
+                // jeu complet de paramètres et une entrée autonome avant
+                // d'annoncer la contradiction, sans confondre une tranche isolée.
+                if pes.codec == Codec::Mpeg2
+                    && !pes.data.windows(4).any(|s| s == [0, 0, 1, 0])
+                    && (random_access(Codec::Avc, &pes.data)
+                        || random_access(Codec::Hevc, &pes.data))
+                {
+                    bail!("Codec vidéo incompatible avec l'annonce MPEG-2");
+                }
                 ensure!(
                     !self.await_access
                         || !self.video_tail.is_empty()

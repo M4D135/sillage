@@ -171,6 +171,34 @@ fn stamp(ms: u64) -> String {
         format!("{}:{:02}:{:02}", t / 3600, t / 60 % 60, t % 60)
     }
 }
+fn clear_margins(buf: &mut [u32], stride: usize, origin: usize, width: usize, height: usize) {
+    let top = origin / stride;
+    let left = origin % stride;
+    for (y, line) in buf.chunks_exact_mut(stride).enumerate() {
+        if (top..top + height).contains(&y) && left + width <= stride {
+            line[..left].fill(0x020407);
+            line[left + width..].fill(0x020407);
+        } else {
+            line.fill(0x020407);
+        }
+    }
+}
+
+#[test]
+fn keep_only_the_video_rectangle() {
+    let mut dst = [7; 48];
+    clear_margins(&mut dst, 8, 10, 5, 3);
+    for (i, p) in dst.iter().enumerate() {
+        assert_eq!(
+            *p,
+            if (1..4).contains(&(i / 8)) && (2..7).contains(&(i % 8)) {
+                7
+            } else {
+                0x020407
+            }
+        );
+    }
+}
 pub fn draw(
     m: &Model,
     buf: &mut [u32],
@@ -240,7 +268,7 @@ pub fn draw(
                 x,
                 h - 23.,
                 14.,
-                "Vibe Lib   /   MP4   ·   MKV   ·   M3U   ·   M3U8",
+                "Vibe Lib   /   MP4   ·   MKV   ·   AVI   ·   M3U   ·   M3U8",
                 MUTE,
                 w - 16.,
                 true,
@@ -257,7 +285,6 @@ pub fn draw(
         };
         let bounds = [0., top, w - right, h - top - bottom];
         c.hits.push(Hit(bounds, Action::Toggle));
-        c.buf.fill(0x020407);
         if let Some(p) = &m.frame {
             let (sw, sh) = (p.width() as f32, p.height() as f32);
             let ratio = (bounds[2] / sw).min(bounds[3] / sh) * s;
@@ -267,11 +294,17 @@ pub fn draw(
             );
             let origin = ((top * s + (bounds[3] * s - b as f32) / 2.).round() as usize) * stride
                 + ((bounds[2] * s).round() as usize).saturating_sub(a) / 2;
+            // Le rendu écrit chaque pixel du rectangle vidéo. Seules les
+            // bandes autour de l'image ont besoin d'un fond.
+            clear_margins(c.buf, stride, origin, a, b);
             if let Some(dst) = c.buf.get_mut(origin..) {
                 p.write_xrgb(dst, stride, a, b)?;
             }
-        } else if m.error.is_none() {
-            c.label(bounds[2] / 2., h / 2., 18., "Ouverture…", MUTE, 200., true);
+        } else {
+            c.buf.fill(0x020407);
+            if m.error.is_none() {
+                c.label(bounds[2] / 2., h / 2., 18., "Ouverture…", MUTE, 200., true);
+            }
         }
         if bare {
             return Ok(c.hits);

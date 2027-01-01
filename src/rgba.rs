@@ -11,7 +11,7 @@ pub(crate) enum Chroma<'a> {
 }
 
 impl Chroma<'_> {
-    fn at(&self, i: usize) -> (i32, i32) {
+    pub(crate) fn at(&self, i: usize) -> (i32, i32) {
         let (u, v) = match self {
             Self::Planes(u, v) => (u[i], v[i]),
             Self::Mixed(uv) => (uv[2 * i], uv[2 * i + 1]),
@@ -21,7 +21,7 @@ impl Chroma<'_> {
 }
 
 /// Octets R, V, B et 255 dans l’ordre de la mémoire.
-fn texel(luma: u8, (d, e): (i32, i32), full: bool) -> u32 {
+pub(crate) fn texel(luma: u8, (d, e): (i32, i32), full: bool) -> u32 {
     let y = i32::from(luma);
     let (c, [r, g, b]) = if full {
         (y << 8, [359 * e, -88 * d - 183 * e, 454 * d])

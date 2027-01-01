@@ -1250,10 +1250,7 @@ impl Input {
     /// Images décodées en 4:2:0, entières et dans l’ordre de présentation, pour
     /// une application qui les affiche elle-même. Une image écartée ne coûte
     /// alors ni conversion ni copie. Dates relatives à la position demandée.
-    pub fn pictures(
-        #[allow(unused_mut)] mut self,
-        mut emit: impl FnMut(Arc<Picture>) -> Result<bool>,
-    ) -> Result<()> {
+    pub fn pictures(self, mut emit: impl FnMut(Arc<Picture>) -> Result<bool>) -> Result<()> {
         ensure!(
             !self.grayscale && self.subtitles.is_empty(),
             "Sous-titres et gris réservés au rendu RGB"
@@ -1271,18 +1268,11 @@ impl Input {
             last = Some(picture.pts);
             emit(Arc::new(picture))
         };
-        if !matches!(self.reader, Reader::File(_)) {
+        // Sur Mac le lecteur possède son fil et sa file de présentation.
+        // Le décodeur adaptatif conserve sa montée en parallèle, sans retenir
+        // un second lot d'images complètes devant la file du lecteur.
+        if cfg!(target_os = "macos") || !matches!(self.reader, Reader::File(_)) {
             return self.decode(show);
-        }
-        #[cfg(all(feature = "materiel", target_os = "macos"))]
-        if self.hardware {
-            self.chip = self.chip.take().or_else(|| self.open_chip());
-            if self.chip.is_some() {
-                // Le lecteur possède déjà son fil vidéo et sa file de présentation.
-                // Une seconde file retient inutilement les surfaces VideoToolbox.
-                return self.decode(show);
-            }
-            self.hardware = false;
         }
         self.batches(true, false, |picture| {
             show(picture.into_full().context("Image entière attendue")?)
