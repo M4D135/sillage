@@ -80,6 +80,10 @@ impl Silent {
 fn render(mixer: &Mutex<Mixer>, out: &mut [f32], channels: usize, wall: i64) {
     for _ in 0..20_000 {
         if let Ok(mut mixer) = mixer.try_lock() {
+            mixer
+                .control
+                .bus
+                .store(channels as u32, std::sync::atomic::Ordering::Relaxed);
             return mixer.fill(out, channels, wall);
         }
         std::hint::spin_loop();

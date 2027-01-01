@@ -1,13 +1,13 @@
 //! Partie du son qui s’exécute dans le rappel de la carte. Elle tient aussi
 //! l’horloge de la lecture, une date par trame remise à la sortie.
 use crate::Control;
+use crate::{BusFrame, LANES};
 use rtrb::{Consumer, Producer};
-use vibe_lib_core::Stereo;
 use std::sync::{Arc, atomic::Ordering::Relaxed};
 
 /// Piste décodée, à la fréquence de la sortie.
 pub(crate) struct Voice {
-    pub pcm: Consumer<Stereo>,
+    pub pcm: Consumer<BusFrame>,
     /// Date de la prochaine trame, en trames depuis le début du média.
     pub head: i64,
 }
@@ -49,6 +49,7 @@ impl Stamp {
 
 pub(crate) struct Mixer {
     hz: u32,
+    pub width: usize,
     pub control: Arc<Control>,
     stamps: Producer<Stamp>,
     pass: u32,
@@ -66,6 +67,7 @@ impl Mixer {
     pub fn new(hz: u32, control: Arc<Control>, stamps: Producer<Stamp>) -> Self {
         Self {
             hz,
+            width: 2,
             control,
             stamps,
             pass: 0,
@@ -99,7 +101,7 @@ impl Mixer {
     }
 
     /// Trame suivante. Rien si le décodeur est en retard.
-    fn frame(&mut self) -> Option<Stereo> {
+    fn frame(&mut self) -> Option<BusFrame> {
         if let Some(next) = &mut self.next {
             next.skip_to(self.at);
             if next.head >= self.at && !next.pcm.is_empty() || next.ended() {
@@ -107,17 +109,17 @@ impl Mixer {
             }
         }
         let Some(voice) = &mut self.voice else {
-            return Some([0.0; 2]);
+            return Some([0.0; LANES]);
         };
         voice.skip_to(self.at);
         if voice.head > self.at {
-            return Some([0.0; 2]);
+            return Some([0.0; LANES]);
         }
         if let Ok(sample) = voice.pcm.pop() {
             voice.head += 1;
             return Some(sample);
         }
-        voice.ended().then_some([0.0; 2])
+        voice.ended().then_some([0.0; LANES])
     }
 
     /// Remplit un bloc entrelacé. `wall` est l’instant où il s’entendra.
@@ -149,12 +151,7 @@ impl Mixer {
                 break;
             };
             self.gain += (target - self.gain).clamp(-step, step);
-            let sample = sample.map(|v| v * self.gain);
-            if let [left, right, ..] = dst {
-                [*left, *right] = sample;
-            } else {
-                dst[0] = (sample[0] + sample[1]) / 2.0;
-            }
+            write_frame(dst, &sample, self.width, self.gain);
             self.at += 1;
             heard = true;
         }
@@ -174,6 +171,39 @@ impl Mixer {
     }
 }
 
+/// Le masque Android place les voies arrière avant les latérales.
+/// Le format MPEG 7.1 C d’Apple place les voies latérales avant les arrière.
+#[cfg(any(test, target_os = "tvos"))]
+pub(crate) fn apple_order(out: &mut [f32]) {
+    for frame in out.chunks_exact_mut(8) {
+        frame.swap(4, 6);
+        frame.swap(5, 7);
+    }
+}
+
+/// Le rabattement stéréo conserve les voix et les ambiances sans écrêtage.
+/// LFE reste réservé au canal dédié.
+fn write_frame(dst: &mut [f32], frame: &[f32], width: usize, gain: f32) {
+    if dst.len() == 1 {
+        dst[0] = (frame[0] + frame[1]) * 0.5 * gain;
+    } else if dst.len() == 2 && width > 2 {
+        let c = std::f32::consts::FRAC_1_SQRT_2;
+        for side in 0..2 {
+            let surround = if width == 8 {
+                (frame[4 + side] + frame[6 + side]) * c
+            } else {
+                frame[4 + side]
+            };
+            let peak = if width == 8 { 2. + c } else { 1. + 2. * c };
+            dst[side] = (frame[side] + c * (frame[2] + surround)) * (gain / peak);
+        }
+    } else {
+        for (out, &v) in dst.iter_mut().zip(&frame[..width]) {
+            *out = v * gain;
+        }
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -181,10 +211,12 @@ mod tests {
 
     const HZ: u32 = 1000;
 
-    fn voice(head: i64, values: impl IntoIterator<Item = f32>) -> (Producer<Stereo>, Voice) {
+    fn voice(head: i64, values: impl IntoIterator<Item = f32>) -> (Producer<BusFrame>, Voice) {
         let (mut tx, pcm) = RingBuffer::new(4096);
         for v in values {
-            tx.push([v, v]).unwrap();
+            let mut f = [0.; LANES];
+            f[..2].fill(v);
+            tx.push(f).unwrap();
         }
         (tx, Voice { pcm, head })
     }
@@ -230,18 +262,18 @@ mod tests {
         left(&mut m, 5, 0);
         assert_eq!(stamps.pop().unwrap().to, 3000);
         for _ in 0..299 {
-            tx.push([0.25; 2]).unwrap();
+            tx.push([0.25; LANES]).unwrap();
         }
         assert_eq!(left(&mut m, 5, 0), [0.0; 5]);
         assert_eq!(stamps.pop().unwrap().to, 3000);
-        tx.push([0.25; 2]).unwrap();
+        tx.push([0.25; LANES]).unwrap();
         let back = left(&mut m, 5, 0);
         // Le volume remonte sans claquement.
         assert!(back.windows(2).all(|w| w[0] < w[1]) && back[4] <= 0.25);
         assert_eq!(stamps.pop().unwrap().to, 8000);
         // La fin de la piste libère une réserve incomplète.
         left(&mut m, 400, 0);
-        tx.push([0.25; 2]).unwrap();
+        tx.push([0.25; LANES]).unwrap();
         drop(tx);
         left(&mut m, 2, 0);
         let last = std::iter::from_fn(|| stamps.pop().ok()).last().unwrap();
@@ -259,7 +291,7 @@ mod tests {
         assert!(m.join(new).iter().all(Option::is_none));
         assert_eq!(left(&mut m, 2, 0), [0.010, 0.011]);
         for i in 4..40 {
-            tx.push([0.5 + i as f32 / 1000.0; 2]).unwrap();
+            tx.push([0.5 + i as f32 / 1000.0; LANES]).unwrap();
         }
         assert_eq!(left(&mut m, 2, 0), [0.512, 0.513]);
         assert!(m.old.is_some());
@@ -284,6 +316,50 @@ mod tests {
         control.volume(0.0);
         left(&mut m, 30, 0);
         assert!(stamps.pop().unwrap().to > all[2].to);
+    }
+
+    #[test]
+    fn apple_71_places_side_before_back() {
+        let mut f = [
+            0., 1., 2., 3., 4., 5., 6., 7., 8., 9., 10., 11., 12., 13., 14., 15.,
+        ];
+        apple_order(&mut f);
+        assert_eq!(
+            f,
+            [
+                0., 1., 2., 3., 6., 7., 4., 5., 8., 9., 10., 11., 14., 15., 12., 13.
+            ]
+        );
+    }
+
+    #[test]
+    fn each_speaker_is_independent_and_stereo_preserves_dialogue() {
+        for width in [6, 8] {
+            for speaker in 0..width {
+                let mut m = mixer(1.0).0;
+                m.width = width;
+                let (mut tx, pcm) = RingBuffer::new(8);
+                let mut f = [0.; LANES];
+                f[speaker] = 1.;
+                tx.push(f).unwrap();
+                m.start(1, 0, Some(Voice { pcm, head: 0 }));
+                let mut dst = vec![0.; width];
+                m.fill(&mut dst, width, 0);
+                assert_eq!(dst, &f[..width]);
+                let mut pair = [0.; 2];
+                write_frame(&mut pair, &f, width, 1.);
+                if speaker == 3 {
+                    assert_eq!(pair, [0.; 2]);
+                } else if speaker == 2 {
+                    assert!(pair[0] > 0. && pair[0] == pair[1]);
+                } else {
+                    assert!(pair[speaker % 2] > 0. && pair[1 - speaker % 2] == 0.);
+                }
+            }
+            let mut pair = [0.; 2];
+            write_frame(&mut pair, &[1.; 8], width, 1.);
+            assert!(pair.iter().all(|v| *v <= 1. && *v > 0.999));
+        }
     }
 
     #[test]

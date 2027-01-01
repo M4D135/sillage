@@ -1,7 +1,7 @@
 //! Conversion de fréquence par filtres polyphasés à phase linéaire. Le rapport
 //! des deux fréquences est exact, donc aucune dérive ne s’accumule.
+use crate::{BusFrame, LANES};
 use anyhow::{Result, ensure};
-use vibe_lib_core::Stereo;
 use std::f64::consts::PI;
 
 const TAPS: usize = 64;
@@ -14,7 +14,7 @@ pub(crate) struct Resampler {
     step: usize,
     phase: usize,
     /// Échantillons encore utiles, précédés d’une demi-fenêtre de silence.
-    history: Vec<Stereo>,
+    history: Vec<BusFrame>,
     at: usize,
 }
 
@@ -67,19 +67,20 @@ impl Resampler {
             phases,
             step,
             phase: 0,
-            history: vec![[0.0; 2]; taps / 2 - 1],
+            history: vec![[0.0; LANES]; taps / 2 - 1],
             at: 0,
         })
     }
 
-    pub fn push(&mut self, input: &[Stereo], out: &mut Vec<Stereo>) {
+    pub fn push(&mut self, input: &[BusFrame], out: &mut Vec<BusFrame>) {
         self.history.extend_from_slice(input);
         while let Some(window) = self.history.get(self.at..self.at + self.taps) {
             let filter = &self.table[self.phase * self.taps..][..self.taps];
-            let mut sum = [0.0; 2];
+            let mut sum = [0.0; LANES];
             for (s, c) in window.iter().zip(filter) {
-                sum[0] += s[0] * c;
-                sum[1] += s[1] * c;
+                for (value, input) in sum.iter_mut().zip(s) {
+                    *value += input * c;
+                }
             }
             out.push(sum);
             self.phase += self.step;
@@ -92,8 +93,8 @@ impl Resampler {
     }
 
     /// Rend la fin de la piste, encore retenue par la demi-fenêtre.
-    pub fn finish(&mut self, out: &mut Vec<Stereo>) {
-        self.push(&vec![[0.0; 2]; self.taps / 2], out);
+    pub fn finish(&mut self, out: &mut Vec<BusFrame>) {
+        self.push(&vec![[0.0; LANES]; self.taps / 2], out);
     }
 }
 
@@ -101,13 +102,38 @@ impl Resampler {
 mod tests {
     use super::*;
 
-    fn tone(hz: u32, f: f64, n: usize) -> Vec<Stereo> {
+    fn tone(hz: u32, f: f64, n: usize) -> Vec<BusFrame> {
         (0..n)
             .map(|i| {
                 let v = (2.0 * PI * f * i as f64 / f64::from(hz)).sin() as f32;
-                [v, -0.5 * v]
+                {
+                    let mut f = [0.; LANES];
+                    f[0] = v;
+                    f[1] = -0.5 * v;
+                    f
+                }
             })
             .collect()
+    }
+
+    #[test]
+    fn surround_resampling_never_crosses_channels() {
+        for lane in 0..8 {
+            let mut input = [[0.; 8]; 441];
+            input[220][lane] = 0.5;
+            let mut out = Vec::new();
+            let mut r = Resampler::new(44_100, 48_000).unwrap();
+            for chunk in input.chunks(37) {
+                r.push(chunk, &mut out);
+            }
+            r.finish(&mut out);
+            assert_eq!(out.len(), 480);
+            assert!(out.iter().any(|frame| frame[lane].abs() > 0.2));
+            for mut frame in out {
+                frame[lane] = 0.;
+                assert_eq!(frame, [0.; 8]);
+            }
+        }
     }
 
     #[test]

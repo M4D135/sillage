@@ -41,7 +41,7 @@ Le paquet 0.1.2 est livré sous forme de sources Rust. Voir [Vibe Player Lite](h
 |---|---|
 | Sources | Fichier MP4 ou Matroska, direct MPEG-TS |
 | Vidéo | H.264 et HEVC, progressifs, 8 bits 4:2:0, une seule piste |
-| Audio | AAC-LC, MP3, FLAC, ALAC, Vorbis et PCM, mono ou stéréo |
+| Audio | AAC-LC, MP3, FLAC, ALAC, Vorbis et PCM, mono ou stéréo sur ordinateur. [Sorties TV](#apple-tv-et-android-tv) en 5.1 et 7.1 selon la piste |
 | Sorties | CoreAudio, WASAPI, ALSA chargée à l’ouverture du son |
 
 **Tout le reste arrête la lecture avec un motif**, avant la première image quand le fichier ou le programme l’annonce. Sont notamment refusés l’entrelacé, le 10 bits, l’AC-3, le DTS, le son multicanal, un sous-titre affiché d’office et une rotation. L’application peut alors confier le média à un autre moteur à la position rendue par `position`. Les sous-titres ne sont pas dessinés. Leurs pistes figurent dans `tracks`, avec les sous-titres CEA dans `captions`.
@@ -91,9 +91,13 @@ vibe-lib-core = { opt-level = 3, codegen-units = 1 }
 
 ## Apple TV et Android TV
 
-Pour les sorties TV, utiliser une révision du dépôt qui contient les modules `tele_apple` et `tele_android`. Le paquet de bureau v0.17.0 les précède. Le moteur produit du PCM stéréo flottant à 48 kHz. L’application TV conserve la responsabilité du focus audio, de l’affichage et de la mise en veille.
+Pour les sorties TV, utiliser une révision du dépôt qui contient les modules `tele_apple` et `tele_android`. Le paquet de bureau v0.17.0 les précède. Le moteur envoie du PCM flottant à 48 kHz en stéréo, 5.1 ou 7.1. Si la sortie multicanale refuse de démarrer, le lecteur réessaie en stéréo en conservant les dialogues et les ambiances. Le canal de graves dédié est alors omis. L’application TV conserve la responsabilité du focus audio, de l’affichage et de la mise en veille.
 
 * Sur tvOS, AudioToolbox gère trois tampons de 10 ms. La file s’arrête avant la libération de son contexte de rappel.
 * Sur Android TV, appeler `vibe_lib::install_android_vm(env.get_java_vm()?)` depuis l’activité avant la première lecture sonore. Le fil AudioTrack s’attache à la VM pendant la lecture. Il ne conserve aucune référence à l’activité.
+
+La sortie large s’active automatiquement sur les cibles TV. L’option Cargo `tele` permet de tester le même chemin sur ordinateur. Les fichiers à une piste audio avec disposition reconnue sont pris en charge. Le banc utilise des pistes FLAC avec une impulsion distincte par enceinte. Vérifier les positions avec `cargo test -p vibe-lib-core --no-default-features --test surround`, puis le mixage et la conversion de fréquence avec `cargo test -p vibe-lib --features tele --lib`.
+
+`Player::pcm_channels()` indique le nombre de canaux PCM soumis au système. L’amplificateur et le téléviseur peuvent ensuite les redistribuer. Le lecteur ne transmet pas de flux Dolby ou DTS brut. Le direct reste en stéréo. Les images progressives H.264 et HEVC 8 bits 4:2:0 se lisent avec `Picture::write_rgba` à leur taille d’origine. La cadence en UHD dépend de l’appareil.
 
 En cas d’indisponibilité du périphérique ou d’interruption, l’application peut reprendre la lecture avec son moteur de secours.

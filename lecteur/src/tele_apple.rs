@@ -11,7 +11,6 @@ use std::sync::{
 use std::time::Instant;
 const RATE: u32 = 48_000;
 const BLOCK: u32 = 480;
-const SIZE: u32 = BLOCK * 2 * 4;
 type Queue = *mut c_void;
 #[repr(C)]
 struct Format {
@@ -53,11 +52,13 @@ unsafe extern "C" {
         n: u32,
         packets: *const c_void,
     ) -> i32;
+    fn AudioQueueSetProperty(queue: Queue, property: u32, data: *const c_void, size: u32) -> i32;
     fn AudioQueueStart(queue: Queue, when: *const c_void) -> i32;
     fn AudioQueueStop(queue: Queue, now: u8) -> i32;
     fn AudioQueueDispose(queue: Queue, now: u8) -> i32;
 }
 struct Context {
+    channels: u32,
     mixer: Shared,
     origin: Instant,
     failed: Arc<AtomicBool>,
@@ -82,22 +83,26 @@ unsafe extern "C" fn refill(user: *mut c_void, q: Queue, b: *mut Buffer) {
 unsafe fn submit(ctx: &Context, q: Queue, b: *mut Buffer, ahead: i64) -> bool {
     // SAFETY: ce tampon vient d'être alloué ou a été rendu par la file.
     // Ses échantillons restent exclusifs jusqu'à l'appel d'enqueue.
+    let size = BLOCK * ctx.channels * 4;
     unsafe {
         if b.is_null()
-            || (*b).capacity < SIZE
+            || (*b).capacity < size
             || (*b).data.is_null()
             || !(*b).data.cast::<f32>().is_aligned()
         {
             return false;
         }
-        let len = SIZE as usize / 4;
+        let len = size as usize / 4;
         let samples = (*b).data.cast::<f32>();
         std::ptr::write_bytes(samples, 0, len);
         let out = std::slice::from_raw_parts_mut(samples, len);
         let wall = ctx.origin.elapsed().as_micros() as i64
             + ahead * i64::from(BLOCK) * 1_000_000 / i64::from(RATE);
-        render(&ctx.mixer, out, 2, wall);
-        (*b).used = SIZE;
+        render(&ctx.mixer, out, ctx.channels as usize, wall);
+        if ctx.channels == 8 {
+            crate::mixer::apple_order(out);
+        }
+        (*b).used = size;
         AudioQueueEnqueueBuffer(q, b, 0, std::ptr::null()) == 0
     }
 }
@@ -106,20 +111,42 @@ impl Device {
         Ok(Self { hz: RATE })
     }
     pub fn start(self, mixer: Shared, origin: Instant, failed: Arc<AtomicBool>) -> Result<Stream> {
+        let n = mixer
+            .lock()
+            .map_err(|_| anyhow::anyhow!("Mélangeur interrompu"))?
+            .width as u32;
+        ensure!(matches!(n, 2 | 6 | 8), "Canaux AudioQueue incorrects");
+        if n > 2
+            && let Ok(stream) = self.queue(mixer.clone(), origin, failed.clone(), n)
+        {
+            return Ok(stream);
+        }
+        // Un périphérique stéréo reçoit un mixage des voies utiles.
+        self.queue(mixer, origin, failed, 2)
+    }
+    fn queue(
+        &self,
+        mixer: Shared,
+        origin: Instant,
+        failed: Arc<AtomicBool>,
+        channels: u32,
+    ) -> Result<Stream> {
+        let size = BLOCK * channels * 4;
         let format = Format {
             hz: self.hz.into(),
             code: u32::from_be_bytes(*b"lpcm"),
             flags: 1 | 8,
-            packet_bytes: 8,
+            packet_bytes: channels * 4,
             packet_frames: 1,
-            frame_bytes: 8,
-            channels: 2,
+            frame_bytes: channels * 4,
+            channels,
             bits: 32,
             reserved: 0,
         };
         let mut s = Stream {
             queue: null_mut(),
             context: Box::into_raw(Box::new(Context {
+                channels,
                 mixer,
                 origin,
                 failed,
@@ -139,9 +166,25 @@ impl Device {
                 &mut s.queue,
             );
             ensure!(rc == 0 && !s.queue.is_null(), "Création AudioQueue ({rc})");
+            if channels > 2 {
+                // AudioChannelLayout sans description additionnelle, trois UInt32.
+                // Étiquettes MPEG_5_1_A ou MPEG_7_1_C de CoreAudioBaseTypes.h.
+                let layout = [
+                    ((if channels == 6 { 121u32 } else { 128u32 }) << 16) | channels,
+                    0,
+                    0,
+                ];
+                let rc = AudioQueueSetProperty(
+                    s.queue,
+                    u32::from_be_bytes(*b"aqcl"),
+                    layout.as_ptr().cast(),
+                    std::mem::size_of_val(&layout) as u32,
+                );
+                ensure!(rc == 0, "Plan des canaux AudioQueue ({rc})");
+            }
             for i in 0..3 {
                 let mut b = null_mut();
-                let rc = AudioQueueAllocateBuffer(s.queue, SIZE, &mut b);
+                let rc = AudioQueueAllocateBuffer(s.queue, size, &mut b);
                 ensure!(
                     rc == 0 && submit(&*s.context, s.queue, b, i),
                     "Préparation AudioQueue ({rc})"

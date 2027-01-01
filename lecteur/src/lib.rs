@@ -11,11 +11,23 @@ mod mixer;
 mod output;
 mod resample;
 
+// Les ordinateurs gardent leur tampon compact de deux échantillons par trame.
+const LANES: usize = if cfg!(any(
+    target_os = "android",
+    target_os = "tvos",
+    feature = "tele",
+    test
+)) {
+    8
+} else {
+    2
+};
+type BusFrame = [f32; LANES];
+
 #[cfg(target_os = "android")]
 pub use output::device::install_android_vm;
 
 pub use anyhow::Result;
-pub use vibe_lib_core::{Inventory, LocalFile, MediaSource, Origin, Picture, TrackInfo, TrackKind};
 use std::io::Read;
 use std::sync::atomic::{
     AtomicBool, AtomicI64, AtomicU32, AtomicU64,
@@ -23,6 +35,7 @@ use std::sync::atomic::{
 };
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError, mpsc};
 use std::time::Duration;
+pub use vibe_lib_core::{Inventory, LocalFile, MediaSource, Origin, Picture, TrackInfo, TrackKind};
 
 /// Notices à joindre à toute application qui contient ce moteur.
 pub const LICENCES: &str = include_str!("../LICENCES.txt");
@@ -116,6 +129,7 @@ pub(crate) struct Control {
     gain: AtomicU32,
     pub delay_us: AtomicI64,
     pub blocks: AtomicU64,
+    pub bus: AtomicU32,
     /// Son rendu sans périphérique, pour les tests.
     #[cfg(test)]
     pub tap: Mutex<Vec<f32>>,
@@ -293,6 +307,12 @@ impl Player {
         control.volume(volume);
         control.delay_us.store(i64::from(delay) * 1000, Relaxed);
         self.send(Command::Wake);
+    }
+
+    /// Canaux remis à la sortie PCM. Le récepteur peut ensuite les adapter.
+    /// Zéro avant le premier bloc ou en mode silencieux.
+    pub fn pcm_channels(&self) -> u32 {
+        self.shared.control.bus.load(Relaxed)
     }
 
     pub fn stats(&self) -> Stats {

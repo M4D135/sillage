@@ -6,6 +6,8 @@ publish = false
 description = "Lecture Vibe Lib dans une application qui affiche elle-même les images"
 
 [features]
+# Permet aussi aux tests sur poste de travail d’utiliser le bus TV.
+tele = []
 # Choix explicite de l’application qui contrôle l’allocateur global.
 reserve = ["vibe-lib-core/reserve"]
 

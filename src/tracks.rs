@@ -73,6 +73,16 @@ impl Inventory {
     /// Pistes d’un fichier MP4 ou Matroska. L’erreur signale un média dont
     /// la lecture par piste ignorerait une particularité.
     pub fn read(origin: &dyn Origin) -> Result<Self> {
+        Self::inspect(origin, false).map(|p| p.0)
+    }
+
+    /// Lit une seule fois les métadonnées et indique la largeur du bus TV.
+    /// Les applications stéréo conservent les refus de Inventory::read.
+    pub fn read_for_tv(origin: &dyn Origin) -> Result<(Self, usize)> {
+        Self::inspect(origin, true)
+    }
+
+    fn inspect(origin: &dyn Origin, surround: bool) -> Result<(Self, usize)> {
         let mut source = origin.open()?;
         let mut head = [0; 8];
         source.read_exact(&mut head)?;
@@ -89,6 +99,8 @@ impl Inventory {
         };
         drop(source);
         let reader = probe(origin)?;
+        let selected = all.choice(TrackKind::Audio).map(|t| t.id);
+        let mut width = 2;
         for track in &mut all.tracks {
             if track.kind == TrackKind::Subtitle || track.refusal.is_some() {
                 continue;
@@ -98,11 +110,14 @@ impl Inventory {
                 .iter()
                 .find(|t| t.id == track.id)
                 .and_then(|t| t.codec_params.as_ref());
-            if let Err(error) = readable(track.kind, params) {
+            let wide = surround && selected == Some(track.id) && track.kind == TrackKind::Audio;
+            if let Err(error) = readable(track.kind, params, wide) {
                 track.refusal = Some(format!("{error:#}"));
+            } else if wide && let Some(CodecParameters::Audio(p)) = params {
+                width = p.channels.as_ref().map_or(2, |c| c.count().max(2));
             }
         }
-        Ok(all)
+        Ok((all, width))
     }
 
     /// Pistes d’un programme MPEG-TS, dans l’ordre de sa table.
@@ -177,7 +192,7 @@ pub(crate) fn maybe_narrow(p: &AudioCodecParameters) -> bool {
 }
 
 /// Vérifie qu’un décodeur existe et que sa sortie sera fidèle.
-fn readable(kind: TrackKind, params: Option<&CodecParameters>) -> Result<()> {
+fn readable(kind: TrackKind, params: Option<&CodecParameters>, wide: bool) -> Result<()> {
     match (kind, params) {
         (TrackKind::Video, Some(CodecParameters::Video(p))) => {
             let (hevc, id) = match p.codec {
@@ -194,7 +209,9 @@ fn readable(kind: TrackKind, params: Option<&CodecParameters>) -> Result<()> {
         }
         (TrackKind::Audio, Some(CodecParameters::Audio(p))) => {
             ensure!(
-                p.channels.as_ref().is_none_or(|c| c.count() <= 2),
+                p.channels
+                    .as_ref()
+                    .is_none_or(|c| c.count() <= 2 || (wide && matches!(c.count(), 6 | 8))),
                 "Plus de deux canaux"
             );
             ensure!(

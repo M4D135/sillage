@@ -1,11 +1,11 @@
 //! Fil qui ouvre le média, suit l’horloge du son et présente les images.
+use crate::BusFrame;
 use crate::mixer::{Mixer, Stamp, Voice};
 use crate::output::{self, Output, SILENT_HZ, device::Device};
 use crate::resample::Resampler;
 use crate::{Command, Feed, Inventory, Settings, Shared, Source, State, TrackKind};
 use anyhow::{Result, anyhow, bail, ensure};
 use rtrb::{Consumer, Producer, RingBuffer};
-use vibe_lib_core::{Input, Picture, Stereo};
 use std::collections::VecDeque;
 use std::sync::atomic::{
     AtomicBool, AtomicU32,
@@ -15,6 +15,7 @@ use std::sync::mpsc::{self, Receiver, RecvTimeoutError, TryRecvError};
 use std::sync::{Arc, Mutex, PoisonError};
 use std::thread;
 use std::time::{Duration, Instant};
+use vibe_lib_core::{Input, Picture};
 
 /// Images prêtes en plus de celles que le décodeur garde.
 const AHEAD: usize = 3;
@@ -172,6 +173,7 @@ struct Controller {
     last: Stamp,
     origin: Instant,
     hz: u32,
+    width: usize,
     checked: Instant,
     silent: bool,
     hardware: bool,
@@ -183,12 +185,22 @@ impl Controller {
         let cancel = Arc::new(AtomicBool::new(false));
         let opened = Instant::now();
         let mut start = shared.status().position;
-        let (inventory, live) = match &source {
-            Source::File(origin) => (Inventory::read(&**origin)?, None),
+        let (inventory, live, width) = match &source {
+            Source::File(origin)
+                if cfg!(any(
+                    feature = "tele",
+                    target_os = "tvos",
+                    target_os = "android"
+                )) =>
+            {
+                let (inventory, n) = Inventory::read_for_tv(&**origin)?;
+                (inventory, None, n)
+            }
+            Source::File(origin) => (Inventory::read(&**origin)?, None, 2),
             Source::Live(feed) => {
                 start = 0;
                 let (inventory, input) = tune(&**feed, settings.patience)?;
-                (inventory, Some(input))
+                (inventory, Some(input), 2)
             }
         };
         ensure!(!shared.stop.load(SeqCst), "Lecture arrêtée");
@@ -217,7 +229,7 @@ impl Controller {
         let hz = device.as_ref().map_or(SILENT_HZ, |d| d.hz);
         let choice = Arc::new(AtomicU32::new(audio.unwrap_or(0)));
         let sound = audio
-            .map(|id| listen(&source, id, start, hz, &choice))
+            .map(|id| listen(&source, id, start, hz, width, &choice))
             .transpose()?;
         let mut pass = watch(
             &source,
@@ -231,7 +243,9 @@ impl Controller {
         )?;
         pass.opened = opened;
         let (stamps, dates) = RingBuffer::new(256);
-        let mixer = Arc::new(Mutex::new(Mixer::new(hz, shared.control.clone(), stamps)));
+        let mut mixer = Mixer::new(hz, shared.control.clone(), stamps);
+        mixer.width = width;
+        let mixer = Arc::new(Mutex::new(mixer));
         let origin = Instant::now();
         let failed = Arc::new(AtomicBool::new(false));
         let output = Output::start(device, mixer.clone(), origin, failed.clone())?;
@@ -252,6 +266,7 @@ impl Controller {
             last: Stamp::default(),
             origin,
             hz,
+            width,
             checked: origin,
             silent: settings.silent,
             hardware: settings.hardware,
@@ -324,7 +339,7 @@ impl Controller {
         let number = self.pass.number + 1;
         self.sound = self
             .audio
-            .map(|id| listen(&self.source, id, target, self.hz, &self.choice))
+            .map(|id| listen(&self.source, id, target, self.hz, self.width, &self.choice))
             .transpose()?;
         self.pass = watch(
             &self.source,
@@ -353,7 +368,14 @@ impl Controller {
         } else {
             self.pass.start
         };
-        self.sound = Some(listen(&self.source, id, at, self.hz, &self.choice)?);
+        self.sound = Some(listen(
+            &self.source,
+            id,
+            at,
+            self.hz,
+            self.width,
+            &self.choice,
+        )?);
         Ok(())
     }
 
@@ -371,6 +393,10 @@ impl Controller {
             self.shared.control.clone(),
             stamps,
         )));
+        self.mixer
+            .lock()
+            .map_err(|_| anyhow::anyhow!("Mélangeur interrompu"))?
+            .width = self.width;
         self.failed = Arc::new(AtomicBool::new(false));
         self.stamps = dates;
         self.output = Output::start(
@@ -675,7 +701,14 @@ fn watch(
 }
 
 /// Décode une piste audio depuis `start`, à la fréquence de la sortie.
-fn listen(source: &Source, id: u32, start: i64, hz: u32, choice: &Arc<AtomicU32>) -> Result<Sound> {
+fn listen(
+    source: &Source,
+    id: u32,
+    start: i64,
+    hz: u32,
+    width: usize,
+    choice: &Arc<AtomicU32>,
+) -> Result<Sound> {
     let (pcm, consumer) = RingBuffer::new(hz as usize / 2);
     let (tx, outcome) = mpsc::channel();
     let cancel = Arc::new(AtomicBool::new(false));
@@ -697,7 +730,7 @@ fn listen(source: &Source, id: u32, start: i64, hz: u32, choice: &Arc<AtomicU32>
                 };
                 input.strict = true;
                 input.cancel = stop.clone();
-                pour(input, pcm, hz, &stop)
+                pour(input, pcm, hz, width, &stop)
             };
             if let Err(error) = guard(decode)
                 && !stop.load(Relaxed)
@@ -721,10 +754,16 @@ fn guard(work: impl FnOnce() -> Result<()>) -> Result<()> {
         .unwrap_or_else(|_| Err(anyhow!("Erreur interne de Vibe Lib")))
 }
 
-fn pour(input: Input, mut pcm: Producer<Stereo>, hz: u32, stop: &AtomicBool) -> Result<()> {
+fn pour(
+    input: Input,
+    mut pcm: Producer<BusFrame>,
+    hz: u32,
+    width: usize,
+    stop: &AtomicBool,
+) -> Result<()> {
     let mut resampler: Option<(u32, Resampler)> = None;
     let mut block = Vec::new();
-    let mut put = |mut data: &[Stereo]| {
+    let mut put = |mut data: &[BusFrame]| {
         while !data.is_empty() {
             if pcm.is_abandoned() || stop.load(Relaxed) {
                 return false;
@@ -737,7 +776,7 @@ fn pour(input: Input, mut pcm: Producer<Stereo>, hz: u32, stop: &AtomicBool) -> 
         }
         true
     };
-    input.audio(|rate, data| {
+    input.audio_bus::<{ crate::LANES }>(width, |rate, data| {
         if rate == hz && resampler.is_none() {
             return Ok(put(data));
         }

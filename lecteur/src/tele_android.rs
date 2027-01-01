@@ -19,7 +19,6 @@ pub fn install_android_vm(vm: JavaVM) {
 
 const RATE: i32 = 48000;
 const FRAMES: i32 = 480;
-const SAMPLES: i32 = 2 * FRAMES;
 pub(crate) struct Device {
     pub hz: u32,
 }
@@ -42,7 +41,18 @@ impl Device {
             .spawn(move || {
                 let result = (|| -> Result<()> {
                     let mut env = vm.attach_current_thread()?;
-                    let r = play(&mut env, mixer, origin, &done, &ready);
+                    let width = mixer
+                        .lock()
+                        .map_err(|_| anyhow::anyhow!("Mélangeur interrompu"))?
+                        .width as i32;
+                    let mut started = false;
+                    let mut r = play(&mut env, &mixer, origin, &done, &ready, width, &mut started);
+                    if width > 2 && !started && r.is_err() && !done.load(Relaxed) {
+                        if env.exception_check()? {
+                            env.exception_clear()?;
+                        }
+                        r = play(&mut env, &mixer, origin, &done, &ready, 2, &mut started);
+                    }
                     if env.exception_check().unwrap_or(false) {
                         let _ = env.exception_clear();
                     }
@@ -62,26 +72,36 @@ impl Device {
 }
 fn play(
     env: &mut JNIEnv,
-    mixer: Shared,
+    mixer: &Shared,
     origin: Instant,
     stop: &AtomicBool,
     ready: &mpsc::SyncSender<()>,
+    channels: i32,
+    started: &mut bool,
 ) -> Result<()> {
-    // CHANNEL_OUT_STEREO, ENCODING_PCM_FLOAT, STREAM_MUSIC, MODE_STREAM.
+    // CHANNEL_OUT_STEREO, 5POINT1 et 7POINT1_SURROUND, en PCM float.
+    let mask: i32 = match channels {
+        2 => 0xc,
+        6 => 0xfc,
+        8 => 0x18fc,
+        _ => anyhow::bail!("Plan de canaux absent"),
+    };
+    let samples = FRAMES * channels;
+    let frame_bytes = channels * 4;
     let class = "android/media/AudioTrack";
-    let args = [RATE.into(), 12.into(), 4.into()];
+    let args = [RATE.into(), mask.into(), 4.into()];
     let min = env
         .call_static_method(class, "getMinBufferSize", "(III)I", &args)?
         .i()?;
     ensure!((1..=768000).contains(&min), "AudioTrack indisponible");
-    let bytes = min.max(4 * SAMPLES * 4);
+    let bytes = ((min.max(4 * samples * 4) + frame_bytes - 1) / frame_bytes) * frame_bytes;
     let output = env.new_object(
         class,
         "(IIIIII)V",
         &[
             3.into(),
             RATE.into(),
-            12.into(),
+            mask.into(),
             4.into(),
             bytes.into(),
             1.into(),
@@ -92,22 +112,25 @@ fn play(
             env.call_method(&output, "getState", "()I", &[])?.i()? == 1,
             "AudioTrack non initialisé"
         );
-        let block = env.new_float_array(SAMPLES)?;
+        let block = env.new_float_array(samples)?;
         env.call_method(&output, "play", "()V", &[])?;
+        *started = true;
         ready.send(())?;
-        let mut data = [0f32; SAMPLES as usize];
+        let mut data = vec![0f32; samples as usize];
         let mut frames = 0u64;
         while !stop.load(Relaxed) {
             let read = env
                 .call_method(&output, "getPlaybackHeadPosition", "()I", &[])?
                 .i()? as u32;
-            let queued = (frames as u32).wrapping_sub(read).min(bytes as u32 / 8);
+            let queued = (frames as u32)
+                .wrapping_sub(read)
+                .min((bytes / frame_bytes) as u32);
             let wall = origin.elapsed().as_micros() as i64
                 + i64::from(queued) * 1_000_000 / i64::from(RATE);
-            render(&mixer, &mut data, 2, wall);
+            render(mixer, &mut data, channels as usize, wall);
             env.set_float_array_region(&block, 0, &data)?;
             let mut first = 0;
-            while first < SAMPLES && !stop.load(Relaxed) {
+            while first < samples && !stop.load(Relaxed) {
                 let n = env
                     .call_method(
                         &output,
@@ -116,20 +139,20 @@ fn play(
                         &[
                             (&block).into(),
                             first.into(),
-                            (SAMPLES - first).into(),
+                            (samples - first).into(),
                             1.into(),
                         ],
                     )?
                     .i()?;
                 ensure!(
-                    n >= 0 && n <= SAMPLES - first,
+                    n >= 0 && n <= samples - first && n % channels == 0,
                     "Échec d’écriture AudioTrack"
                 );
                 if n == 0 {
                     thread::sleep(std::time::Duration::from_millis(3));
                 }
                 first += n;
-                frames += (n / 2) as u64;
+                frames += (n / channels) as u64;
             }
         }
         Ok(())

@@ -879,7 +879,30 @@ impl Input {
     }
 
     /// Fournit du PCM stéréo à fréquence native, recalé sur zéro. false arrête la lecture.
-    pub fn audio(mut self, mut emit: impl FnMut(u32, &[Stereo]) -> Result<bool>) -> Result<()> {
+    pub fn audio(self, emit: impl FnMut(u32, &[Stereo]) -> Result<bool>) -> Result<()> {
+        self.audio_bus::<2>(2, emit)
+    }
+
+    /// Préserve les positions FL, FR, centre, LFE, arrière G/D, côté G/D.
+    /// En 5.1, la paire surround occupe toujours les cases 4 et 5.
+    /// Le nombre de canaux attendus doit correspondre à la piste inspectée.
+    pub fn audio_bus<const N: usize>(
+        mut self,
+        width: usize,
+        mut emit: impl FnMut(u32, &[[f32; N]]) -> Result<bool>,
+    ) -> Result<()> {
+        ensure!(
+            matches!(N, 2 | 8) && matches!(width, 2 | 6 | 8) && width <= N,
+            "Bus audio non pris en charge"
+        );
+        use symphonia::core::audio::Channels;
+        use symphonia::core::codecs::audio::well_known::CODEC_ID_FLAC;
+        let flac = self
+            .track
+            .codec_params
+            .as_ref()
+            .and_then(|p| p.audio())
+            .is_some_and(|p| p.codec == CODEC_ID_FLAC);
         let mut decoder = self.audio_decoder()?;
         let mut switched = false;
         let mut emitted = false;
@@ -901,9 +924,21 @@ impl Input {
             let buf = decoder.decode(&p)?;
             let channels = buf.spec().channels().count();
             ensure!(
-                (1..=2).contains(&channels),
-                "Seuls mono et stéréo sont pris en charge"
+                channels == width || (channels == 1 && width == 2),
+                "Nombre de canaux inattendu"
             );
+            if width > 2 {
+                // L'ordre des entrées FLAC est fixé par le format. Une piste discrète
+                // d'un autre codec n'indique pas la position des enceintes.
+                let known = match buf.spec().channels() {
+                    Channels::Positioned(mask) => {
+                        matches!((width, mask.bits()), (6, 0x3f | 0x60f) | (8, 0x63f))
+                    }
+                    Channels::Discrete(_) => flac,
+                    _ => false,
+                };
+                ensure!(known, "Positions des canaux non reconnues");
+            }
             let hz = buf.spec().rate();
             ensure!(
                 (8000..=384000).contains(&hz) && (rate == 0 || rate == hz || switched),
@@ -956,7 +991,7 @@ impl Input {
             }
             while next < start.max(floor).min(limit) {
                 let n = (start.max(floor).min(limit) - next).min(2048) as usize;
-                if !emit(hz, &[[0.0; 2]; 2048][..n])? {
+                if !emit(hz, &[[0.0; N]; 2048][..n])? {
                     return Ok(());
                 }
                 next += n as i64;
@@ -973,7 +1008,12 @@ impl Input {
                 .take((limit - next) as usize)
             {
                 ensure!(frame.iter().all(|v| v.is_finite()), "PCM non fini");
-                block.push([frame[0], frame[channels - 1]]);
+                let mut sample = [0.; N];
+                sample[..channels].copy_from_slice(frame);
+                if channels == 1 {
+                    sample[1] = frame[0];
+                }
+                block.push(sample);
             }
             if !block.is_empty() && !emit(hz, &block)? {
                 return Ok(());

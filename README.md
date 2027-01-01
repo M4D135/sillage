@@ -17,6 +17,8 @@
 
 Le ZIP de la bibliothèque se compile indépendamment de Lite, sans interface graphique. La démo de Lite dure 12 secondes et reste muette. Les fichiers MP4 et Matroska en H.264 ou HEVC progressif 8 bits 4:2:0 sont pris en charge dans les [limites du moteur](lecteur/README.md#ce-qui-est-lu). Les outils en terminal incluent cinq contrôles hors ligne avec leurs mires. Les versions Linux sont construites sur Ubuntu 24.04 pour X11 ou XWayland. La signature macOS est locale, sans notarisation. [Empreintes SHA-256 des téléchargements](https://github.com/M4D135/vibe-lib/releases/latest/download/SHA256SUMS.txt)
 
+**Apple TV et Android TV** · La [bibliothèque TV](lecteur/README.md#apple-tv-et-android-tv) prend en charge les films UHD jusqu’à 3840 × 2160 dans Vibe Player et les pistes compatibles en PCM 5.1 et 7.1. Si l’ouverture de la sortie multicanale échoue, elle réessaie en stéréo.
+
 ## Utiliser Vibe Lib
 
 - **Lire un fichier** · Depuis les sources, lancer `cargo run --release --locked --bin vibe-lib -- film.mp4` avec les prérequis du [guide](GUIDE.md).
