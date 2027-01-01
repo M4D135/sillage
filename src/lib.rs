@@ -405,6 +405,11 @@ fn file_workers(pixels: u32, hevc: bool) -> usize {
         let cap = if cfg!(windows) && !hevc { 5 } else { 3 };
         return std::thread::available_parallelism().map_or(2, |n| n.get().min(cap));
     }
+    // Un troisième fil accélère l’AVC UHD sur la TV 4K. En HEVC,
+    // il augmente le pic mémoire sans améliorer la cadence.
+    if cfg!(target_os = "tvos") && pixels >= UHD && !hevc {
+        return std::thread::available_parallelism().map_or(2, |n| n.get().min(3));
+    }
     if adaptive_file(pixels) {
         return 1;
     }
@@ -1268,10 +1273,14 @@ impl Input {
             last = Some(picture.pts);
             emit(Arc::new(picture))
         };
-        // Sur Mac le lecteur possède son fil et sa file de présentation.
-        // Le décodeur adaptatif conserve sa montée en parallèle, sans retenir
-        // un second lot d'images complètes devant la file du lecteur.
-        if cfg!(target_os = "macos") || !matches!(self.reader, Reader::File(_)) {
+        // Le lecteur possède son fil et sa file de présentation. Éviter
+        // d'attendre un second lot de sept images, sauf pour la réserve
+        // des fichiers UHD et celle des Apple TV en décodage logiciel.
+        if !matches!(self.reader, Reader::File(_))
+            || cfg!(target_os = "macos")
+            || (cfg!(any(windows, target_os = "linux", target_os = "android"))
+                && (1..=FULL_HD).contains(&self.local_pixels()))
+        {
             return self.decode(show);
         }
         self.batches(true, false, |picture| {
@@ -1308,7 +1317,15 @@ impl Input {
         // Fichiers locaux avec réemploi uniquement. Après le premier lot,
         // publier chaque image dès sa disponibilité. En AVC sur Linux ARM64,
         // trois images suffisent pour amorcer la file du décodeur à deux fils.
-        let pc_slots = pc_file_slots(pixels, reuse, codec);
+        // Sur Windows, pictures() alimente déjà la file du lecteur.
+        // Garder la réserve de rendu intégrale et celle du HEVC Linux.
+        let pc_slots = pc_file_slots(pixels, reuse, codec).map(|slots| {
+            if cfg!(windows) && !changes {
+                slots.min(4)
+            } else {
+                slots
+            }
+        });
         let pc_uhd = pc_slots.is_some();
         let avc_uhd = mac_uhd && pixels == UHD && codec == Some(CODEC_ID_H264);
         let hevc_uhd = mac_uhd && pixels == UHD && codec == Some(CODEC_ID_HEVC);
@@ -1319,7 +1336,9 @@ impl Input {
         } else if group.is_some() {
             2
         } else if full_hd {
-            24
+            // Les 14 images d'amorçage AVC partagent cette réserve avec
+            // les suivantes. La lecture par différences garde ses lots.
+            if changes { 24 } else { 16 }
         } else if hd {
             5
         } else if avc_uhd {
@@ -1416,7 +1435,8 @@ impl Input {
                             // recevoir le lot avant le retour de send.
                             ready.fetch_add(count, AtomicOrder::Relaxed);
                         }
-                        let split = pc_uhd || avc_uhd || (hevc_uhd && count > 10);
+                        let split =
+                            pc_uhd || avc_uhd || (hevc_uhd && count > 10) || (full_hd && !changes);
                         send_video_batch(queue.as_ref()?, batch, split.then_some(per_slot))?;
                         if hd {
                             *budget = if full_hd { 3 } else { 6 } * mib;
@@ -1618,7 +1638,8 @@ impl Input {
             } else {
                 Vec::new()
             };
-            let incoming = if let Some((pts, p, _)) = &packet {
+            let more = packet.is_some();
+            let incoming = if let Some((pts, p, _)) = packet {
                 if reset {
                     decoder = self.decoder()?;
                     if inspect {
@@ -1648,7 +1669,7 @@ impl Input {
                     self.full_range.store(range.is_full(), AtomicOrder::Relaxed);
                 }
                 let start = pace.as_ref().map(|_| std::time::Instant::now());
-                let frames = decoder.push_with_handoff(*pts, &p.data, &mut promote)?;
+                let frames = decoder.push_packet(pts, p.data.into_vec(), &mut promote)?;
                 if let (Some(p), Some(t)) = (&mut pace, start) {
                     p.elapsed += t.elapsed();
                 }
@@ -1666,7 +1687,7 @@ impl Input {
                     pending.insert(i, frame);
                 }
             }
-            let keep = if packet.is_some() { decoder.hold() } else { 0 };
+            let keep = if more { decoder.hold() } else { 0 };
             while pending.len() > keep
                 || (!decoded && pending.last().is_some_and(|f| Some(f.pts) == floor))
             {
@@ -1686,7 +1707,7 @@ impl Input {
                     return Ok(());
                 }
             }
-            if packet.is_none() {
+            if !more {
                 break;
             }
         }

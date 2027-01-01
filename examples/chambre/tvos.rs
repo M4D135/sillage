@@ -47,7 +47,7 @@ define_class!(
             if display == "visible" {
                 // Cette app de mesure quitte dès la fin du film. Maintenir
                 // l’écran actif uniquement pendant la lecture au premier plan.
-                if mode == "paced" {
+                if matches!(mode.as_str(), "paced" | "rgba") {
                     // SAFETY: UIKit passe UIApplication au délégué sur le fil principal.
                     unsafe { let _: () = msg_send![app, setIdleTimerDisabled: Bool::YES]; }
                 }
@@ -63,7 +63,7 @@ define_class!(
             }
             let name = name.clone();
             let mode = mode.clone();
-            let presenting = display == "visible" && mode == "paced";
+            let presenting = display == "visible" && matches!(mode.as_str(), "paced" | "rgba");
             std::thread::spawn(move || {
                 if presenting {
                     // Ce fil est dédié à la conversion RV32 et aux échéances

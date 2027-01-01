@@ -19,6 +19,20 @@ use vibe_lib_core::{Input, Picture};
 
 /// Images prêtes en plus de celles que le décodeur garde.
 const AHEAD: usize = 3;
+// Le canal garde encore une image pendant la présentation. Éviter
+// d'en empiler une troisième à partir du Full HD.
+fn short_queue(hardware: bool, width: usize, height: usize) -> bool {
+    hardware || width.saturating_mul(height) >= 1920 * 1080
+}
+
+#[test]
+fn presentation_uses_less_lookahead_for_large_frames() {
+    assert!(!short_queue(false, 1280, 720));
+    assert!(short_queue(true, 1280, 720));
+    assert!(short_queue(false, 1080, 1920));
+    assert!(short_queue(false, 3840, 2160));
+}
+
 /// Au-delà, la machine ne suit pas la cadence du film.
 const TOO_LATE_US: i64 = 1_500_000;
 /// Une piste vidéo qui se tait pendant que le son avance.
@@ -102,12 +116,11 @@ impl Pass {
     /// Complète la file, sans attendre.
     fn fill(&mut self) -> Result<()> {
         while !self.decoded && self.queue.len() < AHEAD {
-            // Deux images en mémoire pour les surfaces matérielles ou la 4K.
-            // Le canal du décodeur garde la suivante pendant la présentation.
             if self.queue.len() >= 2
-                && self.queue.iter().all(|p| {
-                    p.from_hardware() || p.width().saturating_mul(p.height()) >= 3840 * 2160
-                })
+                && self
+                    .queue
+                    .iter()
+                    .all(|p| short_queue(p.from_hardware(), p.width(), p.height()))
             {
                 break;
             }

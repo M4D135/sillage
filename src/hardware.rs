@@ -465,7 +465,7 @@ enum Entry {
 /// Contenu utile d’un accès.
 struct Access<'a> {
     sets: Vec<&'a [u8]>,
-    images: Vec<&'a [u8]>,
+    images: std::borrow::Cow<'a, [u8]>,
     entry: Entry,
     /// Image d’un groupe ouvert, illisible sans le groupe précédent.
     leading: bool,
@@ -479,14 +479,17 @@ impl<'a> Access<'a> {
     fn read(hevc: bool, prefix: usize, mut data: &'a [u8]) -> Result<Self> {
         let mut access = Self {
             sets: Vec::new(),
-            images: Vec::new(),
+            images: std::borrow::Cow::Borrowed(&[]),
             entry: Entry::None,
             leading: false,
             broken: false,
             last: false,
         };
+        let source = data;
+        let mut begin = 0;
         let mut starts = 0;
         while !data.is_empty() {
+            let at = source.len() - data.len();
             let nal = if prefix > 0 {
                 take_nal(&mut data, prefix)?
             } else {
@@ -518,7 +521,24 @@ impl<'a> Access<'a> {
                         access.leading = hevc && matches!(kind, 8 | 9);
                         access.broken = hevc && matches!(kind, 16..=18);
                     }
-                    access.images.push(nal);
+                    // VideoToolbox attend des longueurs sur quatre octets. Quand
+                    // le conteneur les fournit déjà, emprunter les tranches
+                    // consécutives, sans les en-têtes ou métadonnées voisins.
+                    if access.images.is_empty() {
+                        begin = at;
+                    }
+                    if prefix == 4
+                        && matches!(access.images, std::borrow::Cow::Borrowed(_))
+                        && access.images.len() == at - begin
+                    {
+                        access.images =
+                            std::borrow::Cow::Borrowed(&source[begin..source.len() - data.len()]);
+                    } else {
+                        let bytes = access.images.to_mut();
+                        bytes.reserve(4 + nal.len());
+                        bytes.extend_from_slice(&u32::try_from(nal.len())?.to_be_bytes());
+                        bytes.extend_from_slice(nal);
+                    }
                 }
                 (true, 36 | 37) => access.last = true,
                 _ => {}
@@ -693,42 +713,43 @@ impl Chip {
         if access.leading && self.fresh {
             return Ok(None);
         }
-        let size = access.images.iter().map(|n| 4 + n.len()).sum();
-        let mut data = Vec::with_capacity(size);
-        for nal in &access.images {
-            data.extend_from_slice(&u32::try_from(nal.len())?.to_be_bytes());
-            data.extend_from_slice(nal);
-        }
         #[cfg(test)]
         if let Some(left) = &mut self.fail_after {
             ensure!(*left > 0, "Panne simulée");
             *left -= 1;
         }
         let session = self.session.as_mut().context("Puce absente")?;
-        session.decode(&data).map(Some)
+        session.decode(&access.images).map(Some)
     }
 
     /// Garde un accès lu par la puce. Un groupe ouvert garde aussi le précédent.
-    fn keep(&mut self, pts: i64, data: &[u8], entry: Entry, given: bool) {
+    fn keep(&mut self, pts: i64, data: Vec<u8>, entry: Entry, given: bool) {
         match entry {
             Entry::None => {}
             Entry::Closed => {
                 self.kept.clear();
-                (self.entry, self.lost) = (0, false);
+                (self.entry, self.lost, self.bytes) = (0, false, 0);
             }
             Entry::Open => {
                 if self.lost {
                     self.kept.clear();
                     self.lost = false;
+                    self.bytes = 0;
                 } else {
-                    self.kept.drain(..self.entry);
+                    for expired in self.kept.drain(..self.entry) {
+                        self.bytes -= expired.data.len();
+                    }
                 }
                 self.entry = self.kept.len();
             }
         }
-        self.bytes = self.kept.iter().map(|k| k.data.len()).sum::<usize>() + data.len();
+        if self.lost {
+            return;
+        }
+        self.bytes = self.bytes.saturating_add(data.len());
         if self.bytes > KEPT_BYTES {
             self.kept.clear();
+            self.bytes = 0;
             self.lost = true;
         }
         if !self.lost {
@@ -739,19 +760,20 @@ impl Chip {
             };
             self.kept.push(Kept {
                 pts,
-                data: data.to_vec(),
+                data,
                 given,
                 sets,
             });
         }
     }
 
-    pub fn push(&mut self, pts: i64, data: &[u8]) -> Result<Vec<Picture>> {
+    pub fn push(&mut self, pts: i64, data: Vec<u8>) -> Result<Vec<Picture>> {
+        ensure!(!data.is_empty(), "Paquet vidéo vide");
         if let Some(relay) = &mut self.relay {
-            let out = relay.push_with_handoff(pts, data, &mut None)?;
+            let out = relay.push_with_handoff(pts, &data, &mut None)?;
             return Ok(self.silence(out));
         }
-        let read = Access::read(self.hevc, self.prefix, data).and_then(|access| {
+        let read = Access::read(self.hevc, self.prefix, &data).and_then(|access| {
             self.adopt(&access.sets);
             Ok((self.decode(&access)?, access.entry))
         });
@@ -764,7 +786,7 @@ impl Chip {
                     .into_iter()
                     .collect())
             }
-            Err(reason) => self.hand_over(pts, data).context(reason),
+            Err(reason) => self.hand_over(pts, &data).context(reason),
         }
     }
 

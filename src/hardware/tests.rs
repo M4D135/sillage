@@ -327,3 +327,72 @@ fn annex_b_nals_are_split_like_the_reference() {
         assert_eq!(found, expected, "{data:?}");
     }
 }
+
+#[test]
+fn avcc_and_hvcc_borrow_only_consecutive_video_nals() {
+    for (hevc, first, next, other) in [
+        (false, vec![0x65, 0x80], vec![0x41, 0x40], vec![6, 0]),
+        (true, vec![38, 1, 0x80], vec![2, 1, 0x40], vec![78, 1, 0]),
+    ] {
+        let packet = |nal: &[u8]| [(nal.len() as u32).to_be_bytes().as_slice(), nal].concat();
+        let wanted = [packet(&first), packet(&next)].concat();
+        let input = [packet(&other), wanted.clone(), packet(&other)].concat();
+        let a = Access::read(hevc, 4, &input).unwrap();
+        assert_eq!(a.images.as_ref(), wanted);
+        assert!(matches!(a.images, std::borrow::Cow::Borrowed(_)));
+        assert_eq!(a.images.as_ptr(), input[packet(&other).len()..].as_ptr());
+        let split = [packet(&first), packet(&other), packet(&next)].concat();
+        let a = Access::read(hevc, 4, &split).unwrap();
+        assert_eq!(a.images.as_ref(), wanted);
+        assert!(matches!(a.images, std::borrow::Cow::Owned(_)));
+        for width in [1, 2] {
+            let short = [first.as_slice(), next.as_slice()]
+                .map(|n| packet(n)[4 - width..].to_vec())
+                .concat();
+            assert_eq!(
+                Access::read(hevc, width, &short).unwrap().images.as_ref(),
+                wanted
+            );
+        }
+        let annex = [vec![0, 0, 1], first, vec![0, 0, 0, 1], next].concat();
+        assert_eq!(
+            Access::read(hevc, 0, &annex).unwrap().images.as_ref(),
+            wanted
+        );
+        assert!(Access::read(hevc, 4, &input[..input.len() - 1]).is_err());
+    }
+}
+
+#[test]
+fn history_bytes_follow_closed_and_open_entry_points() {
+    let mut chip = Chip::new(false, None, 1).unwrap();
+    for (i, (entry, n, expected)) in [
+        (Entry::Closed, 3, 3),
+        (Entry::None, 5, 8),
+        (Entry::Open, 4, 12),
+        (Entry::None, 1, 13),
+        (Entry::Open, 6, 11),
+        (Entry::Closed, 2, 2),
+    ]
+    .into_iter()
+    .enumerate()
+    {
+        let data = vec![0; n];
+        let before = data.as_ptr();
+        chip.keep(i as i64, data, entry, true);
+        assert_eq!(chip.kept.last().unwrap().data.as_ptr(), before);
+        assert_eq!(chip.bytes, expected);
+        assert_eq!(
+            chip.bytes,
+            chip.kept.iter().map(|k| k.data.len()).sum::<usize>()
+        );
+    }
+    chip.bytes = KEPT_BYTES;
+    chip.keep(10, vec![1], Entry::None, true);
+    assert!(chip.lost && chip.kept.is_empty() && chip.bytes == 0);
+    chip.keep(11, vec![1], Entry::None, true);
+    assert_eq!(chip.bytes, 0);
+    chip.keep(12, vec![1, 2], Entry::Open, true);
+    assert_eq!(chip.bytes, 2);
+    assert!(!chip.lost);
+}

@@ -3,11 +3,11 @@
 use anyhow::{Context, Result, ensure};
 use crc32fast::Hasher;
 use serde_json::json;
-use vibe_lib_core::{Media, rgb_crc};
 use std::io::Write;
 use std::path::Path;
 use std::time::{Duration, Instant};
 use symphonia::core::formats::TrackType::{Audio, Video};
+use vibe_lib_core::{Media, rgb_crc};
 
 #[cfg(target_os = "tvos")]
 #[path = "chambre/tvos.rs"]
@@ -97,6 +97,8 @@ fn expected_frames(file: &str) -> usize {
 
 fn measure(path: &Path, mode: &str) -> Result<()> {
     ensure!(path.is_file(), "Fichier local absent");
+    let request = mode;
+    let mode = if request == "rgba" { "paced" } else { request };
     ensure!(matches!(mode, "verify" | "speed" | "paced"), "Mode inconnu");
     let file = path.file_name().context("Nom absent")?.to_string_lossy();
     let expected = expected_frames(&file);
@@ -130,7 +132,7 @@ fn measure(path: &Path, mode: &str) -> Result<()> {
     let mut marks = [(0.0, 0.0); 2];
     let begin = usage()?.0;
     let start = Instant::now();
-    video.video_ref(|f| {
+    let mut consume = |f: &vibe_lib_core::Frame| -> Result<bool> {
         first.get_or_insert_with(|| start.elapsed().as_micros());
         if count == 0 {
             size = [f.width, f.height];
@@ -184,7 +186,30 @@ fn measure(path: &Path, mode: &str) -> Result<()> {
             std::io::stdout().flush()?;
         }
         Ok(true)
-    })?;
+    };
+    let mut hardware_frames = 0usize;
+    if request == "rgba" {
+        // Même chemin que le lecteur TV, sans écran ni file de l'application.
+        let mut pixels = Vec::new();
+        video.pictures(|picture| {
+            let (width, height) = (picture.width(), picture.height());
+            pixels.resize(width.checked_mul(height).context("Dimensions")?, 0);
+            picture.write_rgba(&mut pixels)?;
+            hardware_frames += usize::from(picture.from_hardware());
+            let frame = vibe_lib_core::Frame {
+                pts: picture.pts,
+                width,
+                height,
+                pixels: std::mem::take(&mut pixels),
+            };
+            drop(picture);
+            let keep = consume(&frame)?;
+            pixels = frame.pixels;
+            Ok(keep)
+        })?;
+    } else {
+        video.video_ref(&mut consume)?;
+    }
     let seconds = start.elapsed().as_secs_f64();
     let (end, peak) = usage()?;
     ensure!(count == expected, "{count} images reçues sur {expected}");
@@ -194,7 +219,7 @@ fn measure(path: &Path, mode: &str) -> Result<()> {
         "max_ready_late_us":(mode=="paced").then_some(decode_late),
         "max_wake_late_us":(mode=="paced").then_some(wake_late),
         "late_frames":(mode=="paced").then_some(late),"max_late_us":(mode=="paced").then_some(worst),
-        "media":file, "mode":mode, "platform":std::env::consts::OS,
+        "media":file, "mode":request, "hardware_frames":hardware_frames, "platform":std::env::consts::OS,
         "size":size,"frames":count, "first_us":first, "wall_s":seconds,
         "cpu_s":end-begin, "fps":count as f64/seconds, "rss_bytes":peak,
         "pts_crc32":format!("{:08x}",pts.finalize()),
@@ -220,7 +245,7 @@ fn main() -> Result<()> {
     let path = args.next().context("MP4 attendu")?;
     measure(
         Path::new(&path),
-        &args.next().context("verify, speed ou paced")?,
+        &args.next().context("verify, speed, paced ou rgba")?,
     )
 }
 

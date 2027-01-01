@@ -1322,6 +1322,21 @@ impl Video {
         self.push_with_handoff(pts, data, &mut None)
     }
 
+    /// En lecture matérielle, la reprise logicielle doit garder les octets
+    /// comprimés. Lui céder le paquet du démultiplexeur sans le recopier.
+    pub fn push_packet(
+        &mut self,
+        pts: i64,
+        data: Vec<u8>,
+        promote: &mut Option<usize>,
+    ) -> Result<Vec<Picture>> {
+        #[cfg(all(feature = "materiel", target_os = "macos"))]
+        if let Self::Chip(chip) = self {
+            return chip.push(pts, data);
+        }
+        self.push_with_handoff(pts, &data, promote)
+    }
+
     pub fn push_with_handoff(
         &mut self,
         pts: i64,
@@ -1332,7 +1347,7 @@ impl Video {
         let mut out = Vec::new();
         match self {
             #[cfg(all(feature = "materiel", target_os = "macos"))]
-            Self::Chip(chip) => return chip.push(pts, data),
+            Self::Chip(chip) => return chip.push(pts, data.to_vec()),
             Self::Visual(decoder) => {
                 let frame = decoder.decode(data).map_err(anyhow::Error::msg)?;
                 out.push(Picture::planar(
