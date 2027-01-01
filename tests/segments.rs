@@ -640,7 +640,19 @@ fn webvtt_segments_are_synchronous_across_seeks_and_periods() -> Result<()> {
 
 #[test]
 fn hls_webvtt_map_seek_is_lazy_and_confined() -> Result<()> {
+    check_webvtt_map("\n")?;
+    check_webvtt_map("\r\n")
+}
+
+fn check_webvtt_map(eol: &str) -> Result<()> {
     let dir = ladder()?;
+    // Exercise both checkouts. The source and the detached cues retain
+    // their line endings when the WebVTT header moves into EXT-X-MAP.
+    for name in ["premier.vtt", "second.vtt"] {
+        let path = dir.path().join(name);
+        let source = fs::read_to_string(&path)?.replace("\r\n", "\n");
+        fs::write(&path, source.replace('\n', eol))?;
+    }
     let master = dir.path().join("langues.m3u8");
     let file = master.to_str().unwrap();
     let map = dir.path().join("texte.m3u8");
@@ -648,8 +660,11 @@ fn hls_webvtt_map_seek_is_lazy_and_confined() -> Result<()> {
     let vtt = dir.path().join("premier.vtt");
     let baseline = run(&["check", file, "--sub-lang", "fr"])?;
     let body = fs::read_to_string(&vtt)?;
-    fs::write(&vtt, body.trim_start_matches("WEBVTT\n\n"))?;
-    fs::write(dir.path().join("init.vtt"), "WEBVTT\n")?;
+    let cues = body
+        .strip_prefix(&format!("WEBVTT{eol}{eol}"))
+        .ok_or_else(|| anyhow::anyhow!("Missing first WebVTT header"))?;
+    fs::write(&vtt, cues)?;
+    fs::write(dir.path().join("init.vtt"), format!("WEBVTT{eol}"))?;
     fs::write(
         &map,
         text.replacen("#EXTINF", "#EXT-X-MAP:URI=\"init.vtt\"\n#EXTINF", 1),
@@ -658,10 +673,10 @@ fn hls_webvtt_map_seek_is_lazy_and_confined() -> Result<()> {
     fs::write(
         &second,
         fs::read_to_string(&second)?
-            .replace(
-                "WEBVTT\nX-TIMESTAMP-MAP=LOCAL:00:00:01.000,MPEGTS:270000\n\n",
-                "",
-            )
+            .strip_prefix(&format!(
+                "WEBVTT{eol}X-TIMESTAMP-MAP=LOCAL:00:00:01.000,MPEGTS:270000{eol}{eol}"
+            ))
+            .ok_or_else(|| anyhow::anyhow!("Missing second WebVTT header"))?
             .replace("00:00:00.800", "00:00:02.800")
             .replace("00:00:01.200", "00:00:03.200")
             .replace("00:00:01.100", "00:00:03.100")
