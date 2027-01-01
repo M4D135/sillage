@@ -27,6 +27,8 @@ Le ZIP de la bibliothèque se compile indépendamment de Lite, sans interface gr
 
 ## Vibe Lib dans Vibe Player
 
+[Consulter les statistiques sur ordinateur et TV (PDF)](https://flux.estrasse.fr/vibe-lib/statistiques-vibe.pdf)
+
 **1ᵉʳ janvier 2027** · [Vibe Player 0.3.3](https://github.com/M4D135/vibe-player/releases/tag/v0.3.3) et [Vibe Lib 0.17.0](https://github.com/M4D135/vibe-lib/releases/tag/v0.17.0). Le mode Automatique démarre avec Vibe Lib sur ordinateur. Une préférence VLC déjà enregistrée reste valable. VLC reste disponible pour les formats et fonctions qui nécessitent un relais.
 
 **Lire les résultats** · Un écart négatif indique que Vibe Lib utilise moins de temps processeur. Le point vert exige une comparaison des images et des pistes réussie, un temps CPU strictement inférieur et aucune perte des deux côtés. Une égalité, une perte ou une lecture incomplète ne vaut jamais une victoire.
@@ -61,7 +63,9 @@ Ces mesures concernent le VPS, dont les processeurs sont partagés. Elles ne pr�
 | Logiciel · HEVC 1080p | 1,79 s | 4,01 s | −55,5 % | 0 / 0 | 🟢 Vibe Lib |
 | Logiciel · HEVC 4K | 6,12 s | 14,55 s | −57,9 % | 0 / 0 | 🟢 Vibe Lib |
 
-**Vibe Lib en logiciel face à VLC automatique · 1/4** · Sur la compilation de contrôle, le cinquième passage de Vibe Lib est comparé à la moyenne des deux passages VLC. Dans l’ordre du tableau, les écarts sont de +25,4 %, +6,1 %, −29,1 %, +109,4 %. Ce diagnostic reste séparé des duels à réglages identiques. [Résultats et empreintes des séries Mac](mesures/mac-logiciel.json)
+**Diagnostic historique hors classement, réglages différents.** Seul Vibe Lib décode en logiciel pendant le cinquième passage. VLC reste en automatique. Face à la moyenne des deux passages VLC, Vibe Lib consomme plus de CPU en H.264 1080p (+25,4 %), en H.264 4K (+6,1 %) et en HEVC 4K (+109,4 %). Il en consomme moins en HEVC 1080p (−29,1 %). [Mesures de la série mix-reference](mesures/mac-logiciel.json)
+
+**Nouveaux chronos M5 en attente.** Le [banc corrigé](https://github.com/M4D135/vibe-player/commit/2bfb84ac56727d5a786e7f20424cb9667bf77b97) sépare les trois modes et effectue deux passages par moteur dans chacun. Les temps du tableau restent ceux obtenus au calme avant cette correction.
 
 ### HP · Windows x64 · 4/4
 
@@ -100,7 +104,9 @@ La dernière CI de la bibliothèque et de Lite compte 1 009 passages réussis, 4
 
 Les [quatre tâches de CI](https://github.com/M4D135/vibe-lib/actions/runs/53165761304) testent le moteur, le lecteur Lite et sa playlist, puis extraient chaque paquet. Les cinq contrôles des outils couvrent H.264, HEVC, HLS et DASH. Lite teste son clip, la pause, la navigation et le dessin sans écran. Son accueil animé s’arrête quand la fenêtre perd le focus ou qu’un média est ouvert.
 
-Sur le Mac M5, les [corpus des deux décodeurs](codecs/ORIGINES.md) ont permis de lancer aussi les tests longs écartés en CI. Les 303 tests H.264, 282 tests HEVC et 7 tests matériels ont réussi. En autorisant la puce et son repli logiciel, le lecteur restitue les mêmes 2 559 images que le décodeur Rust sur 99 flux. Le banc a laissé 117 autres flux au décodeur Rust et écarté quatre flux illisibles ou sans ordre certain.
+**Mac M5 · 592 tests locaux réussis.** Les [corpus des décodeurs](codecs/ORIGINES.md) couvrent 303 tests H.264, 282 tests HEVC et 7 tests VideoToolbox. Sur 99 flux, les 2 559 images correspondent à la référence Rust. La puce décode intégralement 97 de ces flux. Le moteur confie 117 autres flux au logiciel et le banc écarte quatre flux illisibles ou à l’ordre incertain. [Résultats détaillés du M5](mesures/mac-m5.json)
+
+**Mac M5 · lecteur autonome, fenêtre et son.** Les [douze duels de la série 32](LECTURE-4K.md#série-32) en décodage logiciel donnent 22,89 s de CPU à Sillage et 35,25 s à libVLC 3.0.24 (−35,1 %). Cette série utilise un autre lecteur et reste séparée des mesures de Vibe Player.
 
 [Mesures de Dock Player 0.3.2 avec Sillage 0.16.1](https://github.com/M4D135/vibe-lib/blob/v0.17.0/mesures/duels-dock.json)
 

@@ -1,0 +1,530 @@
+{
+  "date": "2027-01-01",
+  "machine": "MacBook Air M5, macOS 27.2.1 arm64",
+  "corpus": {
+    "revision": "b45beea9cc38d89009b705a181706f71f54ebb08",
+    "tests": {
+      "H264": 303,
+      "HEVC": 282,
+      "VideoToolbox": 7
+    },
+    "flux_compares": 99,
+    "images_comparees": 2559,
+    "flux_entierement_materiels": 97,
+    "flux_sans_acces_materiel": 1,
+    "flux_laisses_a_Rust": 117,
+    "ordre_incertain_ou_illisible": 4,
+    "refuses_par_Rust": 0,
+    "departs_identiques": 16
+  },
+  "images_par_flux": [
+    {
+      "nom": "1080p_cavlc_test.h264",
+      "images": 10,
+      "acces_puce": 10
+    },
+    {
+      "nom": "1080p_deblock_test.h264",
+      "images": 10,
+      "acces_puce": 10
+    },
+    {
+      "nom": "1080p_test.h264",
+      "images": 10,
+      "acces_puce": 10
+    },
+    {
+      "nom": "b_hier_test.h264",
+      "images": 8,
+      "acces_puce": 8
+    },
+    {
+      "nom": "b_multi_test.h264",
+      "images": 8,
+      "acces_puce": 8
+    },
+    {
+      "nom": "b_parts_test.h264",
+      "images": 5,
+      "acces_puce": 5
+    },
+    {
+      "nom": "b_temporal_direct_test.h264",
+      "images": 4,
+      "acces_puce": 4
+    },
+    {
+      "nom": "bench_1080p_100f.h264",
+      "images": 100,
+      "acces_puce": 100
+    },
+    {
+      "nom": "bench_1080p_100f_complex.h264",
+      "images": 100,
+      "acces_puce": 100
+    },
+    {
+      "nom": "bench_1080p_100f_deblock.h264",
+      "images": 100,
+      "acces_puce": 100
+    },
+    {
+      "nom": "bench_1080p_100f_ponly.h264",
+      "images": 100,
+      "acces_puce": 100
+    },
+    {
+      "nom": "bench_720p_300f_bframes.h264",
+      "images": 300,
+      "acces_puce": 300
+    },
+    {
+      "nom": "bench_720p_300f_bframes_complex.h264",
+      "images": 300,
+      "acces_puce": 300
+    },
+    {
+      "nom": "bench_720p_300f_ponly.h264",
+      "images": 300,
+      "acces_puce": 300
+    },
+    {
+      "nom": "bench_720p_300f_ponly_complex.h264",
+      "images": 300,
+      "acces_puce": 300
+    },
+    {
+      "nom": "cabac_b8x8_direct_test.h264",
+      "images": 8,
+      "acces_puce": 8
+    },
+    {
+      "nom": "cabac_b_parts_test.h264",
+      "images": 10,
+      "acces_puce": 10
+    },
+    {
+      "nom": "cabac_b_temporal_test.h264",
+      "images": 10,
+      "acces_puce": 10
+    },
+    {
+      "nom": "cabac_deblock_test.h264",
+      "images": 3,
+      "acces_puce": 3
+    },
+    {
+      "nom": "cabac_high_test.h264",
+      "images": 5,
+      "acces_puce": 5
+    },
+    {
+      "nom": "cabac_i8x8_test.h264",
+      "images": 1,
+      "acces_puce": 1
+    },
+    {
+      "nom": "cabac_intra_b_test.h264",
+      "images": 10,
+      "acces_puce": 10
+    },
+    {
+      "nom": "cabac_intra_p_test.h264",
+      "images": 2,
+      "acces_puce": 2
+    },
+    {
+      "nom": "cabac_multiref_test.h264",
+      "images": 5,
+      "acces_puce": 5
+    },
+    {
+      "nom": "cabac_p_parts_test.h264",
+      "images": 5,
+      "acces_puce": 5
+    },
+    {
+      "nom": "cabac_weighted_p_test.h264",
+      "images": 8,
+      "acces_puce": 8
+    },
+    {
+      "nom": "cavlc_deblock_pb_test.h264",
+      "images": 8,
+      "acces_puce": 8
+    },
+    {
+      "nom": "cavlc_i8x8_test.h264",
+      "images": 3,
+      "acces_puce": 3
+    },
+    {
+      "nom": "constrained_intra_test.h264",
+      "images": 8,
+      "acces_puce": 8
+    },
+    {
+      "nom": "deblock_b_inter_test.h264",
+      "images": 5,
+      "acces_puce": 5
+    },
+    {
+      "nom": "deblock_b_test.h264",
+      "images": 9,
+      "acces_puce": 9
+    },
+    {
+      "nom": "deblock_frame.h264",
+      "images": 1,
+      "acces_puce": 1
+    },
+    {
+      "nom": "high_b_slower_test.h264",
+      "images": 10,
+      "acces_puce": 10
+    },
+    {
+      "nom": "high_cavlc_b_test.h264",
+      "images": 10,
+      "acces_puce": 10
+    },
+    {
+      "nom": "high_deblock_medium_test.h264",
+      "images": 30,
+      "acces_puce": 30
+    },
+    {
+      "nom": "high_p8x8_sub4x4_test.h264",
+      "images": 6,
+      "acces_puce": 6
+    },
+    {
+      "nom": "high_preset_medium_test.h264",
+      "images": 30,
+      "acces_puce": 30
+    },
+    {
+      "nom": "high_profile_test.h264",
+      "images": 6,
+      "acces_puce": 6
+    },
+    {
+      "nom": "jm_ltr_cabac_test.h264",
+      "images": 8,
+      "acces_puce": 8
+    },
+    {
+      "nom": "jm_ltr_cavlc_test.h264",
+      "images": 8,
+      "acces_puce": 8
+    },
+    {
+      "nom": "jm_poc_type1_test.h264",
+      "images": 6,
+      "acces_puce": 6
+    },
+    {
+      "nom": "jm_poc_type2_test.h264",
+      "images": 6,
+      "acces_puce": 6
+    },
+    {
+      "nom": "jm_weighted_b_explicit_test.h264",
+      "images": 8,
+      "acces_puce": 8
+    },
+    {
+      "nom": "large_crop_rb.h264",
+      "images": 4,
+      "acces_puce": 4
+    },
+    {
+      "nom": "mixed_i4x4_frame.h264",
+      "images": 1,
+      "acces_puce": 1
+    },
+    {
+      "nom": "ms_cabac_b_test.h264",
+      "images": 4,
+      "acces_puce": 4
+    },
+    {
+      "nom": "ms_cabac_i4_test.h264",
+      "images": 1,
+      "acces_puce": 1
+    },
+    {
+      "nom": "ms_cabac_p_test.h264",
+      "images": 5,
+      "acces_puce": 5
+    },
+    {
+      "nom": "ms_cavlc_b_test.h264",
+      "images": 8,
+      "acces_puce": 8
+    },
+    {
+      "nom": "ms_cavlc_p_test.h264",
+      "images": 5,
+      "acces_puce": 5
+    },
+    {
+      "nom": "ms_deblock_b_cabac_test.h264",
+      "images": 8,
+      "acces_puce": 8
+    },
+    {
+      "nom": "multi_mb_frame.h264",
+      "images": 1,
+      "acces_puce": 1
+    },
+    {
+      "nom": "p_8x8_test.h264",
+      "images": 2,
+      "acces_puce": 2
+    },
+    {
+      "nom": "p_multi_frame.h264",
+      "images": 4,
+      "acces_puce": 4
+    },
+    {
+      "nom": "preset_medium.h264",
+      "images": 60,
+      "acces_puce": 60
+    },
+    {
+      "nom": "preset_medium_deblock.h264",
+      "images": 60,
+      "acces_puce": 60
+    },
+    {
+      "nom": "realworld_b_test.h264",
+      "images": 9,
+      "acces_puce": 9
+    },
+    {
+      "nom": "realworld_test.h264",
+      "images": 6,
+      "acces_puce": 6
+    },
+    {
+      "nom": "unaligned_100x76_test.h264",
+      "images": 6,
+      "acces_puce": 6
+    },
+    {
+      "nom": "weighted_b_test.h264",
+      "images": 10,
+      "acces_puce": 10
+    },
+    {
+      "nom": "x264_pyramid_weightp_sliced.h264",
+      "images": 80,
+      "acces_puce": 80
+    },
+    {
+      "nom": "1080p.h265",
+      "images": 10,
+      "acces_puce": 10
+    },
+    {
+      "nom": "aq_intra_64.h265",
+      "images": 1,
+      "acces_puce": 1
+    },
+    {
+      "nom": "aq_p_320x240.h265",
+      "images": 5,
+      "acces_puce": 5
+    },
+    {
+      "nom": "bframes3_128x128.h265",
+      "images": 10,
+      "acces_puce": 10
+    },
+    {
+      "nom": "constrained_intra_128x128.h265",
+      "images": 4,
+      "acces_puce": 4
+    },
+    {
+      "nom": "ctu64_128x128.h265",
+      "images": 2,
+      "acces_puce": 2
+    },
+    {
+      "nom": "ctu64_noqp_nosao_320x240.h265",
+      "images": 5,
+      "acces_puce": 5
+    },
+    {
+      "nom": "ctu64_wpp.h265",
+      "images": 5,
+      "acces_puce": 5
+    },
+    {
+      "nom": "deblock_sao_320x240.h265",
+      "images": 10,
+      "acces_puce": 10
+    },
+    {
+      "nom": "deblock_sao_nodeblock.h265",
+      "images": 10,
+      "acces_puce": 10
+    },
+    {
+      "nom": "delta_qp_groups_hm_416x240.h265",
+      "images": 4,
+      "acces_puce": 4
+    },
+    {
+      "nom": "dep_slices.h265",
+      "images": 1,
+      "acces_puce": 1
+    },
+    {
+      "nom": "flat64.h265",
+      "images": 1,
+      "acces_puce": 1
+    },
+    {
+      "nom": "fuzz_bit_depth_change.h265",
+      "images": 1,
+      "acces_puce": 0
+    },
+    {
+      "nom": "fuzz_mvd_overflow.h265",
+      "images": 2,
+      "acces_puce": 1
+    },
+    {
+      "nom": "grad64.h265",
+      "images": 1,
+      "acces_puce": 1
+    },
+    {
+      "nom": "inter420_100x68.h265",
+      "images": 12,
+      "acces_puce": 12
+    },
+    {
+      "nom": "motion_320x240.h265",
+      "images": 20,
+      "acces_puce": 20
+    },
+    {
+      "nom": "multi_slice.h265",
+      "images": 1,
+      "acces_puce": 1
+    },
+    {
+      "nom": "multi_slice_sao_deblock_256x256.h265",
+      "images": 3,
+      "acces_puce": 3
+    },
+    {
+      "nom": "no_filter_across_slices_256x256.h265",
+      "images": 3,
+      "acces_puce": 3
+    },
+    {
+      "nom": "open_gop_cra.h265",
+      "images": 170,
+      "acces_puce": 170
+    },
+    {
+      "nom": "pcm_hm_64x64.h265",
+      "images": 1,
+      "acces_puce": 1
+    },
+    {
+      "nom": "pmerge_level3_hm_416x240.h265",
+      "images": 4,
+      "acces_puce": 4
+    },
+    {
+      "nom": "ramp64.h265",
+      "images": 1,
+      "acces_puce": 1
+    },
+    {
+      "nom": "realworld_320x240.h265",
+      "images": 30,
+      "acces_puce": 30
+    },
+    {
+      "nom": "realworld_720p.h265",
+      "images": 10,
+      "acces_puce": 10
+    },
+    {
+      "nom": "seek_to_cra.h265",
+      "images": 20,
+      "acces_puce": 22
+    },
+    {
+      "nom": "signhide_scaling_320x240.h265",
+      "images": 10,
+      "acces_puce": 10
+    },
+    {
+      "nom": "tiles.h265",
+      "images": 1,
+      "acces_puce": 1
+    },
+    {
+      "nom": "tiles_hm_lf_across_832x256.h265",
+      "images": 4,
+      "acces_puce": 4
+    },
+    {
+      "nom": "tiles_hm_no_lf_across_832x256.h265",
+      "images": 4,
+      "acces_puce": 4
+    },
+    {
+      "nom": "tiles_inter_kvazaar_384x256.h265",
+      "images": 8,
+      "acces_puce": 8
+    },
+    {
+      "nom": "tiles_resize.h265",
+      "images": 4,
+      "acces_puce": 4
+    },
+    {
+      "nom": "transquant_bypass_64x64.h265",
+      "images": 2,
+      "acces_puce": 2
+    },
+    {
+      "nom": "tskip_128x128.h265",
+      "images": 3,
+      "acces_puce": 3
+    },
+    {
+      "nom": "tu_inter4x4_motion.h265",
+      "images": 6,
+      "acces_puce": 6
+    },
+    {
+      "nom": "wpp_ctu16.h265",
+      "images": 12,
+      "acces_puce": 12
+    }
+  ],
+  "verification_m5": {
+    "revision": "2bfb84ac56727d5a786e7f20424cb9667bf77b97",
+    "tests_moteurs": 16,
+    "statut_chronos": "en attente",
+    "commentaire": "Les résultats publiés restent ceux des séries déjà mesurées. Les modes automatique, logiciel et mixte ont désormais chacun quatre passages distincts."
+  },
+  "sources": {
+    "automatique": "duels-dock.json",
+    "logiciel": "mac-logiciel.json#cpu-isole",
+    "mixte": "mac-logiciel.json#mix-reference",
+    "autonome": "fenetre-32.jsonl",
+    "cadence": "retards-32.jsonl"
+  }
+}
