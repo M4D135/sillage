@@ -174,7 +174,7 @@
           }
         }
       },
-      "complement": "**Diagnostic historique hors classement, réglages différents.** Seul Vibe Lib décode en logiciel pendant le cinquième passage. VLC reste en automatique. Face à la moyenne des deux passages VLC, Vibe Lib consomme plus de CPU en H.264 1080p (+25,4 %), en H.264 4K (+6,1 %) et en HEVC 4K (+109,4 %). Il en consomme moins en HEVC 1080p (−29,1 %). [Mesures de la série mix-reference](mesures/mac-logiciel.json)\n\n**Nouveaux chronos M5 en attente.** Le [banc corrigé](https://github.com/M4D135/vibe-player/commit/2bfb84ac56727d5a786e7f20424cb9667bf77b97) sépare les trois modes et effectue deux passages par moteur dans chacun. Les temps du tableau restent ceux obtenus au calme avant cette correction.",
+      "complement": "Ces résultats mesurent l’intégration dans Vibe Player avec VLCKit. Le [comparatif direct sur M5](mesures/m5-direct/README.md) utilise les bibliothèques sans interface graphique.",
       "diagnostic_0_3_3": "**Diagnostic Mac, décodage logiciel imposé à Vibe Lib seulement** · Un passage par film face à la moyenne des deux passages VLC. Vibe Lib utilise moins de CPU sur le H.264 1080p et davantage sur les trois autres films. Les écarts, dans l’ordre du tableau, sont de −9,9 %, +60,6 %, +40,8 %, +75,2 %. Aucun passage ne perd d’image. Le réglage de VLC reste inchangé.",
       "logiciel": {
         "nom": "Logiciel",

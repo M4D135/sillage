@@ -1,0 +1,466 @@
+{
+  "BA1_Sony_D": {
+    "codec": "h264",
+    "url": "https://www.itu.int/wftp3/av-arch/jvt-site/draft_conformance/AVCv1/BA1_Sony_D.zip",
+    "archive_sha256": "399eae2eb03f82fc291bdc4fe9cedd110b40a96368ffe1e1bcf9ff6436fa9df7",
+    "reference": "BA1_Sony_D.yuv",
+    "md5_attendu": "114d1cf94a2fcaffda0cf1b49964bf3d",
+    "vibe": {
+      "md5_yuv": "114d1cf94a2fcaffda0cf1b49964bf3d",
+      "octets": 646272,
+      "code": 0,
+      "images": 17,
+      "conforme": true
+    },
+    "vlc": {
+      "md5_yuv": "114d1cf94a2fcaffda0cf1b49964bf3d",
+      "octets": 646272,
+      "code": 0,
+      "avcodec": true,
+      "conforme": true
+    },
+    "vlc_format_impose": {
+      "md5_yuv": "114d1cf94a2fcaffda0cf1b49964bf3d",
+      "octets": 646272,
+      "code": 0,
+      "avcodec": true,
+      "demux": true,
+      "conforme": true
+    }
+  },
+  "BA3_SVA_C": {
+    "codec": "h264",
+    "url": "https://www.itu.int/wftp3/av-arch/jvt-site/draft_conformance/AVCv1/BA3_SVA_C.zip",
+    "archive_sha256": "1c7003ff7b4507204f50e0b279149fd183c0890ee2a12c4c2d008db387299b82",
+    "reference": "BA3_SVA_C_rec.yuv",
+    "md5_attendu": "7518b0f80c079db0a51aa4e0c84aea95",
+    "vibe": {
+      "md5_yuv": "7518b0f80c079db0a51aa4e0c84aea95",
+      "octets": 1254528,
+      "code": 0,
+      "images": 33,
+      "conforme": true
+    },
+    "vlc": {
+      "md5_yuv": "7518b0f80c079db0a51aa4e0c84aea95",
+      "octets": 1254528,
+      "code": 0,
+      "avcodec": true,
+      "conforme": true
+    },
+    "vlc_format_impose": {
+      "md5_yuv": "7518b0f80c079db0a51aa4e0c84aea95",
+      "octets": 1254528,
+      "code": 0,
+      "avcodec": true,
+      "demux": true,
+      "conforme": true
+    }
+  },
+  "BASQP1_Sony_C": {
+    "codec": "h264",
+    "url": "https://www.itu.int/wftp3/av-arch/jvt-site/draft_conformance/AVCv1/BASQP1_Sony_C.zip",
+    "archive_sha256": "f7cdbfaee43ff2e88b78d0b41ddcde83ac5148867e7b7df1759d97e0294f6c19",
+    "reference": "BASQP1_Sony_C.yuv",
+    "md5_attendu": "9e9c06cfc882a3f618b6ad40811c1331",
+    "vibe": {
+      "md5_yuv": "9e9c06cfc882a3f618b6ad40811c1331",
+      "octets": 152064,
+      "code": 0,
+      "images": 4,
+      "conforme": true
+    },
+    "vlc": {
+      "md5_yuv": "9e9c06cfc882a3f618b6ad40811c1331",
+      "octets": 152064,
+      "code": 0,
+      "avcodec": true,
+      "conforme": true
+    },
+    "vlc_format_impose": {
+      "md5_yuv": "9e9c06cfc882a3f618b6ad40811c1331",
+      "octets": 152064,
+      "code": 0,
+      "avcodec": true,
+      "demux": true,
+      "conforme": true
+    }
+  },
+  "CABA1_SVA_B": {
+    "codec": "h264",
+    "url": "https://www.itu.int/wftp3/av-arch/jvt-site/draft_conformance/AVCv1/CABA1_SVA_B.zip",
+    "archive_sha256": "d0cf94006df2319a6c98683a6013f85ea5a1c0d382c796523b751c263e8c8989",
+    "reference": "CABA1_SVA_B_rec.yuv",
+    "md5_attendu": "2f5cabd5bb4954c0386cafd8a9aa782a",
+    "vibe": {
+      "md5_yuv": "2f5cabd5bb4954c0386cafd8a9aa782a",
+      "octets": 646272,
+      "code": 0,
+      "images": 17,
+      "conforme": true
+    },
+    "vlc": {
+      "md5_yuv": "2f5cabd5bb4954c0386cafd8a9aa782a",
+      "octets": 646272,
+      "code": 0,
+      "avcodec": true,
+      "conforme": true
+    },
+    "vlc_format_impose": {
+      "md5_yuv": "2f5cabd5bb4954c0386cafd8a9aa782a",
+      "octets": 646272,
+      "code": 0,
+      "avcodec": true,
+      "demux": true,
+      "conforme": true
+    }
+  },
+  "CABA2_SVA_B": {
+    "codec": "h264",
+    "url": "https://www.itu.int/wftp3/av-arch/jvt-site/draft_conformance/AVCv1/CABA2_SVA_B.zip",
+    "archive_sha256": "68c700914c0926b5dcb75ef3fe601a3434c1de3af6c4906a3573baf9998752db",
+    "reference": "CABA2_SVA_B_rec.yuv",
+    "md5_attendu": "6d4277a7fc70ed1fbe3c5f10b0a70671",
+    "vibe": {
+      "md5_yuv": "6d4277a7fc70ed1fbe3c5f10b0a70671",
+      "octets": 646272,
+      "code": 0,
+      "images": 17,
+      "conforme": true
+    },
+    "vlc": {
+      "md5_yuv": "6d4277a7fc70ed1fbe3c5f10b0a70671",
+      "octets": 646272,
+      "code": 0,
+      "avcodec": true,
+      "conforme": true
+    },
+    "vlc_format_impose": {
+      "md5_yuv": "6d4277a7fc70ed1fbe3c5f10b0a70671",
+      "octets": 646272,
+      "code": 0,
+      "avcodec": true,
+      "demux": true,
+      "conforme": true
+    }
+  },
+  "MR1_BT_A": {
+    "codec": "h264",
+    "url": "https://www.itu.int/wftp3/av-arch/jvt-site/draft_conformance/AVCv1/MR1_BT_A.zip",
+    "archive_sha256": "a76d4e199e6ffb27292d1a07c516e5adea251e63e3f756de490c153b23d4684d",
+    "reference": "MR1_BT_A.yuv",
+    "md5_attendu": "6ea31a214aadd8bdc8e7d37195d91c81",
+    "vibe": {
+      "md5_yuv": "6ea31a214aadd8bdc8e7d37195d91c81",
+      "octets": 2356992,
+      "code": 0,
+      "images": 62,
+      "conforme": true
+    },
+    "vlc": {
+      "md5_yuv": "6ea31a214aadd8bdc8e7d37195d91c81",
+      "octets": 2356992,
+      "code": 0,
+      "avcodec": true,
+      "conforme": true
+    },
+    "vlc_format_impose": {
+      "md5_yuv": "6ea31a214aadd8bdc8e7d37195d91c81",
+      "octets": 2356992,
+      "code": 0,
+      "avcodec": true,
+      "demux": true,
+      "conforme": true
+    }
+  },
+  "NL1_Sony_D": {
+    "codec": "h264",
+    "url": "https://www.itu.int/wftp3/av-arch/jvt-site/draft_conformance/AVCv1/NL1_Sony_D.zip",
+    "archive_sha256": "1b26bfe8d05cf54b95e410779e48f90cc55305186e0c6184b5ea28ce9dc1b02d",
+    "reference": "NL1_Sony_D.yuv",
+    "md5_attendu": "d4bb8d980c1377ee45515763ae7989fd",
+    "vibe": {
+      "md5_yuv": "d4bb8d980c1377ee45515763ae7989fd",
+      "octets": 646272,
+      "code": 0,
+      "images": 17,
+      "conforme": true
+    },
+    "vlc": {
+      "md5_yuv": "d4bb8d980c1377ee45515763ae7989fd",
+      "octets": 646272,
+      "code": 0,
+      "avcodec": true,
+      "conforme": true
+    },
+    "vlc_format_impose": {
+      "md5_yuv": "d4bb8d980c1377ee45515763ae7989fd",
+      "octets": 646272,
+      "code": 0,
+      "avcodec": true,
+      "demux": true,
+      "conforme": true
+    }
+  },
+  "SL1_SVA_B": {
+    "codec": "h264",
+    "url": "https://www.itu.int/wftp3/av-arch/jvt-site/draft_conformance/AVCv1/SL1_SVA_B.zip",
+    "archive_sha256": "60d61046c3aee6b9aa6b3dd4fad4081be9c959affec2bd641808632edffed1b2",
+    "reference": "SL1_SVA_B_rec.yuv",
+    "md5_attendu": "acd9cb061e651a37839eb5683fbe811a",
+    "vibe": {
+      "md5_yuv": "acd9cb061e651a37839eb5683fbe811a",
+      "octets": 1254528,
+      "code": 0,
+      "images": 33,
+      "conforme": true
+    },
+    "vlc": {
+      "md5_yuv": "acd9cb061e651a37839eb5683fbe811a",
+      "octets": 1254528,
+      "code": 0,
+      "avcodec": true,
+      "conforme": true
+    },
+    "vlc_format_impose": {
+      "md5_yuv": "acd9cb061e651a37839eb5683fbe811a",
+      "octets": 1254528,
+      "code": 0,
+      "avcodec": true,
+      "demux": true,
+      "conforme": true
+    }
+  },
+  "AMP_A_Samsung_7": {
+    "codec": "hevc",
+    "url": "https://www.itu.int/wftp3/av-arch/jctvc-site/bitstream_exchange/draft_conformance/HEVC_v1/AMP_A_Samsung_7.zip",
+    "archive_sha256": "3b8c7e4f77759351893470d87cd5c8252146ae19523786510914a9e8d5c7e340",
+    "reference": "AMP_A_Samsung_7.md5",
+    "md5_attendu": "93a5875d58072db5539c04e1e943ed9d",
+    "vibe": {
+      "md5_yuv": "93a5875d58072db5539c04e1e943ed9d",
+      "octets": 104448000,
+      "code": 0,
+      "images": 17,
+      "conforme": true
+    },
+    "vlc": {
+      "md5_yuv": "93a5875d58072db5539c04e1e943ed9d",
+      "octets": 104448000,
+      "code": 0,
+      "avcodec": true,
+      "conforme": true
+    },
+    "vlc_format_impose": {
+      "md5_yuv": "93a5875d58072db5539c04e1e943ed9d",
+      "octets": 104448000,
+      "code": 0,
+      "avcodec": true,
+      "demux": true,
+      "conforme": true
+    }
+  },
+  "AMVP_A_MTK_4": {
+    "codec": "hevc",
+    "url": "https://www.itu.int/wftp3/av-arch/jctvc-site/bitstream_exchange/draft_conformance/HEVC_v1/AMVP_A_MTK_4.zip",
+    "archive_sha256": "b89aa3d113bdff9aff61d4c190b9035155db44a9c9b08b5a40df89fde2e6a2c7",
+    "reference": "AMVP_A_MTK_4/AMVP_A_MTK_4.md5",
+    "md5_attendu": "5dd1b1099391ad659225fbf94965a6c7",
+    "vibe": {
+      "md5_yuv": "5dd1b1099391ad659225fbf94965a6c7",
+      "octets": 4492800,
+      "code": 0,
+      "images": 30,
+      "conforme": true
+    },
+    "vlc": {
+      "md5_yuv": "5dd1b1099391ad659225fbf94965a6c7",
+      "octets": 4492800,
+      "code": 0,
+      "avcodec": true,
+      "conforme": true
+    },
+    "vlc_format_impose": {
+      "md5_yuv": "5dd1b1099391ad659225fbf94965a6c7",
+      "octets": 4492800,
+      "code": 0,
+      "avcodec": true,
+      "demux": true,
+      "conforme": true
+    }
+  },
+  "CIP_A_Panasonic_3": {
+    "codec": "hevc",
+    "url": "https://www.itu.int/wftp3/av-arch/jctvc-site/bitstream_exchange/draft_conformance/HEVC_v1/CIP_A_Panasonic_3.zip",
+    "archive_sha256": "5c55b3594e5c951c9f5312913961750283eb2dadd15844fe35f9beb94a9a548c",
+    "reference": "CIP_A_Panasonic_3/CIP_A_Panasonic_3_yuv.md5",
+    "md5_attendu": "4cbf601ba98d63f642defab5eaa12c8d",
+    "vibe": {
+      "md5_yuv": "4cbf601ba98d63f642defab5eaa12c8d",
+      "octets": 299520,
+      "code": 0,
+      "images": 2,
+      "conforme": true
+    },
+    "vlc": {
+      "md5_yuv": "d41d8cd98f00b204e9800998ecf8427e",
+      "octets": 0,
+      "code": 0,
+      "avcodec": true,
+      "conforme": false
+    },
+    "vlc_format_impose": {
+      "md5_yuv": "d41d8cd98f00b204e9800998ecf8427e",
+      "octets": 0,
+      "code": 0,
+      "avcodec": true,
+      "demux": true,
+      "conforme": false
+    }
+  },
+  "DBLK_A_SONY_3": {
+    "codec": "hevc",
+    "url": "https://www.itu.int/wftp3/av-arch/jctvc-site/bitstream_exchange/draft_conformance/HEVC_v1/DBLK_A_SONY_3.zip",
+    "archive_sha256": "ce18cd42375359b9ff293d12a95793cc6b56eb75d899ad012c68e25dfa54dfbf",
+    "reference": "DBLK_A_SONY_3.bit.yuv.md5",
+    "md5_attendu": "42486a48ea12d5ab6cd98ed2e2807cfe",
+    "vibe": {
+      "md5_yuv": "42486a48ea12d5ab6cd98ed2e2807cfe",
+      "octets": 17971200,
+      "code": 0,
+      "images": 30,
+      "conforme": true
+    },
+    "vlc": {
+      "md5_yuv": "d41d8cd98f00b204e9800998ecf8427e",
+      "octets": 0,
+      "code": 0,
+      "avcodec": false,
+      "conforme": false
+    },
+    "vlc_format_impose": {
+      "md5_yuv": "42486a48ea12d5ab6cd98ed2e2807cfe",
+      "octets": 17971200,
+      "code": 0,
+      "avcodec": true,
+      "demux": true,
+      "conforme": true
+    }
+  },
+  "RPS_A_docomo_5": {
+    "codec": "hevc",
+    "url": "https://www.itu.int/wftp3/av-arch/jctvc-site/bitstream_exchange/draft_conformance/HEVC_v1/RPS_A_docomo_5.zip",
+    "archive_sha256": "45427f66400a033e7a47cc6ca9b21d456e9e06450db6ca8d8fa92c438125324b",
+    "reference": "RPS_A_docomo_5.md5",
+    "md5_attendu": "7f4ad6c6b3de54558b0db59629b87db9",
+    "vibe": {
+      "md5_yuv": "7f4ad6c6b3de54558b0db59629b87db9",
+      "octets": 6589440,
+      "code": 0,
+      "images": 44,
+      "conforme": true
+    },
+    "vlc": {
+      "md5_yuv": "7f4ad6c6b3de54558b0db59629b87db9",
+      "octets": 6589440,
+      "code": 0,
+      "avcodec": true,
+      "conforme": true
+    },
+    "vlc_format_impose": {
+      "md5_yuv": "7f4ad6c6b3de54558b0db59629b87db9",
+      "octets": 6589440,
+      "code": 0,
+      "avcodec": true,
+      "demux": true,
+      "conforme": true
+    }
+  },
+  "SAO_A_MediaTek_4": {
+    "codec": "hevc",
+    "url": "https://www.itu.int/wftp3/av-arch/jctvc-site/bitstream_exchange/draft_conformance/HEVC_v1/SAO_A_MediaTek_4.zip",
+    "archive_sha256": "e0b5c8f4ab4fb592971f06469db630d9e7ef72b4d37d729604e2fdaa9df706c9",
+    "reference": "SAO_A_MediaTek_4.md5",
+    "md5_attendu": "272e694a2262a2b34f6248f787a4431d",
+    "vibe": {
+      "md5_yuv": "272e694a2262a2b34f6248f787a4431d",
+      "octets": 8985600,
+      "code": 0,
+      "images": 60,
+      "conforme": true
+    },
+    "vlc": {
+      "md5_yuv": "272e694a2262a2b34f6248f787a4431d",
+      "octets": 8985600,
+      "code": 0,
+      "avcodec": true,
+      "conforme": true
+    },
+    "vlc_format_impose": {
+      "md5_yuv": "272e694a2262a2b34f6248f787a4431d",
+      "octets": 8985600,
+      "code": 0,
+      "avcodec": true,
+      "demux": true,
+      "conforme": true
+    }
+  },
+  "TILES_A_Cisco_2": {
+    "codec": "hevc",
+    "url": "https://www.itu.int/wftp3/av-arch/jctvc-site/bitstream_exchange/draft_conformance/HEVC_v1/TILES_A_Cisco_2.zip",
+    "archive_sha256": "bd63079966105a3bdac764979cb82b708f586cc7c34859a1d466e18cc6a5c345",
+    "reference": "TILES_A_Cisco_2/TILES_A_Cisco_2_yuv.md5",
+    "md5_attendu": "946f0771fa87d49f684f96871c9c3c88",
+    "vibe": {
+      "md5_yuv": "946f0771fa87d49f684f96871c9c3c88",
+      "octets": 311040000,
+      "code": 0,
+      "images": 100,
+      "conforme": true
+    },
+    "vlc": {
+      "md5_yuv": "946f0771fa87d49f684f96871c9c3c88",
+      "octets": 311040000,
+      "code": 0,
+      "avcodec": true,
+      "conforme": true
+    },
+    "vlc_format_impose": {
+      "md5_yuv": "946f0771fa87d49f684f96871c9c3c88",
+      "octets": 311040000,
+      "code": 0,
+      "avcodec": true,
+      "demux": true,
+      "conforme": true
+    }
+  },
+  "WPP_D_ericsson_MAIN_2": {
+    "codec": "hevc",
+    "url": "https://www.itu.int/wftp3/av-arch/jctvc-site/bitstream_exchange/draft_conformance/HEVC_v1/WPP_D_ericsson_MAIN_2.zip",
+    "archive_sha256": "04c166df6e6d68584910fce77055f6c16428fc5c907bb1befd10bbf40c16b939",
+    "reference": "WPP_D_ericsson_MAIN_2.yuv",
+    "md5_attendu": "f710612103f386c415be3e6300693451",
+    "vibe": {
+      "md5_yuv": "f710612103f386c415be3e6300693451",
+      "octets": 1105920,
+      "code": 0,
+      "images": 48,
+      "conforme": true
+    },
+    "vlc": {
+      "md5_yuv": "f710612103f386c415be3e6300693451",
+      "octets": 1105920,
+      "code": 0,
+      "avcodec": true,
+      "conforme": true
+    },
+    "vlc_format_impose": {
+      "md5_yuv": "f710612103f386c415be3e6300693451",
+      "octets": 1105920,
+      "code": 0,
+      "avcodec": true,
+      "demux": true,
+      "conforme": true
+    }
+  }
+}

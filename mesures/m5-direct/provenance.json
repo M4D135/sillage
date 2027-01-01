@@ -1,0 +1,36 @@
+{
+  "date": "2027-01-01",
+  "machine": "MacBook Air M5",
+  "architecture": "arm64",
+  "memoire_gio": 24,
+  "macOS": "27.2.1",
+  "vibe_lib": "0.1.2",
+  "vibe_lib_core": "0.17.0",
+  "revision_vibe_lib": "92b5b94dedde42fe049c13a17c348630fd91df7e",
+  "rustc": "rustc 1.96.1 (31fca3adb 2026-06-26)",
+  "profil": "release, Cargo.lock, paquet vibe-lib, options par défaut",
+  "libvlc": "3.0.24 arm64",
+  "ffmpeg": "9.0",
+  "libvlc_sha256": {
+    "libvlc.5.dylib": "8108065eff0fea4130e7353a39c0f62cd6adb4a1b41a63b5f8f16c51d4ac9e2b",
+    "libvlccore.9.dylib": "720eaa8b2664314f6d027a3934c76020affaecbdfda7e0d335d25658c730241c"
+  },
+  "films_sha256": {
+    "264-1080": "13471dd40e9d979ff97313ebf104e77b3049cb0b1b75ae9eee8e45678a107c0f",
+    "264-2160": "c87dae02de21fa10ea7ad8e5848e9df6e0569b3fa85defc28baae0c3df2d646d",
+    "265-1080": "3bede03cffda3c6842800a4478b9485f130f5c2a17a90a6822ad6cf55527403c",
+    "265-2160": "334d757db76218ace63ca162ff76b7e484264f8c667ceb5b083d72089039272f"
+  },
+  "sondes_sha256": {
+    "vibe": "0e9aa27989784bfaf3fa222781f8e3a571fa2dd44bb91ea4d61ae241bbb6aa35",
+    "vlc": "3d2774ee25654e88dc4cbac605d1fb1270d29ae362bce956dc00e959cefd0bdc",
+    "vibe-nav": "4407e76599cdafeb99fea82bbca2934e34e92a7727aed9d4ed654b07634d36a6",
+    "vlc-nav": "8600acf65f22cb8d3a6b1c3734a8062031314ba5d05ee244ff69a81d9d51368a",
+    "vibe-fmt": "b4d198fc84dd03f896f6c5390f26b91e3c045acbebb7719dfe66096fc661be55",
+    "vlc-fmt": "86af4cbe872806327531d7ab34595ecf6f98b8e13c83238ac9aea5a77421fe06",
+    "vibe-pcm": "51ddd2cd7587fc15f5b0ca5992bf14c1c9614aefecf4708ed5f69204ceb9d1e5",
+    "vlc-pcm": "b447e69877b0ac4434881f4a58bb6c0f25c809425fb2b576b63cd58b4f02e658",
+    "plans": "4b5a422fd16a2369a78a5debb39c93204fc8501e472bf81cd6cfae613af4c023",
+    "yuv": "3b610685f4b472e5e5b8cb28f7c292bfe5c060f2cd0c674bbb253909d422eafd"
+  }
+}

@@ -1,0 +1,152 @@
+[
+  {
+    "fichier": "avc.mp4",
+    "format": "H.264 / MP4",
+    "sha256": "ab1532ef47704db302dc812dc703945928a333420c4fbce5794327dc061707dd",
+    "vibe": {
+      "images": 40,
+      "code": 0,
+      "lisible": true
+    },
+    "vlc": {
+      "images": 34,
+      "code": 0,
+      "lisible": true
+    }
+  },
+  {
+    "fichier": "hevc.mp4",
+    "format": "HEVC / MP4",
+    "sha256": "5f948925b2d961ca08291e9e75e19821b79f5c5b45c3ecfcda4e65f3b760b514",
+    "vibe": {
+      "images": 40,
+      "code": 0,
+      "lisible": true
+    },
+    "vlc": {
+      "images": 34,
+      "code": 0,
+      "lisible": true
+    }
+  },
+  {
+    "fichier": "avc.mkv",
+    "format": "H.264 / MKV",
+    "sha256": "12473b46b310cf29e52e0c59c0cf78e15e59e8ab049198054ef669bf1bc29c04",
+    "vibe": {
+      "images": 40,
+      "code": 0,
+      "lisible": true
+    },
+    "vlc": {
+      "images": 33,
+      "code": 0,
+      "lisible": true
+    }
+  },
+  {
+    "fichier": "hevc.mkv",
+    "format": "HEVC / MKV",
+    "sha256": "5b3a2e040f04b62c8adb8f54a76cdaa9b3c71a20c59774483b80fd39474ba5aa",
+    "vibe": {
+      "images": 40,
+      "code": 0,
+      "lisible": true
+    },
+    "vlc": {
+      "images": 34,
+      "code": 0,
+      "lisible": true
+    }
+  },
+  {
+    "fichier": "avc.ts",
+    "format": "H.264 / MPEG-TS",
+    "sha256": "ca4ed8a4a5297d4a6307a0533c2ec5bbe448e5071877548facf6fa88bf1b662a",
+    "vibe": {
+      "images": 40,
+      "code": 0,
+      "lisible": true
+    },
+    "vlc": {
+      "images": 33,
+      "code": 0,
+      "lisible": true
+    }
+  },
+  {
+    "fichier": "hevc10.mkv",
+    "format": "HEVC 10 bits / MKV",
+    "sha256": "82b8d5835a4b8f9e3d55eccd5043ff0815333712b5d95346c5ae2b1de3c2dea7",
+    "vibe": {
+      "images": 0,
+      "code": 2,
+      "lisible": false
+    },
+    "vlc": {
+      "images": 37,
+      "code": 0,
+      "lisible": true
+    }
+  },
+  {
+    "fichier": "vp9.webm",
+    "format": "VP9 / WebM",
+    "sha256": "36a499cf250fff9a6c76ceeb14ac980f0e48a38bb14abbb54d7c1045f3085319",
+    "vibe": {
+      "images": 0,
+      "code": 2,
+      "lisible": false
+    },
+    "vlc": {
+      "images": 40,
+      "code": 0,
+      "lisible": true
+    }
+  },
+  {
+    "fichier": "av1.mp4",
+    "format": "AV1 / MP4",
+    "sha256": "fe28c2701d03b979e162df6b76417ccc796ea330483af357866ed0a3fff4b47e",
+    "vibe": {
+      "images": 0,
+      "code": 2,
+      "lisible": false
+    },
+    "vlc": {
+      "images": 39,
+      "code": 0,
+      "lisible": true
+    }
+  },
+  {
+    "fichier": "mpeg4.avi",
+    "format": "MPEG-4 Part 2 / AVI",
+    "sha256": "efc43b6ff08d5602f537e16c4619bc32beef96cf2015c1c9c672d4f81fc494fe",
+    "vibe": {
+      "images": 0,
+      "code": 2,
+      "lisible": false
+    },
+    "vlc": {
+      "images": 40,
+      "code": 0,
+      "lisible": true
+    }
+  },
+  {
+    "fichier": "mpeg2.ts",
+    "format": "MPEG-2 / MPEG-TS",
+    "sha256": "ec79efbb5877a36b2700cca985c5c362048345522fd50af05b07c03c7a9b5f9a",
+    "vibe": {
+      "images": 0,
+      "code": 2,
+      "lisible": false
+    },
+    "vlc": {
+      "images": 39,
+      "code": 0,
+      "lisible": true
+    }
+  }
+]
