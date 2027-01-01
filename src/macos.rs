@@ -269,8 +269,7 @@ impl Drop for Display {
 
 #[test]
 fn shared_pixels_are_opaque_and_preserve_padding() {
-    for w in [1, 7, 64, 129] {
-        let h = 9;
+    for (w, h) in [(1, 1), (1, 9), (7, 9), (64, 9), (129, 9)] {
         let surface = allocate(w, h).expect("allocation IOSurface");
         let pixels: Vec<u32> = (0..w * h)
             .map(|p| (p as u32 * 0x1035) & 0x00ff_ffff)
@@ -369,7 +368,20 @@ fn decoded_frames_roundtrip_through_three_surfaces() -> anyhow::Result<()> {
         let (mut count, mut partial) = (0, 0);
         crate::Input::select(&path, Video, None)?
             .unwrap()
-            .video_updates(|update| {
+            .video_updates(|mut update| {
+                if count == 0 {
+                    let native = match &update.data {
+                        crate::UpdateData::Yuv(p) => {
+                            p.full().and_then(crate::video::Picture::surface_size)
+                        }
+                        _ => None,
+                    };
+                    let size = update.display_size()?;
+                    if let Some(expected) = native {
+                        assert_eq!(size, expected);
+                        assert!(matches!(&update.data, crate::UpdateData::Yuv(_)));
+                    }
+                }
                 accumulate(&mut ring, &mut mask, &update);
                 let mut output = update.compose(previous.as_mut(), true)?;
                 let direct = match &output.data {

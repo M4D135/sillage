@@ -3,15 +3,65 @@
 | CPU stabilisé cumulé, dernière série | Sillage | VLC | Sillage face à VLC | Duels gagnés | Sillage mesuré |
 |---|---:|---:|---:|---:|---|
 | [Spark Linux ARM64](#spark-linux-arm64) · mémoire | 🟢 **32,39 s** | 53,51 s | 39,5 % de moins | 12/12 | version actuelle |
-| [Mac M5](LECTURE-4K.md) · fenêtre et son | 🟢 **31,31 s** | 33,39 s | 6,2 % de moins | 9/12 | version antérieure |
-| [Mac M5](LECTURE-4K.md) · mémoire | 66,02 s | 🟢 **53,89 s** | 22,5 % de plus | 2/12 | version antérieure |
+| [Mac M5](LECTURE-4K.md#série-31) · fenêtre et son | 🟢 **28,75 s** | 47,24 s | −39,1 % | 12/12 | `fe0f42a` |
+| [Mac M5](LECTURE-4K.md#série-31) · mémoire · 200 images | 🟢 **22,44 s** | 31,10 s | −27,8 % | 9/9 | `fe0f42a` |
+| [Mac M5](LECTURE-4K.md#série-31) · mémoire · tous les duels | 26,62 s | 36,06 s | −26,2 % | 12/12 | `fe0f42a` |
 | [Windows x64](#windows-x64) · mémoire | 60,08 s | 🟢 **33,16 s** | 81,2 % de plus | 0/7 | version antérieure |
 
-Sous Windows, seuls comptent les sept duels où VLC livre aussi 200 images. Les versions mesurées sur Mac et sur Windows ne contiennent pas le [décodage par blocs](PLATEFORMES.md#décodage-par-blocs-série-sur-le-spark) testé sur le Spark. Son effet sur ces deux machines n’est pas encore mesuré.
+En mémoire sur Mac, VLC livre 199 images dans trois lectures sur douze. La ligne « 200 images » retient les neuf duels complets. La ligne suivante donne les douze mesures, y compris ces trois duels. Sous Windows, seuls les sept duels à 200 images sont classés. La révision mesurée sur ce PC précède le [décodage par blocs](PLATEFORMES.md#décodage-par-blocs-série-sur-le-spark).
 
-## [Comparatif sur Mac M5](LECTURE-4K.md)
+## [Comparatif sur Mac M5](LECTURE-4K.md#série-31)
 
-**Dernier comparatif complet, sous charge variable.** La [série 26](LECTURE-4K.md#série-26) compare Sillage `538cb9a` à libVLC 3.0.24. Les lectures en mémoire ont coïncidé avec d’autres compilations. Les [mesures précédentes](LECTURE-4K.md#série-25) et le [contrôle de la version suivante](LECTURE-4K.md#contrôle-de-la-version-suivante) restent séparés.
+**Avec fenêtre et son, Sillage utilise 39,1 % de temps CPU en moins que VLC.** Il gagne les douze duels en décodage logiciel. En mémoire sans son, le gain atteint 27,8 % sur les neuf duels complets et 26,2 % sur l’ensemble des douze. Ces mesures concernent le lecteur autonome.
+
+**Le pic mémoire dépend du film.** En fenêtre, VLC occupe moins de mémoire sur les deux films 1080p et sur le H.264 4K. Sillage utilise moins de mémoire sur le HEVC 4K et sur les quatre films sans fenêtre. Les comparaisons par film portent sur les médianes de trois lectures.
+
+[![Mac M5, série 31. Temps CPU, pics mémoire et régularité des deux lecteurs. Les chiffres sont repris ci-dessous.](mesures/comparatif-31.svg)](mesures/comparatif-31.svg)
+
+<details>
+<summary>Lire les résultats de la série 31 en texte</summary>
+
+Chaque paire donne **Sillage / VLC**. Les écarts comparent Sillage à VLC avant arrondi. Les temps CPU stabilisés couvrent les rappels 10 à 185 en mémoire et l’intervalle de 0,6 à 7,4 s après le signal de lecture en fenêtre. Les deux modes utilisent des extraits de huit secondes à 25 images/s.
+
+| Sortie | CPU stabilisé (s) | CPU total (s) | Démarrage (ms) | Pic mémoire (Mio) |
+|---|---:|---:|---:|---:|
+| Fenêtre et son | 28,75 / 47,24 | 37,25 / 76,62 | 335,8 / 758,5 | 446,3 / 468,0 |
+| En mémoire | 26,62 / 36,06 | 31,43 / 60,83 | 160,9 / 757,4 | 250,2 / 444,8 |
+
+Chaque ligne couvre douze duels. Les durées CPU sont cumulées. Le démarrage et le pic mémoire sont les médianes des douze lectures.
+
+| Sortie | Film | CPU stabilisé (s) | Écart CPU | Pic mémoire (Mio) | Écart mémoire |
+|---|---|---:|---:|---:|---:|
+| Fenêtre et son | H.264 1080p | 1,49 / 2,26 | −34,1 % | 332,2 / 261,4 | +27,1 % |
+| Fenêtre et son | H.264 4K | 2,90 / 5,25 | −44,8 % | 688,2 / 646,0 | +6,5 % |
+| Fenêtre et son | HEVC 1080p | 2,00 / 2,87 | −30,3 % | 335,0 / 291,5 | +14,9 % |
+| Fenêtre et son | HEVC 4K | 3,27 / 5,42 | −39,7 % | 565,4 / 771,0 | −26,7 % |
+| En mémoire | H.264 1080p | 1,27 / 1,61 | −21,1 % | 175,6 / 223,4 | −21,4 % |
+| En mémoire | H.264 4K | 2,87 / 3,92 | −26,8 % | 351,9 / 635,3 | −44,6 % |
+| En mémoire | HEVC 1080p | 1,44 / 1,74 | −17,2 % | 169,9 / 255,3 | −33,4 % |
+| En mémoire | HEVC 4K | 3,27 / 4,65 | −29,7 % | 325,5 / 770,3 | −57,7 % |
+
+**Fluidité sur les lectures instrumentées**
+
+| Sortie | Lecteur | Images distinctes | Absentes | Répétitions | Retards ≥ 40 ms | P95 à 25 i/s | Maximum à 25 i/s |
+|---|---|---:|---:|---:|---:|---:|---:|
+| Fenêtre et son | Sillage | 2 400 | 0 | 0 | 0 | 4,897 ms | 5,382 ms |
+| Fenêtre et son | VLC | 2 400 | 0 | 12 | 0 | 14,260 ms | 19,374 ms |
+| En mémoire | Sillage | 2 400 | 0 | 0 | 0 | 3,079 ms | 3,945 ms |
+| En mémoire | VLC | 2 399 | 1 | 0 | 0 | 15,732 ms | 20,008 ms |
+
+Le P95 et le maximum mesurent l’écart absolu à la cadence fixe. La colonne des retards suit l’échéance de chaque lecteur. Les sondes de fluidité s’exécutent lors de lectures distinctes.
+
+</details>
+
+[Mesures par passage et méthode](LECTURE-4K.md#série-31) · [Exécutables et provenance](mesures/provenance-31.json) · [Générateur du tableau](tools/comparatif-31.py)
+
+## Détail des mesures
+
+<details>
+<summary>Archives du Mac M5 · série 26 · révision <code>538cb9a</code></summary>
+
+**Comparatif historique sous charge variable.** La [série 26](LECTURE-4K.md#série-26) compare Sillage `538cb9a` à libVLC 3.0.24. Les lectures en mémoire ont coïncidé avec d’autres compilations. Les [mesures précédentes](LECTURE-4K.md#série-25) et le [contrôle de la version suivante](LECTURE-4K.md#contrôle-de-la-version-suivante) restent séparés.
 
 **CPU stabilisé.** Sillage gagne **2/12 en mémoire** et **9/12 avec fenêtre et son**. Par rapport à VLC, Sillage consomme **22,5 % de plus** en mémoire et **6,2 % de moins** en fenêtre avec son. Sur la lecture complète, démarrage inclus, il consomme respectivement **19,7 % de moins** et **33,2 % de moins**.
 
@@ -104,7 +154,7 @@ Le **P95** est le seuil sous lequel se situent 95 % des observations. Sur la gri
 
 Les deux modes utilisent la session ouverte. La [série 26](LECTURE-4K.md#série-26) sépare les 48 lectures de performance après échauffement des [48 lectures instrumentées](mesures/retards-26.jsonl) pour la fluidité. Les lignes marquées ² viennent des lectures instrumentées. Les compteurs de trames audio se situent à deux endroits différents. Leur écart ne suffit pas à établir une coupure. Le [contrôle des pixels](mesures/controle-26.jsonl) compare les plans YUV à FFmpeg avant conversion pour l’écran. Les [essais H.264 sous charge](LECTURE-4K.md#charge-de-la-série-26) comparent deux versions de Sillage hors classement.
 
-## Détail des mesures
+### Détail de la série 26
 
 **Sillage / VLC** dans chaque case. Les victoires comptent les duels gagnés sur la métrique indiquée. Les égalités ne rapportent aucun point. Les écarts sont calculés avant arrondi, avec VLC comme référence. Les chiffres par film sont les médianes de trois lectures sauf pour les cumuls, les maxima et les percentiles. Les pourcentages CPU sont rapportés à un cœur. Les données Apple TV proviennent des campagnes précédentes.
 
@@ -255,6 +305,8 @@ Les deux modes utilisent la session ouverte. La [série 26](LECTURE-4K.md#série
 | HEVC 4K | 1 | 4,03 / 🟢 **3,98** | 🟢 **5,19** / 6,91 | 626 / 772 | 628 / 804 | 200 / 167 | 0 / 0 |
 | HEVC 4K | 2 | 4,24 / 🟢 **4,00** | 🟢 **6,11** / 7,24 | 676 / 771 | 933 / 831 | 200 / 167 | 0 / 0 |
 | HEVC 4K | 3 | 🟢 **3,55** / 4,01 | 🟢 **5,33** / 7,07 | 650 / 773 | 949 / 815 | 200 / 167 | 0 / 0 |
+
+</details>
 
 </details>
 

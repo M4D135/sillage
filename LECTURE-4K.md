@@ -1,5 +1,71 @@
 # Lecture 4K sur Mac M5
 
+## Série 31
+
+Le MacBook Air M5 a lu quatre extraits de huit secondes à 25 images/s, le 31 décembre 2026 en mémoire et le 1ᵉʳ janvier 2027 avec fenêtre et son. Sillage et libVLC 3.0.24 arm64 décodent en logiciel. Le journal de compilation indique `3f5d757`. Le code du lecteur Mac est celui de `fe0f42a`. Les changements de gestion de la mémoire proposés après la série 31 et le lecteur intégré à Dock restent à mesurer séparément. Sillage utilise le [profil de compilation M5](PLATEFORMES.md#profil-de-compilation). Les résultats s’appliquent aux [exécutables mesurés](mesures/provenance-31.json).
+
+**Avec fenêtre et son**, Sillage gagne 12 duels sur 12 et cumule 28,75 s de CPU stabilisé contre 47,24 s pour VLC (−39,1 %). **En mémoire**, Sillage gagne les 9 duels à 200 images de chaque côté, avec 22,44 s contre 31,10 s (−27,8 %). Sur les 12 duels, les temps sont de 26,62 s et 36,06 s (−26,2 %).
+
+### Temps CPU par passage
+
+Chaque paire donne **Sillage / VLC**, en secondes de calcul tous cœurs confondus. Les médianes incluent les trois passages de chaque film. La dernière colonne indique la plage de charge moyenne sur une minute au départ des six processus.
+
+| Sortie | Film | Passage 1 | Passage 2 | Passage 3 | Écart des médianes | Charge au départ |
+|---|---|---:|---:|---:|---:|---:|
+| Fenêtre et son | H.264 1080p | 1,71 / 3,17 | 1,20 / 1,65 | 1,49 / 2,26 | −34,1 % | 3,48 à 5,25 |
+| Fenêtre et son | H.264 4K | 2,94 / 5,25 | 2,84 / 5,17 | 2,90 / 5,25 | −44,8 % | 2,57 à 2,89 |
+| Fenêtre et son | HEVC 1080p | 2,01 / 2,87 | 1,83 / 2,55 | 2,00 / 2,96 | −30,3 % | 2,59 à 4,05 |
+| Fenêtre et son | HEVC 4K | 3,26 / 5,42 | 3,27 / 5,22 | 3,30 / 5,47 | −39,7 % | 2,60 à 3,40 |
+| En mémoire | H.264 1080p | 1,25 / 1,61 † | 1,27 / 1,58 | 1,41 / 1,62 † | −21,1 % | 2,69 à 3,96 |
+| En mémoire | H.264 4K | 2,79 / 4,10 | 2,90 / 3,91 | 2,87 / 3,92 | −26,8 % | 1,85 à 2,33 |
+| En mémoire | HEVC 1080p | 1,52 / 1,73 † | 1,41 / 1,74 | 1,44 / 1,77 | −17,2 % | 1,83 à 2,42 |
+| En mémoire | HEVC 4K | 3,30 / 4,80 | 3,19 / 4,63 | 3,27 / 4,65 | −29,7 % | 1,83 à 1,98 |
+
+† VLC a livré 199 rappels RV32 et Sillage 200. Ces trois duels restent visibles dans les résultats d’ensemble. Le classement à 200 images les exclut des deux côtés.
+
+- [En mémoire](mesures/perf-31.jsonl), le [banc sans son](tools/comparer-perf.py) relève le CPU entre les rappels RV32 10 et 185. L’ordre tourne entre Sillage, VLC et un témoin antérieur (`Rust-avant`). Le témoin et le tour 0 à vitesse accélérée sont hors classement.
+- [Avec fenêtre et son](mesures/fenetre-31.jsonl), le [banc audiovisuel](tools/fenetre.py) mesure de 0,6 à 7,4 s après le signal de lecture. Les lecteurs alternent sur la même surface de 1 920 × 1 080 pixels, avec l’écran interne et les haut-parleurs du Mac. Le tour 0 sert à l’échauffement.
+- Avant chaque tour, le [contrôle de charge](tools/retards/repos.py) attend deux relevés consécutifs sous les deux seuils (charge de 5,5 et CPU cumulé de 180 %). La charge peut évoluer ensuite. Les écarts comparent les deux lecteurs dans une même série. Trois répétitions par film donnent une indication sur ce Mac.
+
+### Temps de calcul, mémoire et fluidité
+
+Les temps CPU totaux incluent le démarrage et la fermeture. Le démarrage correspond au signal de lecture en fenêtre et au premier rappel vidéo en mémoire. Le pic mémoire est le maximum résident de chaque processus. Les valeurs par film sont les médianes des trois passages, dans l’ordre Sillage / VLC.
+
+| Sortie | CPU stabilisé (s) | CPU total (s) | Démarrage (ms) | Pic mémoire (Mio) |
+|---|---:|---:|---:|---:|
+| Fenêtre et son | 28,75 / 47,24 | 37,25 / 76,62 | 335,8 / 758,5 | 446,3 / 468,0 |
+| En mémoire | 26,62 / 36,06 | 31,43 / 60,83 | 160,9 / 757,4 | 250,2 / 444,8 |
+
+Chaque ligne couvre douze duels. Les durées CPU sont cumulées. Le démarrage et le pic mémoire sont les médianes des douze lectures.
+
+| Sortie | Film | CPU stabilisé (s) | Écart CPU | Pic mémoire (Mio) | Écart mémoire |
+|---|---|---:|---:|---:|---:|
+| Fenêtre et son | H.264 1080p | 1,49 / 2,26 | −34,1 % | 332,2 / 261,4 | +27,1 % |
+| Fenêtre et son | H.264 4K | 2,90 / 5,25 | −44,8 % | 688,2 / 646,0 | +6,5 % |
+| Fenêtre et son | HEVC 1080p | 2,00 / 2,87 | −30,3 % | 335,0 / 291,5 | +14,9 % |
+| Fenêtre et son | HEVC 4K | 3,27 / 5,42 | −39,7 % | 565,4 / 771,0 | −26,7 % |
+| En mémoire | H.264 1080p | 1,27 / 1,61 | −21,1 % | 175,6 / 223,4 | −21,4 % |
+| En mémoire | H.264 4K | 2,87 / 3,92 | −26,8 % | 351,9 / 635,3 | −44,6 % |
+| En mémoire | HEVC 1080p | 1,44 / 1,74 | −17,2 % | 169,9 / 255,3 | −33,4 % |
+| En mémoire | HEVC 4K | 3,27 / 4,65 | −29,7 % | 325,5 / 770,3 | −57,7 % |
+
+**Fluidité sur les lectures instrumentées**
+
+| Sortie | Lecteur | Images distinctes | Absentes | Répétitions | Retards ≥ 40 ms | P95 à 25 i/s | Maximum à 25 i/s |
+|---|---|---:|---:|---:|---:|---:|---:|
+| Fenêtre et son | Sillage | 2 400 | 0 | 0 | 0 | 4,897 ms | 5,382 ms |
+| Fenêtre et son | VLC | 2 400 | 0 | 12 | 0 | 14,260 ms | 19,374 ms |
+| En mémoire | Sillage | 2 400 | 0 | 0 | 0 | 3,079 ms | 3,945 ms |
+| En mémoire | VLC | 2 399 | 1 | 0 | 0 | 15,732 ms | 20,008 ms |
+
+**Mémoire occupée.** En fenêtre, le pic médian de Sillage calculé sur les douze passages est plus bas. Sur trois films sur quatre, VLC garde pourtant l’avantage. Le HEVC 4K fait exception avec 565,4 Mio pour Sillage et 771,0 Mio pour VLC. En mémoire sans son, Sillage utilise moins de mémoire sur les quatre films.
+
+**Images et son.** Le compteur interne de VLC indique 167 ou 168 images en fenêtre pendant les essais CPU. Les [48 lectures instrumentées](mesures/retards-31.jsonl), effectuées séparément, permettent de compter les présentations des deux lecteurs au même stade. En fenêtre, chaque lecteur remet les 2 400 images distinctes au rendu, avec 12 présentations supplémentaires pour VLC. Aucun des deux ne signale d’alerte audio à 48 kHz. Les compteurs de trames audio sont placés à des étapes différentes. Pendant les lectures CPU, Sillage ne signale aucun saut en fenêtre ni retard de 40 ms en mémoire.
+
+Le retard suit l’échéance de chaque lecteur. Le P95 (95ᵉ percentile) et le maximum indiquent l’écart absolu à une grille de 40 ms à partir de la première présentation. Seule la première apparition de chaque image compte. Les sondes mesurent la remise au rendu. L’écran peut encore ajouter un délai.
+
+Pour vérifier les tableaux et le [visuel](mesures/comparatif-31.svg) à partir des trois journaux, exécuter `python3 -B tools/comparatif-31.py --check` à la racine du dépôt. Le [générateur](tools/comparatif-31.py) vérifie les empreintes des films et des journaux, les paires et les horodatages. Les contrôles et campagnes antérieurs suivent.
+
 ## Contrôle de la version suivante
 
 Le lecteur `8bd2611` traite les arêtes AVC en place, convertit les couleurs par paires de pixels et adapte la réserve HEVC UHD. Les 177 tests du lecteur, les 293 tests AVC, les 273 tests HEVC et les sept tests de l’analyse des retards passent sur Mac M5. Les [1 472 images contrôlées](mesures/controle-27.jsonl) correspondent aux références YUV. La comparaison complète face à VLC ci-dessous reste celle de la série 26.

@@ -261,9 +261,14 @@ impl App {
             {
                 #[cfg(target_os = "macos")]
                 if let Some(display) = self.shared.as_mut() {
-                    if let Some(f) = frame.as_deref()
-                        && display.present_update(f, w.get(), h.get())
-                    {
+                    // Avant la première date vidéo, la couche étire un seul
+                    // pixel opaque. La sortie de secours ne garde donc pas
+                    // une image noire pleine taille sous la vidéo.
+                    let shown = match frame.as_deref() {
+                        Some(f) => display.present_update(f, w.get(), h.get()),
+                        None => display.present(&[0], 1, 1),
+                    };
+                    if shown {
                         self.dirty = false;
                         self.draws += u64::from(changed);
                         self.shared_draws += u64::from(changed);

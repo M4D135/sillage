@@ -490,19 +490,17 @@ fn pass(
                 let _ = tx.send(Err(e));
             }
         });
-        let first = rx
-            .recv()
-            .context("Arrêt du décodeur vidéo")??
-            .apply(Vec::new())?;
+        let mut first = rx.recv().context("Arrêt du décodeur vidéo")??;
+        let (width, height) = first.display_size()?;
         if !bench && window.is_none() {
-            let divisor = first.width.div_ceil(960).max(first.height.div_ceil(600));
+            let divisor = width.div_ceil(960).max(height.div_ceil(600));
             *window = Some(Window::new(
-                first.width.div_ceil(divisor),
-                first.height.div_ceil(divisor),
+                width.div_ceil(divisor),
+                height.div_ceil(divisor),
                 true,
             )?);
         }
-        next = Some(VideoUpdate::from(first));
+        next = Some(first);
     } else {
         drop(tx);
     }

@@ -55,6 +55,21 @@ impl From<Frame> for VideoUpdate {
     }
 }
 impl VideoUpdate {
+    /// Dimensions de la première image pour créer la fenêtre. Si la surface
+    /// accepte les plans tels quels, ne pas créer un second tampon RGB.
+    /// Le rendu de secours reste disponible via `frame` après redimensionnement.
+    #[cfg(feature = "desktop")]
+    pub fn display_size(&mut self) -> Result<(usize, usize)> {
+        #[cfg(target_os = "macos")]
+        if let UpdateData::Yuv(p) = &self.data
+            && let Some(size) = p.full().and_then(video::Picture::surface_size)
+        {
+            return Ok(size);
+        }
+        let frame = self.frame()?;
+        Ok((frame.width, frame.height))
+    }
+
     /// Conserver les plans complets si la fenêtre sait les afficher directement.
     /// Une mise à jour partielle doit toujours repartir de l’image précédente.
     #[cfg(feature = "desktop")]
@@ -107,6 +122,25 @@ impl VideoUpdate {
         }
     }
 }
+
+#[cfg(all(test, feature = "desktop"))]
+#[test]
+fn display_size_preserves_ready_pixels() -> Result<()> {
+    let frame = Frame {
+        width: 2,
+        height: 1,
+        pts: 37,
+        pixels: vec![0x010203, 0xabcdef],
+    };
+    let address = frame.pixels.as_ptr();
+    let mut update = VideoUpdate::from(frame);
+    assert_eq!(update.display_size()?, (2, 1));
+    assert_eq!(update.frame()?.pixels.as_ptr(), address);
+    assert_eq!(update.frame()?.pixels, [0x010203, 0xabcdef]);
+    assert_eq!(update.pts, 37);
+    Ok(())
+}
+
 use video::Video;
 
 pub type Stereo = [f32; 2];

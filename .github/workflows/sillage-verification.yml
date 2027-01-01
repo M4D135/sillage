@@ -1,0 +1,71 @@
+name: Vérification de Sillage
+
+'on':
+  push:
+    branches:
+      - travail/mesures-31
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  lecteur:
+    name: Lecteur et mires sur ${{ matrix.os }}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-24.04, windows-latest, macos-latest]
+    defaults:
+      run:
+        shell: bash
+    env:
+      CARGO_TARGET_DIR: target
+      RUSTUP_TOOLCHAIN: stable
+    steps:
+      - name: Lire la révision demandée
+        uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
+        with:
+          persist-credentials: false
+
+      - name: Installer les en-têtes ALSA, OpenSSL et X11 sur Ubuntu
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends build-essential pkg-config libasound2-dev libssl-dev libx11-dev libx11-xcb-dev libxcb1-dev libxkbcommon-dev
+
+      - name: Charger les dépendances verrouillées pour la cible native
+        run: |
+          rustc -vV
+          host=$(rustc -vV | sed -n 's/^host: //p' | tr -d '\r')
+          test -n "$host"
+          cargo fetch --locked --target "$host"
+
+      - name: Compiler le lecteur et ses outils hors ligne
+        run: cargo build --locked --offline --release -p sillage --bin sillage --example chambre --example perf --example verification
+
+      # Les suites complètes des codecs nécessitent des flux amont absents du dépôt.
+      # Le lecteur teste les deux décodeurs sur les mires locales, sans ouvrir de fenêtre.
+      - name: Tester le lecteur, les formats et le banc
+        run: cargo test --locked --offline --release -p sillage --lib --bins --tests --example chambre
+
+      - name: Vérifier les noyaux AVC sur données synthétiques
+        run: >-
+          cargo test --locked --offline --release -p rust_h264 --lib --
+          simd::tests:: inter_pred::tests:: reconstruct::tests:: random_slices::
+          cabac::sillage_all_bin_transitions
+
+      - name: Vérifier le binaire sur les cinq mires H.264, HEVC, HLS et DASH
+        run: cargo run --locked --offline --release -p sillage --example verification -- target/release tests
+
+      - name: Tester les analyseurs de traces
+        if: runner.os == 'Linux'
+        run: |
+          python3 -B tools/retards/test_analyser.py
+          python3 -B tools/retards/test_analyser_windows.py
+
+      - name: Recalculer les tableaux et le SVG de la série 31
+        if: runner.os == 'Linux'
+        run: python3 -B tools/comparatif-31.py --check

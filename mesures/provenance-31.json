@@ -1,0 +1,119 @@
+{
+  "revision": "3f5d757c81bf7b375865db3da9fdfdb7dfcc71f0",
+  "code_lecteur_mac": "fe0f42ae8393b59fa32f167c10194edc90dbe2b2",
+  "commentaire": "Révision de compilation selon le journal du profil. Les écarts de sources de codec depuis fe0f42a concernent les tests x86 et leurs imports. Le lecteur intégrable et le candidat mémoire ne sont pas mesurés ici.",
+  "dates": {
+    "memoire": "2026-12-31",
+    "fenetre": "2027-01-01"
+  },
+  "plateforme": "MacBook Air M5 arm64",
+  "environnement_verifie_apres_mesure": {
+    "macOS": "27.2.1",
+    "rustc": "rustc 1.96.1 (31fca3adb 2026-06-26)",
+    "cargo": "cargo 1.96.1 (356927216 2026-06-26)"
+  },
+  "libvlc": "3.0.24",
+  "decodage": "logiciel",
+  "unite_empreintes": "SHA-256",
+  "mac_m5": {
+    "sillage": "ae17063ff5e7eedc27203c495d92cf34181ba46258ccd1697eb987e07face86b",
+    "examples/perf": "0cdb8a06da9fc176f34f26c07a9430069a2b87f2e66b8b17ab8c66d3045dd0c1",
+    "perf-vlc": "b0fa4ea398fd95afb19dc94c9e7c9c2e3b77f176dd175c179adb7dedf8092292",
+    "fenetre-vlc": "cb1328849c0f21e7988bf422c018c481c9c3064a6c07df8b48659c61ab250d31",
+    "perf-chrono": "fbf58e20c436efb2a1b5f2b0631af1a43a359f1623a1c332bfb401738a945230",
+    "fenetre-chrono": "9abc48edc223ec99b946194373ff420b350e52fd71a42d081d018e785b51e2a7",
+    "sondes/libsillagetime_plugin.dylib": "3c2c9b34a43b919ff306668f902ee1e591298f285f139ceb2d7adde8df9ffbb7"
+  },
+  "temoin_serie26": "32338fc3c92ee18aa687d4ce711cbcd900277693539c63c26bf62c145cae26ae",
+  "libvlc_sha256": {
+    "libvlc.5.dylib": "8108065eff0fea4130e7353a39c0f62cd6adb4a1b41a63b5f8f16c51d4ac9e2b",
+    "libvlccore.9.dylib": "720eaa8b2664314f6d027a3934c76020affaecbdfda7e0d335d25658c730241c"
+  },
+  "profil": {
+    "sha256": "78f5dca420af4dc7493ad42df88247552f248f87445c49471735b5f5dfdde9c1",
+    "fonctions_sans_compteurs": {
+      "rust_h264": 35,
+      "rust_h265": 8,
+      "sillage": 36
+    },
+    "empreintes_de_fonctions_modifiees": 0,
+    "apprentissage": {
+      "264-1080.mp4": "98270753026959c8ee18d44c79b088721f84921a9152965fd29734c08ef8ea22",
+      "264-2160.mp4": "836191c2cde5b326eaebd3d791bce3131b198ba5a7619019f3087cf871f5880b",
+      "265-1080.mp4": "2cc66aba86b1c2a0d39395c42c7e79aead35e5e9bb464188dbb2c5a7486a3470",
+      "265-2160.mp4": "4223a4f932cee2e0c0a1b758bfa75d495494512d7e219c40523a7a1015f4605a"
+    }
+  },
+  "releves": {
+    "perf-31.jsonl": "a0e887c53950c7c49a0a8a0b656a08ff8d2bbc1bc6a64b47df666f7a30c8e2db",
+    "fenetre-31.jsonl": "8589dce9acf999e5fd667c72f70438f6035cc95487a9187be02803dfc4203d2a",
+    "retards-31.jsonl": "4d63706455d3af07ad9b52c56958a6f94a91bfa2d6386a903fbc51f7562d5636"
+  },
+  "protocole": {
+    "tools/fenetre.py": "084d7f10687b65dfb6b5bcfbab613452dee4fb15c16d7a5ebe3486f5a000fc71",
+    "tools/comparer-perf.py": "018c4d435d7daaf79d333b4735bbba4a99b44f08a20bdaaf8aaf886877cda5df",
+    "tools/retards/repos.py": "3565ea68805a68f1e937d77c3f3c0fff1f82db1878520a82a4e18093ef5fcc7f",
+    "tools/retards/mesurer.py": "708acbbf76f0d903a856f44e90c3384559b310e51642b6bc0c992de1c9f5410a",
+    "tools/retards/analyser.py": "1a275ff7365f4b744d25ee8f07568f7278fea5f27f6bfeb74740b71c531a841d"
+  },
+  "series": {
+    "video": {
+      "films": {
+        "264-1080.mp4": "13471dd40e9d979ff97313ebf104e77b3049cb0b1b75ae9eee8e45678a107c0f",
+        "264-2160.mp4": "c87dae02de21fa10ea7ad8e5848e9df6e0569b3fa85defc28baae0c3df2d646d",
+        "265-1080.mp4": "3bede03cffda3c6842800a4478b9485f130f5c2a17a90a6822ad6cf55527403c",
+        "265-2160.mp4": "334d757db76218ace63ca162ff76b7e484264f8c667ceb5b083d72089039272f"
+      },
+      "charge_cpu_stabilise_hors_echauffement": {
+        "load_start": [
+          1.83,
+          3.96
+        ],
+        "load_end": [
+          1.82,
+          3.8
+        ]
+      },
+      "charge_fluidite": {
+        "load_start": [
+          1.59,
+          2.75
+        ],
+        "load_end": [
+          1.59,
+          2.82
+        ]
+      },
+      "duels": 12
+    },
+    "son": {
+      "films": {
+        "264-1080.mp4": "c027010b7ecb43732243c64943e0e30f6e535c09fe4032239a8115a88be18a09",
+        "264-2160.mp4": "fac563e4785e0c14f6f79e34c04c921d93cb2bb7a49c6a188318d086bd7e2659",
+        "265-1080.mp4": "4c2afbfab5d425ed8ea40469ce4735a10e77f5ef3c672b55b3c7744104025b06",
+        "265-2160.mp4": "c33b4e7b7032d9a987f83eac418f3284b29cccf24935d3b40328d130af5abfa6"
+      },
+      "charge_cpu_stabilise_hors_echauffement": {
+        "load_start": [
+          2.57,
+          5.25
+        ],
+        "load_end": [
+          2.47,
+          4.46
+        ]
+      },
+      "charge_fluidite": {
+        "load_start": [
+          3.67,
+          4.57
+        ],
+        "load_end": [
+          3.67,
+          4.57
+        ]
+      },
+      "duels": 12
+    }
+  }
+}
