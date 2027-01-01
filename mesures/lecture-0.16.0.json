@@ -102,5 +102,63 @@
         "pertes": 0
       }
     }
+  },
+  "dock_stable": {
+    "release": "v0.3.1",
+    "revision": "c3a7f5c863c5fa8edf6ce7c4ee7890f3e4081783",
+    "sillage": "eebed6d8a7a43e0a1b0e53214b88fc77d124f97f",
+    "vlc": "3.0.21",
+    "archive_sha256": "7f099c1b8960a0920546aae20bbdd1bea406fad581dc30ddba603fc4bbd77d34",
+    "exe_sha256": "0a463f904641a870a17a1cd5c270c374468cd55e013dcaf710b47a2094c045a1",
+    "cible": "x86_64-pc-windows-msvc",
+    "ordre": [
+      "Sillage",
+      "VLC",
+      "VLC",
+      "Sillage"
+    ],
+    "images_par_passage": 175,
+    "mesures": {
+      "264-1080": {
+        "cpu_secondes_arrondies": [
+          2.44,
+          4.08,
+          3.67,
+          2.62
+        ],
+        "ecart_pct": -34.7,
+        "pertes": 0
+      },
+      "264-2160": {
+        "cpu_secondes_arrondies": [
+          9.05,
+          11.55,
+          11.86,
+          9.03
+        ],
+        "ecart_pct": -22.8,
+        "pertes": 0
+      },
+      "265-1080": {
+        "cpu_secondes_arrondies": [
+          2.61,
+          3.55,
+          3.86,
+          2.66
+        ],
+        "ecart_pct": -28.9,
+        "pertes": 0
+      },
+      "265-2160": {
+        "cpu_secondes_arrondies": [
+          9.17,
+          12.78,
+          12.66,
+          9.2
+        ],
+        "ecart_pct": -27.8,
+        "pertes": 0
+      }
+    }
   }
 }

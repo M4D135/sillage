@@ -42,11 +42,14 @@ Médianes de trois exécutions de `sillage check film.mp4` sur Intel Core Ultra 
 
 ### Bibliothèque Sillage dans Dock Player
 
-Le [candidat Windows x64 de Dock](https://github.com/M4D135/Dock-Player/commit/87262d008f54bc331467bdc184baf30c7cc74f3e) intègre `sillage-lecteur` avec la réserve mémoire, sans profil privé de compilation. **Quatre duels gagnés sur quatre, aucune image perdue.** Les deux moteurs reçoivent les mêmes films muets. L’ordre est Sillage, VLC, VLC puis Sillage, sur 175 images chronométrées par passage.
+Le [ZIP Windows x64 de Dock Player 0.3.1](https://github.com/M4D135/Dock-Player/releases/tag/v0.3.1) intègre `sillage-lecteur` de Sillage 0.16.0 avec la réserve mémoire, sans profil privé de compilation. **Quatre duels gagnés sur quatre, aucune image perdue.** Les deux moteurs reçoivent les mêmes films muets sur le même PC. L’ordre est Sillage, VLC, VLC puis Sillage, sur 175 images chronométrées par passage.
 
 | Temps CPU face à VLC 3.0.21 | H.264 1080p | H.264 4K | HEVC 1080p | HEVC 4K |
 | --- | ---: | ---: | ---: | ---: |
-| Windows x64 · Dock `87262d0` | −27,4 % | −21,5 % | −29,9 % | −15,8 % |
+| **Dock Player 0.3.1 · Windows x64** | −34,7 % | −22,8 % | −28,9 % | −27,8 % |
+| [Candidat précédent `87262d0`](https://github.com/M4D135/Dock-Player/commit/87262d008f54bc331467bdc184baf30c7cc74f3e) | −27,4 % | −21,5 % | −29,9 % | −15,8 % |
+
+Les [données des essais](mesures/lecture-0.16.0.json) incluent les empreintes du ZIP et du programme testé, ainsi que les temps CPU de chaque passage de la version publiée. Les écarts sont calculés avant arrondi.
 
 Des essais distincts avec optimisation guidée par profil ont gagné **12 duels 4K sur 12** sans perte. Sur le PC Windows, les trois duels H.264 cumulent 28,4 % de CPU en moins et les trois HEVC 26,9 % de moins. Sous Linux x86-64-v3 en machine virtuelle, les six duels HEVC cumulent 12,3 % de moins. Le moteur a aussi remis les 1 000 images d’une boucle de 40 s. Ces chiffres concernent les configurations expérimentales et ne préjugent pas des performances sur un PC Linux physique.
 
