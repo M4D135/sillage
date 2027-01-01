@@ -229,12 +229,13 @@ fn readable(kind: TrackKind, params: Option<&CodecParameters>, wide: bool) -> Re
 /// cette date pour le son. Rend la date du premier paquet utile à la vidéo.
 pub(crate) fn seek_matroska(
     origin: &dyn Origin,
-    reader: &mut dyn FormatReader,
+    reader: &mut Box<dyn FormatReader>,
     track: &Track,
     kind: TrackType,
     start: i64,
 ) -> Result<Option<i64>> {
-    let index = Matroska::read(&mut *origin.open()?)?;
+    let mut source = origin.open()?;
+    let index = Matroska::read(&mut *source)?;
     let base = track.time_base.context("Base de temps absente")?;
     let ticks = |us: i64| {
         i128::from(us) * i128::from(base.denom.get()) / (i128::from(base.numer.get()) * 1_000_000)
@@ -260,6 +261,25 @@ pub(crate) fn seek_matroska(
     if to == 0 {
         return Ok(None);
     }
+    if let Some((offset, mut cues)) = index.cue_body {
+        // Symphonia 0.6.1 utilise CueTime comme origine du groupe si un
+        // CueRelativePosition saute son Timestamp. Une piste audio placée
+        // avant l’image clé décale alors les deux horloges. Garder la position
+        // du groupe et laisser le lecteur en lire la véritable origine.
+        if hide_relative(&mut cues, &[0xbb, 0xb7, 0xf0])? {
+            use crate::{Hint, MediaSourceStream};
+            let view = crate::timing::MovieView::region(source, offset, cues)?;
+            let stream = MediaSourceStream::new(Box::new(view), Default::default());
+            let mut hint = Hint::new();
+            hint.with_extension("mkv");
+            *reader = symphonia::default::get_probe().probe(
+                &hint,
+                stream,
+                Default::default(),
+                Default::default(),
+            )?;
+        }
+    }
     reader.seek(
         SeekMode::Accurate,
         SeekTo::Timestamp {
@@ -268,6 +288,27 @@ pub(crate) fn seek_matroska(
         },
     )?;
     Ok(video.then_some(to))
+}
+
+/// Dans la seule vue de lecture, remplacer les identifiants F0 par Void.
+/// Les tailles, les positions des groupes et les blocs audio et vidéo restent intacts.
+fn hide_relative(mut data: &mut [u8], path: &[u32]) -> Result<bool> {
+    let mut changed = false;
+    while !data.is_empty() {
+        let (id, size, head) = element(data)?;
+        let len = usize::try_from(size.context("Longueur de repère inconnue")?)?;
+        ensure!(len <= data.len() - head, "Repère tronqué");
+        if id == path[0] {
+            if path.len() == 1 {
+                data[0] = 0xec;
+                changed = true;
+            } else {
+                changed |= hide_relative(&mut data[head..head + len], &path[1..])?;
+            }
+        }
+        data = &mut data[head + len..];
+    }
+    Ok(changed)
 }
 
 const MAX_ELEMENT: u64 = 64 * 1024 * 1024;
@@ -345,6 +386,7 @@ struct Matroska {
     scale: u64,
     duration: Option<f64>,
     cues: Vec<(u64, u32)>,
+    cue_body: Option<(u64, Vec<u8>)>,
 }
 
 impl Matroska {
@@ -374,6 +416,7 @@ impl Matroska {
             scale: 1_000_000,
             duration: None,
             cues: Vec::new(),
+            cue_body: None,
         };
         let mut later = Vec::new();
         let mut seen = Vec::new();
@@ -442,7 +485,10 @@ impl Matroska {
                         }
                     }
                 }
-                CUES => file.cues(&body)?,
+                CUES => {
+                    file.cues(&body)?;
+                    file.cue_body = Some((at + len as u64, body));
+                }
                 _ => chapters(&body)?,
             }
         }

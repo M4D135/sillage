@@ -774,7 +774,7 @@ impl Input {
         // Sans ce repère, une reprise décoderait le film depuis son début.
         let mut entry = None;
         if format == FORMAT_ID_MKV && start > 0 {
-            entry = tracks::seek_matroska(origin, &mut *reader, &track, kind, start)?;
+            entry = tracks::seek_matroska(origin, &mut reader, &track, kind, start)?;
         }
         let duration_us = time.duration_us.or_else(|| {
             let t = track.time_base?;

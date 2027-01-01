@@ -103,6 +103,23 @@ pub struct MovieView {
 }
 
 impl MovieView {
+    /// Ne substitue que les métadonnées validées, à taille constante.
+    pub(crate) fn region(
+        mut file: Box<dyn MediaSource>,
+        offset: u64,
+        replacement: Vec<u8>,
+    ) -> Result<Self> {
+        offset
+            .checked_add(replacement.len() as u64)
+            .context("Zone de métadonnées hors limites")?;
+        file.rewind()?;
+        Ok(Self {
+            file,
+            offset,
+            replacement,
+        })
+    }
+
     pub fn x265(mut file: Box<dyn MediaSource>) -> Result<Self> {
         let (base, moov) = movie(&mut *file)?;
         file.rewind()?;

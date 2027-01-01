@@ -50,3 +50,54 @@ fn flac_51_and_71_keep_every_speaker_and_refuse_invalid_buses() {
         );
     }
 }
+
+// Le groupe Matroska commence avec de l’audio avant l’image clé. Son horloge
+// diffère de CueTime et CueRelativePosition pointe au-delà de Timestamp.
+#[test]
+fn matroska_seek_matches_the_continuous_picture_in_two_groups() {
+    let file = LocalFile("tests/media/repere.mkv");
+    let (media, width) = Inventory::read_for_tv(&file).unwrap();
+    assert_eq!(width, 6);
+    let id = media.playable().unwrap();
+    let decode = |start: i64| {
+        let mut frames = Vec::new();
+        Input::seekable(&file, TrackKind::Video, id, start)
+            .unwrap()
+            .unwrap()
+            .pictures(|pic| {
+                let mut px = vec![0; pic.width() * pic.height()];
+                pic.write_rgba(&mut px)?;
+                frames.push((start + pic.pts, px));
+                Ok(start == 0 || frames.len() < 3)
+            })
+            .unwrap();
+        frames
+    };
+    let all = decode(0);
+    for start in [1_100_000, 2_100_000] {
+        let seek = decode(start);
+        assert_eq!(seek.len(), 3);
+        assert!((seek[0].0 - start).abs() < 42_000);
+        for (ts, frame) in seek {
+            let at = all.iter().find(|f| f.0 == ts).expect("date connue");
+            assert!(at.1 == frame, "image différente à {ts}");
+        }
+        let audio = media.choice(TrackKind::Audio).unwrap().id;
+        let mut pcm = Vec::new();
+        Input::seekable(&file, TrackKind::Audio, audio, start)
+            .unwrap()
+            .unwrap()
+            .audio_bus::<8>(6, |_, samples| {
+                pcm.extend_from_slice(samples);
+                Ok(pcm.len() < 4800)
+            })
+            .unwrap();
+        for lane in 0..6 {
+            let first = pcm.iter().position(|f| f[lane] > 0.05).unwrap();
+            assert!(
+                first.abs_diff(240 + lane * 480) <= 48,
+                "voie {lane}, échantillon {first}"
+            );
+        }
+    }
+}
