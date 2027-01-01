@@ -173,7 +173,11 @@ Pour HLS, fournir une liste locale `.m3u8` ou l’URL HTTP(S) explicite d’une 
 
 `check` indique les horodatages en microsecondes. Dans `transport`, les compteurs portent sur la portion parcourue par segment. `start_byte` indique la position d’ouverture, `pcr_us` l’intervalle entre le premier et le dernier PCR de la dernière période continue. `hls.decisions` donne le débit de la variante retenue, le débit de lecture mesuré, les replis et les coupures signalées.
 
-Les identifiants de piste proviennent de `probe`. L’extraction PPM prend la première image à partir du temps fourni en millisecondes. Les exports utilisent un fichier temporaire voisin et refusent de remplacer une destination existante. Avec `cargo build --release --no-default-features --locked`, la sonde, les contrôles et les exports restent disponibles sans la sortie de bureau.
+Les identifiants de piste proviennent de `probe`. L’extraction PPM prend la première image à partir du temps fourni en millisecondes. Les exports utilisent un fichier temporaire voisin et refusent de remplacer une destination existante. Avec `cargo build --release --no-default-features --locked`, la sonde, les contrôles et les exports restent disponibles sans la sortie de bureau. Cette version lit les listes HLS locales. Ajouter `--features network` pour les listes HTTP(S).
+
+## Dans une autre application
+
+Le [moteur intégrable](lecteur/README.md) fournit les images et le son à une application qui a sa propre fenêtre. Il refuse avec un motif ce que Sillage ne rend pas fidèlement, pour laisser la place à un autre lecteur.
 
 ## Périmètre effectivement essayé
 

@@ -1,3 +1,4 @@
+use crate::rgba::{self, Chroma};
 use anyhow::{Context, Result, anyhow, bail, ensure};
 use rust_h264::{decoder::OrderedDecoder, threading::ThreadedDecoder};
 use rust_h265::decoder::Decoder as H265Decoder;
@@ -90,15 +91,7 @@ fn rows(y: &[u8], next: &[u8], cb: &[u8], cr: &[u8], top: &mut [u32], bot: &mut 
 
 #[cfg(test)]
 fn convert(pts: i64, w: usize, h: usize, y: &[u8], u: &[u8], v: &[u8]) -> Result<Frame> {
-    Picture {
-        pts,
-        width: w,
-        height: h,
-        y: y.into(),
-        u: u.into(),
-        v: v.into(),
-    }
-    .render(Vec::new(), None)
+    Picture::planar(pts, w, h, [y.into(), u.into(), v.into()]).render(Vec::new(), None)
 }
 
 // Regrouper les pixels pairs et impairs pour calculer chaque chroma une seule fois.
@@ -300,15 +293,31 @@ fn pixel(y: u8, u: u8, v: u8) -> u32 {
     (channel(c + 409 * e) << 16) | (channel(c - 100 * d - 208 * e) << 8) | channel(c + 516 * d)
 }
 
+/// Deux lignes de seize points, chacune en 0x00RRGGBB.
+#[cfg(not(target_arch = "aarch64"))]
+pub(crate) fn two_lines(luma: [[u8; 16]; 2], u: [u8; 8], v: [u8; 8]) -> [[u32; 16]; 2] {
+    let [a, b] = luma;
+    let mut out = [[0; 16]; 2];
+    let [top, bottom] = &mut out;
+    rows(&a, &b, &u, &v, top, bottom);
+    out
+}
+
+/// Image 4:2:0 à huit bits et sa date en microsecondes.
 // L'ordre de présentation et les sauts se décident sur les PTS. Ne
 // conserver en attente que les plans 4:2:0 déjà fournis par les décodeurs.
-pub(crate) struct Picture {
+pub struct Picture {
     pub pts: i64,
+    /// Échelle des échantillons, suivie par [`Picture::write_rgba`] seulement.
+    pub(crate) full_range: bool,
     width: usize,
     height: usize,
     y: Vec<u8>,
     u: Vec<u8>,
     v: Vec<u8>,
+    /// Image gardée par le système. Les trois plans sont alors vides.
+    #[cfg(all(feature = "materiel", target_os = "macos"))]
+    chip: Option<crate::hardware::Buffer>,
 }
 // Compare 64×2 pixels at a time, transfer only the changed 16×2 groups.
 struct Tile {
@@ -351,6 +360,11 @@ impl Prepared {
     #[cfg(feature = "desktop")]
     pub(crate) fn full(&self) -> Option<&Picture> {
         self.full.as_deref()
+    }
+
+    /// L’image entière, si elle a été préparée sans comparaison.
+    pub(crate) fn into_full(self) -> Option<Picture> {
+        Arc::into_inner(self.full?)
     }
 
     #[cfg(all(feature = "desktop", target_os = "macos"))]
@@ -637,22 +651,118 @@ impl Picture {
 }
 
 impl Picture {
-    pub fn bytes(&self) -> usize {
+    /// Image de trois plans, en échelle réduite.
+    fn planar(pts: i64, width: usize, height: usize, [y, u, v]: [Vec<u8>; 3]) -> Self {
+        Self {
+            pts,
+            full_range: false,
+            width,
+            height,
+            y,
+            u,
+            v,
+            #[cfg(all(feature = "materiel", target_os = "macos"))]
+            chip: None,
+        }
+    }
+
+    /// Image que le système garde dans sa mémoire.
+    #[cfg(all(feature = "materiel", target_os = "macos"))]
+    pub(crate) fn from_chip(
+        pts: i64,
+        width: usize,
+        height: usize,
+        image: crate::hardware::Buffer,
+    ) -> Self {
+        Self {
+            pts,
+            full_range: false,
+            width,
+            height,
+            y: Vec::new(),
+            u: Vec::new(),
+            v: Vec::new(),
+            chip: Some(image),
+        }
+    }
+
+    /// Vrai si l’image vient de la puce vidéo.
+    pub fn from_hardware(&self) -> bool {
+        #[cfg(all(feature = "materiel", target_os = "macos"))]
+        if self.chip.is_some() {
+            return true;
+        }
+        false
+    }
+
+    pub(crate) fn bytes(&self) -> usize {
         self.y.len() + self.u.len() + self.v.len()
     }
 
-    pub fn render(&self, mut pixels: Vec<u32>, previous: Option<&Self>) -> Result<Frame> {
+    pub fn width(&self) -> usize {
+        self.width
+    }
+
+    pub fn height(&self) -> usize {
+        self.height
+    }
+
+    /// Largeur et hauteur, une fois les plans contrôlés.
+    fn geometry(&self) -> Result<(usize, usize)> {
         let (w, h) = (self.width, self.height);
         ensure!(
             w > 0 && h > 0 && w <= 8192 && h <= 8192,
             "géométrie invalide"
         );
-        let cw = w.div_ceil(2);
-        let chroma = cw * h.div_ceil(2);
+        let chroma = w.div_ceil(2) * h.div_ceil(2);
         ensure!(
             self.y.len() == w * h && self.u.len() == chroma && self.v.len() == chroma,
             "plans YUV incomplets"
         );
+        Ok((w, h))
+    }
+
+    /// Remplit une texture, quatre octets R, V, B et 255 par pixel. `out`
+    /// couvre toute l’image, sans remplissage entre les lignes.
+    pub fn write_rgba(&self, out: &mut [u32]) -> Result<()> {
+        #[cfg(all(feature = "materiel", target_os = "macos"))]
+        if let Some(image) = &self.chip {
+            let (w, h) = (self.width, self.height);
+            ensure!(out.len() == w * h, "Texture de taille différente");
+            return image.read(w, h, |luma, chroma| {
+                let cw = w.div_ceil(2) * 2;
+                for (pair, dst) in out.chunks_mut(2 * w).enumerate() {
+                    let (top, bot) = dst.split_at_mut(w);
+                    let next = luma.row((2 * pair + 1).min(h - 1), w);
+                    rgba::pair(
+                        [luma.row(2 * pair, w), &next[..bot.len()]],
+                        Chroma::Mixed(chroma.row(pair, cw)),
+                        [top, bot],
+                        self.full_range,
+                    );
+                }
+            });
+        }
+        let (w, h) = self.geometry()?;
+        ensure!(out.len() == w * h, "Texture de taille différente");
+        let cw = w.div_ceil(2);
+        for (pair, dst) in out.chunks_mut(2 * w).enumerate() {
+            let (top, bot) = dst.split_at_mut(w);
+            let luma = &self.y[pair * 2 * w..][..w + bot.len()];
+            let chroma = Chroma::Planes(&self.u[pair * cw..][..cw], &self.v[pair * cw..][..cw]);
+            rgba::pair(
+                [&luma[..w], &luma[w..]],
+                chroma,
+                [top, bot],
+                self.full_range,
+            );
+        }
+        Ok(())
+    }
+
+    pub(crate) fn render(&self, mut pixels: Vec<u32>, previous: Option<&Self>) -> Result<Frame> {
+        let (w, h) = self.geometry()?;
+        let cw = w.div_ceil(2);
         let prev = previous.filter(|p| p.width == w && p.height == h && pixels.len() == w * h);
         pixels.resize(w * h, 0);
         // Une seule image antérieure, jamais de hachage ni de comparaison approchée.
@@ -704,14 +814,12 @@ fn avc((f, pts): (rust_h264::decoder::Frame, i64)) -> Result<Picture> {
         f.bit_depth == 8 && f.chroma_format == rust_h264::decoder::ChromaFormat::Yuv420,
         "AVC hors 8 bits 4:2:0"
     );
-    Ok(Picture {
+    Ok(Picture::planar(
         pts,
-        width: f.width as usize,
-        height: f.height as usize,
-        y: f.y,
-        u: f.u,
-        v: f.v,
-    })
+        f.width as usize,
+        f.height as usize,
+        [f.y, f.u, f.v],
+    ))
 }
 
 fn should_queue_hevc_pts(is_rasl: bool, pts: i64, first: &mut Option<i64>) -> bool {
@@ -733,17 +841,15 @@ fn hevc(f: rust_h265::Frame, queue: &mut VecDeque<i64>) -> Result<Picture> {
     let (U8(y), U8(u), U8(v)) = (f.y, f.u, f.v) else {
         bail!("Plan HEVC hors 8 bits")
     };
-    Ok(Picture {
+    Ok(Picture::planar(
         pts,
-        width: f.width as usize,
-        height: f.height as usize,
-        y,
-        u,
-        v,
-    })
+        f.width as usize,
+        f.height as usize,
+        [y, u, v],
+    ))
 }
 
-fn take_nal<'a>(data: &mut &'a [u8], width: usize) -> Result<&'a [u8]> {
+pub(crate) fn take_nal<'a>(data: &mut &'a [u8], width: usize) -> Result<&'a [u8]> {
     ensure!(matches!(width, 1 | 2 | 4), "Préfixe NAL non pris en charge");
     let (size, rest) = data
         .split_at_checked(width)
@@ -760,8 +866,157 @@ fn take_nal<'a>(data: &mut &'a [u8], width: usize) -> Result<&'a [u8]> {
 // Sur macOS les fils créés par le décodeur ne conservent pas la classe
 // de service du fil qui les lance. La rétablir une fois par fil vidéo.
 fn picture_worker() {
-    #[cfg(all(feature = "desktop", target_os = "macos"))]
+    #[cfg(all(feature = "cadence", target_os = "macos"))]
     crate::apple_clock::video_worker();
+}
+
+/// Échelle des échantillons annoncée par les SPS lus jusqu’ici, vraie si elle
+/// est pleine. Une image en attente ne porte pas la sienne. Un changement en
+/// cours de lecture est donc refusé.
+#[derive(Default)]
+pub(crate) struct Range(Option<bool>);
+
+impl Range {
+    pub fn is_full(&self) -> bool {
+        self.0 == Some(true)
+    }
+
+    pub fn join(&mut self, other: Self) -> Result<()> {
+        other.0.map_or(Ok(()), |full| self.agree(full))
+    }
+
+    fn agree(&mut self, full: bool) -> Result<()> {
+        ensure!(
+            self.0.replace(full).is_none_or(|old| old == full),
+            "Échelle vidéo variable"
+        );
+        Ok(())
+    }
+}
+
+// La restitution applique une matrice unique, comme la sortie RV32 de VLC.
+// Elle n’entrelace ni ne désentrelace.
+pub(crate) fn admit_avc(sps: &rust_h264::sps::Sps, range: &mut Range) -> Result<()> {
+    ensure!(sps.frame_mbs_only_flag, "Vidéo entrelacée");
+    ensure!(
+        sps.chroma_format_idc == 1
+            && sps.bit_depth_luma_minus8 == 0
+            && sps.bit_depth_chroma_minus8 == 0,
+        "Vidéo hors 8 bits 4:2:0"
+    );
+    range.agree(sps.video_full_range_flag)
+}
+
+pub(crate) fn admit_hevc(nal: &rust_h265::NalUnit<'_>, range: &mut Range) -> Result<()> {
+    if nal.nal_unit_type != rust_h265::NalUnitType::Sps || nal.nuh_layer_id > 0 {
+        return Ok(());
+    }
+    let sps = rust_h265::parse_sps_info(nal)?;
+    ensure!(!sps.signal.fields, "Vidéo entrelacée");
+    ensure!(
+        sps.chroma_format_idc == 1 && sps.bit_depth_luma == 8 && sps.bit_depth_chroma == 8,
+        "Vidéo hors 8 bits 4:2:0"
+    );
+    range.agree(sps.signal.full_range)
+}
+
+/// Refuse avant de décoder ce que la restitution rendrait mal, d’après la
+/// configuration d’un fichier.
+pub(crate) fn admit_config(hevc: bool, config: &[u8]) -> Result<Range> {
+    let mut range = Range::default();
+    if hevc {
+        for nal in &hvcc(config)? {
+            admit_hevc(nal, &mut range)?;
+        }
+        return Ok(range);
+    }
+    let cfg =
+        rust_h264::nal::parse_avcc_config(config).map_err(|e| anyhow!("avcC invalide {e}"))?;
+    for nal in &cfg.sps_nals {
+        let sps = rust_h264::sps::parse_sps(&nal.rbsp).map_err(|e| anyhow!("SPS illisible {e}"))?;
+        admit_avc(&sps, &mut range)?;
+    }
+    Ok(range)
+}
+
+/// Examine ce qui précède l’image d’un accès. Vrai si des sous-titres CEA y
+/// voyagent. `width` est la longueur des préfixes, nulle en Annex B.
+pub(crate) fn admit_access(
+    hevc: bool,
+    width: usize,
+    data: &[u8],
+    range: &mut Range,
+) -> Result<bool> {
+    let mut rest = data;
+    let mut captions = false;
+    while !rest.is_empty() {
+        let nal = if width > 0 {
+            take_nal(&mut rest, width)?
+        } else {
+            let mark = |b: &[u8]| b.windows(3).position(|w| w == [0, 0, 1]);
+            let Some(at) = mark(rest) else { break };
+            rest = &rest[at + 3..];
+            // Une image finit l’examen. Ne pas chercher sa fin.
+            let end = match rest.first() {
+                Some(&b) if vcl(hevc, b) => rest.len(),
+                _ => mark(rest).unwrap_or(rest.len()),
+            };
+            let (nal, next) = rest.split_at(end);
+            rest = next;
+            nal
+        };
+        let Some(&head) = nal.first() else { continue };
+        if vcl(hevc, head) {
+            break;
+        }
+        match (hevc, if hevc { head >> 1 & 63 } else { head & 31 }) {
+            (false, 7) | (true, 33) => {
+                // Un NAL Annex B peut finir par des zéros de bourrage.
+                let end = nal.iter().rposition(|&b| b != 0).map_or(0, |i| i + 1);
+                if hevc {
+                    let nal = rust_h265::parse_nal(&nal[..end]).context("SPS illisible")?;
+                    admit_hevc(&nal, range)?;
+                } else {
+                    let framed = [&[0, 0, 1], &nal[..end]].concat();
+                    for nal in rust_h264::nal::parse_annex_b(&framed) {
+                        let sps = rust_h264::sps::parse_sps(&nal.rbsp)
+                            .map_err(|e| anyhow!("SPS illisible {e}"))?;
+                        admit_avc(&sps, range)?;
+                    }
+                }
+            }
+            (false, 6) | (true, 39) => {
+                captions |= nal.windows(5).any(|w| w == b"GA94\x03");
+            }
+            _ => {}
+        }
+    }
+    Ok(captions)
+}
+
+fn vcl(hevc: bool, head: u8) -> bool {
+    if hevc {
+        head & 0x40 == 0
+    } else {
+        matches!(head & 31, 1..=5)
+    }
+}
+
+pub(crate) fn hvcc(config: &[u8]) -> Result<Vec<rust_h265::NalUnit<'_>>> {
+    ensure!(config.len() >= 23 && config[0] == 1, "hvcC invalide");
+    let mut data = &config[23..];
+    let mut nals = Vec::new();
+    for _ in 0..config[22] {
+        let (head, rest) = data.split_at_checked(3).context("Tableau hvcC tronqué")?;
+        data = rest;
+        for _ in 0..u16::from_be_bytes([head[1], head[2]]) {
+            let nal = rust_h265::parse_nal(take_nal(&mut data, 2)?).context("NAL hvcC invalide")?;
+            ensure!(!nal.nal_unit_type.is_vcl(), "Image dans hvcC");
+            nals.push(nal);
+        }
+    }
+    ensure!(data.is_empty(), "Fin hvcC invalide");
+    Ok(nals)
 }
 
 pub(crate) enum AvcDecoder {
@@ -828,6 +1083,8 @@ impl AvcDecoder {
 pub(crate) enum Video {
     Avc(AvcDecoder, usize, Option<usize>),
     Hevc(Box<H265Decoder>, usize, VecDeque<i64>, Option<i64>),
+    #[cfg(all(feature = "materiel", target_os = "macos"))]
+    Chip(Box<crate::hardware::Chip>),
 }
 
 // En cas de signalisation absente ou illisible, garder la marge historique.
@@ -844,11 +1101,40 @@ fn avc_depth(nal: &rust_h264::nal::NalUnit<'_>, depth: &mut Option<usize>) {
 }
 
 impl Video {
+    /// Longueur des préfixes de NAL, nulle en Annex B.
+    pub fn prefix(&self) -> usize {
+        match self {
+            Self::Avc(_, width, _) | Self::Hevc(_, width, ..) => *width,
+            #[cfg(all(feature = "materiel", target_os = "macos"))]
+            Self::Chip(chip) => chip.prefix(),
+        }
+    }
+
+    pub fn is_hevc(&self) -> bool {
+        match self {
+            Self::Avc(..) => false,
+            Self::Hevc(..) => true,
+            #[cfg(all(feature = "materiel", target_os = "macos"))]
+            Self::Chip(chip) => chip.hevc(),
+        }
+    }
+
+    /// Vrai tant que la puce vidéo décode.
+    pub fn on_chip(&self) -> bool {
+        match self {
+            Self::Avc(..) | Self::Hevc(..) => false,
+            #[cfg(all(feature = "materiel", target_os = "macos"))]
+            Self::Chip(chip) => chip.active(),
+        }
+    }
+
     pub fn hold(&self) -> usize {
         match self {
             Self::Avc(_, _, depth) => depth.unwrap_or(16),
             // La file de sortie HEVC assure déjà le réordonnancement du SPS.
             Self::Hevc(..) => 0,
+            #[cfg(all(feature = "materiel", target_os = "macos"))]
+            Self::Chip(chip) => chip.hold(),
         }
     }
 
@@ -867,25 +1153,16 @@ impl Video {
 
     pub fn new(is_hevc: bool, config: &[u8], workers: usize) -> Result<Self> {
         if is_hevc {
-            ensure!(config.len() >= 23 && config[0] == 1, "hvcC invalide");
+            let nals = hvcc(config)?;
             let mut d = Box::new(
                 H265Decoder::new()
                     .with_display_order()
                     .with_threads(workers)
                     .with_worker_init(picture_worker),
             );
-            let mut data = &config[23..];
-            for _ in 0..config[22] {
-                let (head, rest) = data.split_at_checked(3).context("Tableau hvcC tronqué")?;
-                data = rest;
-                for _ in 0..u16::from_be_bytes([head[1], head[2]]) {
-                    let nal = rust_h265::parse_nal(take_nal(&mut data, 2)?)
-                        .context("NAL hvcC invalide")?;
-                    ensure!(!nal.nal_unit_type.is_vcl(), "Image dans hvcC");
-                    d.decode_nal(&nal).context("Paramètres HEVC")?;
-                }
+            for nal in &nals {
+                d.decode_nal(nal).context("Paramètres HEVC")?;
             }
-            ensure!(data.is_empty(), "Fin hvcC invalide");
             Ok(Self::Hevc(
                 d,
                 (config[21] & 3) as usize + 1,
@@ -924,6 +1201,8 @@ impl Video {
         ensure!(!data.is_empty(), "Paquet vidéo vide");
         let mut out = Vec::new();
         match self {
+            #[cfg(all(feature = "materiel", target_os = "macos"))]
+            Self::Chip(chip) => return chip.push(pts, data),
             Self::Avc(d, ls, depth) => {
                 let nals = if *ls == 0 {
                     let ns = rust_h264::nal::parse_annex_b(data);
@@ -1011,6 +1290,8 @@ impl Video {
 
     pub fn finish(&mut self) -> Result<Vec<Picture>> {
         match self {
+            #[cfg(all(feature = "materiel", target_os = "macos"))]
+            Self::Chip(chip) => chip.finish(),
             Self::Avc(d, _, _) => d.finish(),
             Self::Hevc(d, _, q, _) => {
                 let mut out = Vec::new();
@@ -1141,13 +1422,17 @@ mod tests {
 
     #[test]
     fn borrowed_video_updates_every_plane_and_recovers_on_resize() {
-        let pic = |w: usize, h: usize| Picture {
-            pts: 0,
-            width: w,
-            height: h,
-            y: vec![105; w * h],
-            u: vec![128; w.div_ceil(2) * h.div_ceil(2)],
-            v: vec![128; w.div_ceil(2) * h.div_ceil(2)],
+        let pic = |w: usize, h: usize| {
+            Picture::planar(
+                0,
+                w,
+                h,
+                [
+                    vec![105; w * h],
+                    vec![128; w.div_ceil(2) * h.div_ceil(2)],
+                    vec![128; w.div_ceil(2) * h.div_ceil(2)],
+                ],
+            )
         };
         let mut old = pic(259, 7);
         let mut pixels = old.render(vec![], None).unwrap().pixels;
@@ -1179,14 +1464,12 @@ mod tests {
         for fallback in [false, true] {
             let mut last = None;
             for (i, fill) in [36, 211, 211, 211].into_iter().enumerate() {
-                let mut p = Picture {
-                    pts: i as i64,
-                    width: 256,
-                    height: 256,
-                    y: vec![fill; 65536],
-                    u: vec![142; 16384],
-                    v: vec![112; 16384],
-                };
+                let mut p = Picture::planar(
+                    i as i64,
+                    256,
+                    256,
+                    [vec![fill; 65536], vec![142; 16384], vec![112; 16384]],
+                );
                 if i == 2 {
                     p.v[16383] = 88;
                     p.y[0] = 70;
@@ -1215,14 +1498,12 @@ mod tests {
         let mut history = History::default();
         let mut pixels = vec![];
         for (i, fill) in [36, 211, 211, 211].into_iter().enumerate() {
-            let mut p = Picture {
-                pts: i as i64,
-                width: 256,
-                height: 256,
-                y: vec![fill; 65536],
-                u: vec![142; 16384],
-                v: vec![112; 16384],
-            };
+            let mut p = Picture::planar(
+                i as i64,
+                256,
+                256,
+                [vec![fill; 65536], vec![142; 16384], vec![112; 16384]],
+            );
             if i == 2 {
                 p.v[16383] = 88;
                 p.y[0] = 70;
@@ -1238,14 +1519,7 @@ mod tests {
 
     #[test]
     fn tile_must_compare_all_samples() {
-        let pic = || Picture {
-            pts: 0,
-            width: 64,
-            height: 2,
-            y: vec![0; 128],
-            u: vec![129; 32],
-            v: vec![255; 32],
-        };
+        let pic = || Picture::planar(0, 64, 2, [vec![0; 128], vec![129; 32], vec![255; 32]]);
         let previous = pic();
         let mut current = pic();
         assert_eq!(changes64(&previous, &current, 0, 64, 0), 0);
@@ -1268,13 +1542,17 @@ mod tests {
         let (w, h) = (192, 46);
         let mut previous = History::default();
         let mut mask = Vec::new();
-        let image = |width: usize| Picture {
-            pts: 0,
-            width,
-            height: h,
-            y: vec![0; width * h],
-            u: vec![128; width * h / 4],
-            v: vec![128; width * h / 4],
+        let image = |width: usize| {
+            Picture::planar(
+                0,
+                width,
+                h,
+                [
+                    vec![0; width * h],
+                    vec![128; width * h / 4],
+                    vec![128; width * h / 4],
+                ],
+            )
         };
         let first = Prepared::from_picture(image(w), &mut previous, true);
         assert!(first.mark_changes(&mut mask).is_none());
@@ -1294,14 +1572,16 @@ mod tests {
         let mut old = History::default();
         let mut pixels = Vec::new();
         for n in 0..12 {
-            let mut p = Picture {
-                pts: n,
-                width: 256,
-                height: 64,
-                y: vec![if n == 4 { 220 } else { 40 }; 256 * 64],
-                u: vec![128; 128 * 32],
-                v: vec![128; 128 * 32],
-            };
+            let mut p = Picture::planar(
+                n,
+                256,
+                64,
+                [
+                    vec![if n == 4 { 220 } else { 40 }; 256 * 64],
+                    vec![128; 128 * 32],
+                    vec![128; 128 * 32],
+                ],
+            );
             match n {
                 1 => p.y[63] += 5,
                 2 => p.u[4095] += 12,
@@ -1324,14 +1604,12 @@ mod tests {
         let mut pixels = vec![];
         for frame in 0..127 {
             let w = if frame < 60 { 192 } else { 320 };
-            let mut p = Picture {
-                pts: frame,
-                width: w,
-                height: 20,
-                y: vec![0; 20 * w],
-                u: vec![128; 5 * w],
-                v: vec![128; 5 * w],
-            };
+            let mut p = Picture::planar(
+                frame,
+                w,
+                20,
+                [vec![0; 20 * w], vec![128; 5 * w], vec![128; 5 * w]],
+            );
             if frame % 17 == 0 {
                 p.y.fill(241);
             }
@@ -1350,6 +1628,164 @@ mod tests {
             let current = update.render(pixels).unwrap();
             assert_eq!(current, expected);
             pixels = current.pixels;
+        }
+    }
+
+    #[test]
+    fn full_range_texture_follows_the_reference_matrix() {
+        let samples: Vec<u8> = (0..=255).step_by(15).collect();
+        for &u in &samples {
+            for &v in &samples {
+                // Largeur et hauteur impaires, bords compris.
+                let (w, h) = (samples.len() - 1, 3);
+                let chroma = w.div_ceil(2) * 2;
+                let planes = [samples[..w].repeat(h), vec![u; chroma], vec![v; chroma]];
+                let mut p = Picture::planar(0, w, h, planes);
+                p.full_range = true;
+                let mut out = vec![0; w * h];
+                p.write_rgba(&mut out).unwrap();
+                for (i, pixel) in out.iter().enumerate() {
+                    let y = f64::from(samples[i % w]);
+                    let (d, e) = (f64::from(u) - 128.0, f64::from(v) - 128.0);
+                    let expected = [
+                        y + 1.402 * e,
+                        y - 0.344_136 * d - 0.714_136 * e,
+                        y + 1.772 * d,
+                    ];
+                    let [r, g, b, a] = pixel.to_ne_bytes();
+                    assert_eq!(a, 255);
+                    for (got, want) in [r, g, b].into_iter().zip(expected) {
+                        let gap = f64::from(got) - want.clamp(0.0, 255.0);
+                        assert!(gap.abs() <= 1.0, "{y} {u} {v} {gap}");
+                    }
+                }
+            }
+        }
+    }
+
+    /// Bits d’un jeu de paramètres, puis NAL avec ses octets d’échappement.
+    #[derive(Default)]
+    struct Bits(Vec<bool>);
+
+    impl Bits {
+        fn u(&mut self, count: u32, value: u32) -> &mut Self {
+            self.0.extend((0..count).rev().map(|i| value >> i & 1 == 1));
+            self
+        }
+
+        fn ue(&mut self, value: u32) -> &mut Self {
+            let bits = (value + 1).ilog2();
+            self.u(bits, 0).u(bits + 1, value + 1)
+        }
+
+        fn nal(&mut self, header: &[u8]) -> Vec<u8> {
+            self.u(1, 1);
+            while !self.0.len().is_multiple_of(8) {
+                self.u(1, 0);
+            }
+            let mut out = header.to_vec();
+            for byte in self.0.chunks(8) {
+                let byte = byte.iter().fold(0, |v, &b| v << 1 | u8::from(b));
+                if out.ends_with(&[0, 0]) && byte <= 3 {
+                    out.push(3);
+                }
+                out.push(byte);
+            }
+            out
+        }
+    }
+
+    fn avc_sps(frames: bool, full: bool) -> Vec<u8> {
+        let mut b = Bits::default();
+        b.u(8, 66).u(8, 0).u(8, 30);
+        b.ue(0).ue(0).ue(2).ue(1).u(1, 0).ue(9).ue(5);
+        b.u(1, frames.into());
+        if !frames {
+            b.u(1, 0);
+        }
+        // Prédiction directe, pas de recadrage, VUI réduite à l’échelle.
+        b.u(1, 1).u(1, 0).u(1, 1);
+        b.u(1, 0).u(1, 0).u(1, 1).u(3, 5).u(1, full.into()).u(1, 0);
+        b.u(1, 0).u(1, 0).u(1, 0).u(1, 0).u(1, 0).u(1, 0);
+        b.nal(&[0x67])
+    }
+
+    fn hevc_sps(depth: u32, fields: bool, full: bool) -> Vec<u8> {
+        let mut b = Bits::default();
+        b.u(4, 0).u(3, 0).u(1, 1);
+        b.u(8, 2).u(32, 0x6000_0000).u(4, 0b1001).u(22, 0).u(22, 0);
+        b.u(8, 93).ue(0).ue(1).ue(64).ue(64).u(1, 0);
+        b.ue(depth - 8)
+            .ue(depth - 8)
+            .ue(0)
+            .u(1, 1)
+            .ue(0)
+            .ue(0)
+            .ue(0);
+        b.ue(0).ue(1).ue(0).ue(1).ue(0).ue(0);
+        b.u(4, 0).ue(0).u(3, 0).u(1, 1);
+        b.u(1, 0).u(1, 0).u(1, 1).u(3, 5).u(1, full.into()).u(1, 0);
+        b.u(1, 0).u(1, 0).u(1, fields.into()).u(1, 0);
+        b.u(1, 0).u(1, 0).u(1, 0).u(1, 0);
+        b.nal(&[0x42, 1])
+    }
+
+    #[test]
+    fn parameter_sets_choose_the_range_or_refuse_the_video() {
+        let access = |hevc, prefixed, nals: &[&[u8]], range: &mut Range| {
+            let mut data = Vec::new();
+            for nal in nals {
+                if prefixed {
+                    data.extend((nal.len() as u32).to_be_bytes());
+                } else {
+                    data.extend([0, 0, 1]);
+                }
+                data.extend(*nal);
+            }
+            admit_access(hevc, if prefixed { 4 } else { 0 }, &data, range)
+        };
+        let error = |r: Result<bool>| r.unwrap_err().to_string();
+        let sei = [0x06, 4, 9, 181, 0, 49, b'G', b'A', b'9', b'4', 3, 0, 128];
+        for prefixed in [false, true] {
+            for hevc in [false, true] {
+                let sps = |full| {
+                    if hevc {
+                        hevc_sps(8, false, full)
+                    } else {
+                        avc_sps(true, full)
+                    }
+                };
+                let picture: &[u8] = if hevc {
+                    &[0x26, 1, 0x80]
+                } else {
+                    &[0x65, 0x88]
+                };
+                for full in [false, true] {
+                    let mut range = Range::default();
+                    let ok = access(hevc, prefixed, &[&sps(full), picture], &mut range);
+                    assert!(!ok.unwrap());
+                    assert_eq!(range.is_full(), full);
+                    // Sans SPS, puis avec le même, l’échelle reste connue.
+                    access(hevc, prefixed, &[picture], &mut range).unwrap();
+                    access(hevc, prefixed, &[&sps(full), picture], &mut range).unwrap();
+                    assert_eq!(range.is_full(), full);
+                    // Après l’image, rien n’est lu.
+                    access(hevc, prefixed, &[picture, &sps(!full)], &mut range).unwrap();
+                    let change = access(hevc, prefixed, &[&sps(!full), picture], &mut range);
+                    assert_eq!(error(change), "Échelle vidéo variable");
+                }
+            }
+            let mut range = Range::default();
+            let captions = access(false, prefixed, &[&sei, &[0x65, 0x88]], &mut range);
+            assert!(captions.unwrap());
+            let late = access(false, prefixed, &[&[0x65, 0x88], &sei], &mut range);
+            assert!(!late.unwrap());
+            let refused =
+                |hevc, sps: Vec<u8>| error(access(hevc, prefixed, &[&sps], &mut Range::default()));
+            assert_eq!(refused(false, avc_sps(false, false)), "Vidéo entrelacée");
+            assert_eq!(refused(true, hevc_sps(8, true, false)), "Vidéo entrelacée");
+            let deep = refused(true, hevc_sps(10, false, false));
+            assert_eq!(deep, "Vidéo hors 8 bits 4:2:0");
         }
     }
 

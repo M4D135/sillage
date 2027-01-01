@@ -1,7 +1,7 @@
 use crate::{
-    Input, Reader, Subtitles, Timing,
+    Input, Inventory, Reader, Subtitles, Timing,
     hls::Hls,
-    ts::{Checkpoint, Codec, Demux, Options, Unit, random_access},
+    ts::{Announced, Checkpoint, Codec, Demux, Options, Unit, random_access},
 };
 use anyhow::{Context, Result, bail, ensure};
 use serde_json::{Value, json};
@@ -9,7 +9,10 @@ use std::collections::{BTreeMap, VecDeque};
 use std::fs::File;
 use std::io::{BufReader, Cursor, Read, Seek, SeekFrom};
 use std::path::{Path, PathBuf};
-use std::sync::{Arc, Mutex};
+use std::sync::{
+    Arc, Mutex,
+    atomic::{AtomicU32, Ordering::Relaxed},
+};
 use symphonia::core::{
     codecs::{
         CodecParameters,
@@ -609,6 +612,47 @@ impl Input {
         .context("Piste absente du direct")
     }
 
+    /// La vidéo d’un direct quelconque et les pistes que sa table annonce.
+    /// Zéro correspond à la première image autonome du flux.
+    pub fn direct_video(reader: impl Read + Send + 'static) -> Result<(Inventory, Self)> {
+        let batch = Batch::direct(Box::new(reader), None)?;
+        let inventory = Inventory::transport(batch.announced());
+        let id = batch.demux.streams.iter().find(|(_, c)| *c != Codec::Aac);
+        let id = id.map(|(pid, _)| u32::from(*pid));
+        let input = Self::direct(batch, TrackType::Video, id, None)?;
+        Ok((inventory, input))
+    }
+
+    /// Une piste audio du même direct, lue depuis le même octet et datée par
+    /// la même image. Écrire un autre PID dans `choice` change de piste au
+    /// paquet suivant, sans relire le flux.
+    pub fn direct_audio(
+        reader: impl Read + Send + 'static,
+        choice: Arc<AtomicU32>,
+    ) -> Result<Self> {
+        let id = choice.load(Relaxed);
+        let batch = Batch::direct(Box::new(reader), Some(u16::try_from(id)?))?;
+        Self::direct(batch, TrackType::Audio, Some(id), Some(choice))
+    }
+
+    fn direct(
+        batch: Batch,
+        kind: TrackType,
+        id: Option<u32>,
+        choice: Option<Arc<AtomicU32>>,
+    ) -> Result<Self> {
+        let announced = batch.announced().to_vec();
+        let batch = (batch, 0, None);
+        let mut input = Self::from_batch(batch, kind, id, 0, None, Default::default(), None)?
+            .context("Piste absente du direct")?;
+        input.strict = true;
+        if let Reader::Transport(feed) = &mut input.reader {
+            feed.announced = Some(announced);
+            feed.choice = choice;
+        }
+        Ok(input)
+    }
+
     fn from_batch(
         batch: (Batch, usize, Option<i64>),
         kind: TrackType,
@@ -693,6 +737,9 @@ impl Input {
             reset: false,
             video_floor: 0,
             fixed_clock,
+            announced: None,
+            choice: None,
+            switched: false,
         };
         if start > 0 && feed.hls.is_none() {
             feed.skip_to(start)?;
@@ -707,8 +754,16 @@ impl Input {
                 time.duration_us = duration_us;
                 time
             },
+            entry: None,
             subtitles: Subtitles::default(),
             grayscale: false,
+            strict: false,
+            captions: Default::default(),
+            cancel: Default::default(),
+            full_range: Default::default(),
+            hardware: false,
+            #[cfg(all(feature = "materiel", target_os = "macos"))]
+            chip: None,
         }))
     }
 }
@@ -790,6 +845,58 @@ impl Batch {
             points: None,
         })
     }
+    /// Un direct commence rarement sur une image autonome, et une piste
+    /// annoncée peut rester muette. Attendre la vidéo et la piste demandée.
+    fn direct(source: Source, wanted: Option<u16>) -> Result<Self> {
+        let options = Options {
+            program: None,
+            recover: true,
+        };
+        let mut demux = Demux::new(source, options);
+        demux.await_access = true;
+        if wanted.is_none() {
+            // La prochaine image autonome peut être à dix secondes d’ici.
+            demux.vet = Some(|announced| Inventory::transport(announced).playable().map(drop));
+        }
+        let mut buffered = VecDeque::new();
+        let mut bytes = 0;
+        let mut origin = None;
+        while origin.is_none() || !buffered.iter().any(|u: &Unit| Some(u.pid) == wanted) {
+            let unit = demux.next_unit()?.context("Direct sans image autonome")?;
+            if unit.codec != Codec::Aac {
+                origin.get_or_insert(unit.pts);
+                // Une piste muette ne doit pas accumuler la vidéo.
+                if wanted.is_some() {
+                    continue;
+                }
+            }
+            bytes += unit.data.len();
+            ensure!(
+                bytes <= 32 * 1024 * 1024 && buffered.len() < 4096,
+                "Amorce TS trop longue"
+            );
+            buffered.push_back(unit);
+            if wanted.is_none() && origin.is_some() {
+                break;
+            }
+        }
+        Ok(Self {
+            demux,
+            buffered,
+            shift: -origin.context("Direct sans vidéo")?,
+            level: 0,
+            base: 0,
+            points: None,
+        })
+    }
+
+    fn announced(&self) -> &[Announced] {
+        self.demux
+            .selected
+            .and_then(|number| self.demux.programs.get(&number))
+            .map_or(&[], |program| &program.announced)
+    }
+
     fn next(&mut self) -> Result<Option<Unit>> {
         let mut unit = match self.buffered.pop_front() {
             Some(u) => Some(u),
@@ -824,6 +931,11 @@ pub(super) struct Feed {
     reset: bool,
     pub(super) video_floor: i64,
     fixed_clock: Option<u16>,
+    /// Table du programme au départ d’un direct quelconque.
+    announced: Option<Vec<Announced>>,
+    choice: Option<Arc<AtomicU32>>,
+    /// Le prochain paquet ouvre une autre piste, donc un autre décodeur.
+    pub(super) switched: bool,
 }
 
 impl Input {
@@ -895,12 +1007,36 @@ impl Feed {
                         "Le PID PCR du direct a changé"
                     );
                 }
+                if let Some(announced) = &self.announced {
+                    ensure!(
+                        self.batch.announced() == announced,
+                        "Pistes du direct modifiées"
+                    );
+                }
+                if let Some(choice) = &self.choice
+                    && choice.load(Relaxed) != u32::from(self.pid)
+                {
+                    self.pid = u16::try_from(choice.load(Relaxed))?;
+                    self.asc = None;
+                }
                 if !self.accepts(&u) {
                     continue;
                 }
                 if self.auto_audio && u.pid != self.pid {
                     self.pid = u.pid;
                     self.reset = true;
+                }
+                if self.choice.is_some() && self.asc.is_none() {
+                    // Premier paquet d’une autre piste. Le décodeur suit sa
+                    // configuration.
+                    let mut audio = AudioCodecParameters::new();
+                    audio
+                        .for_codec(CODEC_ID_AAC)
+                        .with_extra_data(Box::new(u.asc.context("Configuration AAC absente")?));
+                    track.with_codec_params(CodecParameters::Audio(audio));
+                    self.asc = u.asc;
+                    self.reset = true;
+                    self.switched = true;
                 }
                 ensure!(u.asc == self.asc, "Changement de format AAC");
                 if u.codec != self.codec {

@@ -574,8 +574,16 @@ impl Feed {
             start,
             duration_us,
             time,
+            entry: None,
             subtitles: Subtitles::default(),
             grayscale: false,
+            strict: false,
+            captions: Default::default(),
+            cancel: Default::default(),
+            full_range: Default::default(),
+            hardware: false,
+            #[cfg(all(feature = "materiel", target_os = "macos"))]
+            chip: None,
         }
     }
     pub fn packet(

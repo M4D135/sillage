@@ -125,3 +125,9 @@ Le décodage multimédia, la synchronisation, le lecteur et le vérificateur de 
 Le rendu couleur x86-64 utilise les fonctions SSE2 de `core::arch` dans [le module vidéo](src/video.rs). Aucun nouvel emprunt de code ou de bibliothèque multimédia. Les plans YUV et les pixels RVB sont traités en Rust. Sur Windows, les interfaces système et les bibliothèques liées par la chaîne GNU restent nécessaires.
 
 Le [témoin C](tools/perf-vlc.c) et [la sonde](tools/retards/sonde.c) appartiennent uniquement au banc de comparaison. Ils utilisent les [en-têtes officiels de VideoLAN 3.0.21](https://download.videolan.org/pub/videolan/vlc/3.0.21/vlc-3.0.21.tar.xz) et les DLL de VLC installées sur le PC. L’index indépendant des images est produit avec FFmpeg. Ces outils et DLL ne sont ni liés au lecteur Rust ni distribués avec lui. Les noms VLC et VideoLAN identifient la référence externe.
+
+## Moteur intégrable
+
+Le [paquet `sillage-lecteur`](lecteur/README.md) reprend les bibliothèques du lecteur, sans fenêtre ni transport HTTP. Le son passe par CPAL sur macOS et Windows. Sur Linux, [libloading 0.8](https://docs.rs/libloading/0.8.9/libloading/) ouvre la bibliothèque ALSA du système au premier son, à travers son API publique. Aucun en-tête ni aucune copie d’ALSA n’est distribué. Le mélange, l’horloge et le [rééchantillonnage](lecteur/src/resample.rs) sont écrits en Rust dans ce dépôt. [LICENCES.txt](lecteur/LICENCES.txt) réunit les notices à joindre à une application qui emploie ce paquet.
+
+Sur macOS, ce paquet active la fonction `materiel`. Le [décodage par la puce](src/hardware.rs) appelle alors VideoToolbox, CoreMedia, CoreVideo et CoreFoundation, fournis par le système, à travers leurs API publiques déclarées en Rust. Le lecteur de bureau des comparatifs n’active pas cette fonction et garde ses décodeurs Rust.

@@ -1,4 +1,16 @@
-# [Sillage Rust](GUIDE.md) vs [VLC](TIERS.md)
+# Sillage
+
+Lecteur multimédia en Rust pour Windows, macOS et Linux. Ce dépôt réunit le lecteur autonome, la bibliothèque utilisée par Dock Player et les outils de mesure.
+
+[Téléchargements et versions](https://github.com/M4D135/sillage/releases) · [Démarrage](DEMARRAGE.md) · [Guide du lecteur](GUIDE.md) · [Bibliothèque Rust](lecteur/README.md) · [Licences](TIERS.md)
+
+## Utiliser Sillage
+
+- **Lire un fichier** · Depuis les sources, lancer `cargo run --release --locked --bin sillage -- film.mp4` avec les prérequis du [guide](GUIDE.md).
+- **Intégrer le moteur** · Le paquet `sillage-lecteur` fournit les images, le son et les commandes de lecture à une autre application. Son [guide d’intégration](lecteur/README.md) décrit les formats et la réserve mémoire facultative.
+- **Comparer les versions** · Les [mesures 4K](LECTURE-4K.md) et les [résultats par plateforme](PLATEFORMES.md) identifient les révisions, les conditions et les limites de chaque série.
+
+## Sillage et VLC · lecteur autonome
 
 | CPU stabilisé cumulé, dernière série | Sillage | VLC | Sillage face à VLC | Duels gagnés | Sillage mesuré |
 |---|---:|---:|---:|---:|---|

@@ -1,9 +1,8 @@
 //! Complète les PTS MP4 classiques que Symphonia 0.6.1 livre sans ctts ni elst.
 use anyhow::{Context, Result, bail, ensure};
 use std::collections::VecDeque;
-use std::fs::File;
 use std::io::{Read, Seek, SeekFrom};
-use std::path::Path;
+use symphonia::core::io::MediaSource;
 
 pub(crate) fn be32(b: &[u8], p: usize) -> Result<u32> {
     Ok(u32::from_be_bytes(
@@ -64,9 +63,10 @@ pub(crate) fn track_field(b: &[u8]) -> Result<u32> {
     }
 }
 
-fn movie(f: &mut File) -> Result<(u64, Vec<u8>)> {
+/// Position et contenu de la boîte moov d’un MP4 classique.
+pub(crate) fn movie(f: &mut dyn MediaSource) -> Result<(u64, Vec<u8>)> {
     let mut offset = 0;
-    let total = f.metadata()?.len();
+    let total = f.byte_len().context("Taille du MP4 inconnue")?;
     let mut pos = 0;
     let mut moov = Vec::new();
     while pos < total {
@@ -97,15 +97,14 @@ fn movie(f: &mut File) -> Result<(u64, Vec<u8>)> {
 // Symphonia 0.6.1 limite hvcC à 1 Kio. La vue ne masque que le dernier SEI
 // d'identification x265. La taille des parents et les positions de mdat restent inchangées.
 pub struct MovieView {
-    file: File,
+    file: Box<dyn MediaSource>,
     offset: u64,
     replacement: Vec<u8>,
 }
 
 impl MovieView {
-    pub fn x265(path: &Path) -> Result<Self> {
-        let mut file = File::open(path)?;
-        let (base, moov) = movie(&mut file)?;
+    pub fn x265(mut file: Box<dyn MediaSource>) -> Result<Self> {
+        let (base, moov) = movie(&mut *file)?;
         file.rewind()?;
         let mut tracks = moov.as_slice();
         while let Some(trak) = find(&mut tracks, b"trak")? {
@@ -182,12 +181,12 @@ impl Seek for MovieView {
         self.file.seek(pos)
     }
 }
-impl symphonia::core::io::MediaSource for MovieView {
+impl MediaSource for MovieView {
     fn is_seekable(&self) -> bool {
         true
     }
     fn byte_len(&self) -> Option<u64> {
-        Some(self.file.metadata().ok()?.len())
+        self.file.byte_len()
     }
 }
 
@@ -201,8 +200,13 @@ pub struct Timing {
 }
 
 impl Timing {
-    pub fn read(path: &Path, track_id: u32, start: i64, video: bool) -> Result<Self> {
-        let (_, moov) = movie(&mut File::open(path)?)?;
+    pub fn read(
+        source: &mut dyn MediaSource,
+        track_id: u32,
+        start: i64,
+        video: bool,
+    ) -> Result<Self> {
+        let (_, moov) = movie(source)?;
         let movie = track_field(required(&moov, b"mvhd")?)?;
         ensure!(movie != 0, "Échelle de temps MP4 nulle");
         let mut tracks = moov.as_slice();

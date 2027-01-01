@@ -283,6 +283,7 @@ mod tests {
                         version: Some(0),
                         pcr: Some(256 + n),
                         streams: vec![(256 + n, Codec::Hevc)],
+                        announced: Vec::new(),
                     },
                 )
             })

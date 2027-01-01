@@ -1,6 +1,6 @@
 //! Lecture locale et HLS par piste. Une lecture indépendante par piste borne les files de restitution.
 #![deny(unsafe_code)]
-#[cfg(any(target_os = "tvos", all(feature = "desktop", target_os = "macos")))]
+#[cfg(any(target_os = "tvos", all(feature = "cadence", target_os = "macos")))]
 #[allow(unsafe_code)]
 mod apple_clock;
 #[cfg(all(feature = "desktop", target_os = "macos"))]
@@ -11,25 +11,37 @@ mod webvtt;
 pub use subtitles::Subtitles;
 mod dash;
 mod fragment;
+#[cfg(all(feature = "materiel", target_os = "macos"))]
+mod hardware;
 mod hls;
-#[cfg(any(test, target_os = "linux", windows))]
+#[cfg(any(test, all(feature = "reserve", any(target_os = "linux", windows))))]
 #[allow(unsafe_code)]
 mod memory;
+mod rgba;
 mod timed_text;
 mod timing;
 mod transport;
 mod ts;
 pub use ts::pcr::PcrMonitor;
+mod tracks;
+pub use tracks::{Inventory, TrackInfo, TrackKind};
 mod video;
 pub use transport::Media;
+pub use video::Picture;
 
 use anyhow::{Context, Result, bail, ensure};
 use std::fs::File;
 use std::path::Path;
-use std::sync::atomic::{AtomicUsize, Ordering as AtomicOrder};
+use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering as AtomicOrder};
+pub use symphonia::core::io::MediaSource;
 use symphonia::core::{
     codecs::video::well_known::{CODEC_ID_H264, CODEC_ID_HEVC, extra_data::*},
-    formats::{FormatReader, Track, TrackType, probe::Hint, well_known::FORMAT_ID_ISOMP4},
+    formats::{
+        FormatReader, Track, TrackType,
+        probe::Hint,
+        well_known::{FORMAT_ID_ISOMP4, FORMAT_ID_MKV},
+    },
     io::MediaSourceStream,
     packet::Packet,
 };
@@ -145,12 +157,40 @@ use video::Video;
 
 pub type Stereo = [f32; 2];
 
+/// Un média repositionnable, ouvert une fois par piste. Chaque ouverture lit
+/// à sa propre position.
+pub trait Origin: Send + Sync {
+    fn open(&self) -> Result<Box<dyn MediaSource>>;
+    /// Extension du nom, pour reconnaître le conteneur.
+    fn extension(&self) -> Option<&str>;
+    /// Abandonne les lectures en cours. Les ouvertures suivantes restent
+    /// possibles.
+    fn cancel(&self) {}
+}
+
+/// Fichier local ordinaire.
+pub struct LocalFile<P>(pub P);
+
+impl<P: AsRef<Path> + Send + Sync> Origin for LocalFile<P> {
+    fn open(&self) -> Result<Box<dyn MediaSource>> {
+        let path = self.0.as_ref();
+        let file = File::open(path).with_context(|| format!("Ouverture de {}", path.display()))?;
+        ensure!(file.metadata()?.is_file(), "Fichier local ordinaire requis");
+        Ok(Box::new(file))
+    }
+    fn extension(&self) -> Option<&str> {
+        self.0.as_ref().extension().and_then(|s| s.to_str())
+    }
+}
+
 pub fn open(path: &Path) -> Result<Box<dyn FormatReader>> {
-    let file = File::open(path).with_context(|| format!("Ouverture de {}", path.display()))?;
-    ensure!(file.metadata()?.is_file(), "Fichier local ordinaire requis");
-    let stream = MediaSourceStream::new(Box::new(file), Default::default());
+    probe(&LocalFile(path))
+}
+
+fn probe(origin: &dyn Origin) -> Result<Box<dyn FormatReader>> {
+    let stream = MediaSourceStream::new(origin.open()?, Default::default());
     let mut hint = Hint::new();
-    if let Some(ext) = path.extension().and_then(|s| s.to_str()) {
+    if let Some(ext) = origin.extension() {
         hint.with_extension(ext);
     }
     let probe = |s| get_probe().probe(&hint, s, Default::default(), Default::default());
@@ -158,7 +198,7 @@ pub fn open(path: &Path) -> Result<Box<dyn FormatReader>> {
         Err(symphonia::core::errors::Error::DecodeError(
             "isomp4 (hvcC): atom size is greater than 1 kb",
         )) => {
-            let src = timing::MovieView::x265(path)?;
+            let src = timing::MovieView::x265(origin.open()?)?;
             Ok(probe(MediaSourceStream::new(
                 Box::new(src),
                 Default::default(),
@@ -337,8 +377,8 @@ fn file_workers(pixels: u32, hevc: bool) -> usize {
     // Sur les PC x64, deux images en vol peuvent ne pas tenir la cadence
     // UHD. Les flux en direct, les fragments et les images HD gardent leur
     // limite actuelle. Respecter le nombre de cœurs disponibles.
-    #[cfg(all(windows, target_arch = "x86_64"))]
-    if pixels == UHD {
+    #[cfg(all(target_arch = "x86_64", any(windows, target_os = "linux")))]
+    if pixels == UHD && (hevc || cfg!(windows)) {
         let cap = if hevc { 3 } else { 5 };
         return std::thread::available_parallelism().map_or(2, |n| n.get().min(cap));
     }
@@ -627,17 +667,66 @@ pub struct Input {
     pub duration_us: Option<i64>,
     track: Track,
     time: Timing,
+    /// Date du premier paquet utile après un repère Matroska.
+    entry: Option<i64>,
     pub subtitles: Subtitles,
     pub grayscale: bool,
+    /// Refuser ce que la restitution rendrait mal sans le signaler. Vidéo
+    /// entrelacée ou d’échelle variable, AAC à bande répliquée. Une position
+    /// au-delà du dernier paquet termine alors la lecture sans erreur.
+    pub strict: bool,
+    /// Levé en mode strict dès qu’une image porte des sous-titres CEA.
+    pub captions: Arc<AtomicBool>,
+    /// Abandonne la lecture au paquet suivant, même si aucune image ni aucun
+    /// son n’est encore sorti.
+    pub cancel: Arc<AtomicBool>,
+    /// Levé en mode strict pour une vidéo en pleine échelle.
+    full_range: Arc<AtomicBool>,
+    /// Confie [`Input::pictures`] à la puce vidéo si elle accepte la piste.
+    /// Le décodeur Rust prend la suite à la première erreur. Demande un Mac et
+    /// l’option de compilation `materiel`.
+    pub hardware: bool,
+    /// Décodeur déjà ouvert sur la puce.
+    #[cfg(all(feature = "materiel", target_os = "macos"))]
+    chip: Option<Video>,
 }
 
 impl Input {
+    /// Une piste d’un média repositionnable, à partir de `start` en
+    /// microsecondes. `None` si la piste est absente ou déjà terminée.
+    pub fn seekable(
+        origin: &dyn Origin,
+        kind: TrackKind,
+        id: u32,
+        start: i64,
+    ) -> Result<Option<Self>> {
+        ensure!(
+            (0..=604_800_000_000).contains(&start),
+            "Position hors limites"
+        );
+        let kind = match kind {
+            TrackKind::Video => TrackType::Video,
+            TrackKind::Audio => TrackType::Audio,
+            TrackKind::Subtitle => bail!("Piste de sous-titres"),
+        };
+        Self::from_origin(origin, kind, Some(id), start)
+    }
+
     pub fn select(path: &Path, kind: TrackType, id: Option<u32>) -> Result<Option<Self>> {
         Media::new(path, None)?.select(kind, id, 0)
     }
 
     fn local(path: &Path, kind: TrackType, id: Option<u32>, start: i64) -> Result<Option<Self>> {
-        let mut reader = open(path)?;
+        Self::from_origin(&LocalFile(path), kind, id, start)
+    }
+
+    fn from_origin(
+        origin: &dyn Origin,
+        kind: TrackType,
+        id: Option<u32>,
+        start: i64,
+    ) -> Result<Option<Self>> {
+        let mut reader = probe(origin)?;
         let track = match id {
             Some(id) => reader
                 .tracks()
@@ -650,11 +739,22 @@ impl Input {
             },
         }
         .clone();
-        let mut time = if reader.format_info().format == FORMAT_ID_ISOMP4 {
-            Timing::read(path, track.id, start, kind == TrackType::Video)?
+        let format = reader.format_info().format;
+        let mut time = if format == FORMAT_ID_ISOMP4 {
+            Timing::read(
+                &mut *origin.open()?,
+                track.id,
+                start,
+                kind == TrackType::Video,
+            )?
         } else {
             Timing::default()
         };
+        // Sans ce repère, une reprise décoderait le film depuis son début.
+        let mut entry = None;
+        if format == FORMAT_ID_MKV && start > 0 {
+            entry = tracks::seek_matroska(origin, &mut *reader, &track, kind, start)?;
+        }
         let duration_us = time.duration_us.or_else(|| {
             let t = track.time_base?;
             let n = track.duration?.get();
@@ -683,7 +783,7 @@ impl Input {
                     time.skip_samples(time.seek.0)?;
                 }
                 _ => {
-                    reader = open(path)?;
+                    reader = probe(origin)?;
                     time.seek = (0, 0);
                 }
             }
@@ -694,8 +794,16 @@ impl Input {
             duration_us,
             track,
             time,
+            entry,
             subtitles: Subtitles::default(),
             grayscale: false,
+            strict: false,
+            captions: Default::default(),
+            cancel: Default::default(),
+            full_range: Default::default(),
+            hardware: false,
+            #[cfg(all(feature = "materiel", target_os = "macos"))]
+            chip: None,
         }))
     }
 
@@ -712,6 +820,10 @@ impl Input {
     }
 
     fn packet(&mut self) -> Result<Option<(i64, Packet, bool)>> {
+        ensure!(
+            !self.cancel.load(AtomicOrder::Relaxed),
+            "Lecture abandonnée"
+        );
         let reader = match &mut self.reader {
             Reader::Transport(feed) => {
                 return feed.packet(&mut self.track, &mut self.time.duration_us);
@@ -724,6 +836,14 @@ impl Input {
         let base = self.track.time_base.context("Base de temps absente")?;
         while let Some(p) = reader.next_packet()? {
             if p.track_id == self.track.id {
+                // Le groupe contient des paquets antérieurs à l’image clé.
+                if let Some(entry) = self.entry {
+                    if p.pts.get() < entry {
+                        continue;
+                    }
+                    ensure!(p.pts.get() == entry, "Repère Matroska inexact");
+                    self.entry = None;
+                }
                 let pts = self
                     .time
                     .pts(p.pts.get(), base.numer.get(), base.denom.get())?;
@@ -739,13 +859,8 @@ impl Input {
 
     /// Fournit du PCM stéréo à fréquence native, recalé sur zéro. false arrête la lecture.
     pub fn audio(mut self, mut emit: impl FnMut(u32, &[Stereo]) -> Result<bool>) -> Result<()> {
-        let params = self
-            .track
-            .codec_params
-            .as_ref()
-            .and_then(|p| p.audio())
-            .context("Piste non audio")?;
-        let mut decoder = get_codecs().make_audio_decoder(params, &Default::default())?;
+        let mut decoder = self.audio_decoder()?;
+        let mut switched = false;
         let mut emitted = false;
         let mut samples = Vec::<f32>::new();
         let mut block = Vec::new();
@@ -753,9 +868,15 @@ impl Input {
         let mut rate = 0;
         let base = self.track.time_base.context("Base de temps absente")?;
         while let Some((pts, p, reset)) = self.packet()? {
-            if reset {
+            if let Reader::Transport(feed) = &mut self.reader
+                && std::mem::take(&mut feed.switched)
+            {
+                decoder = self.audio_decoder()?;
+                switched = true;
+            } else if reset {
                 decoder.reset();
             }
+            let narrow = self.strict && tracks::maybe_narrow(decoder.codec_params());
             let buf = decoder.decode(&p)?;
             let channels = buf.spec().channels().count();
             ensure!(
@@ -764,11 +885,21 @@ impl Input {
             );
             let hz = buf.spec().rate();
             ensure!(
-                (8000..=384000).contains(&hz) && (rate == 0 || rate == hz),
+                (8000..=384000).contains(&hz) && (rate == 0 || rate == hz || switched),
                 "Fréquence audio invalide ou variable"
             );
-            if rate == 0 {
-                next = sample_at(self.start, hz);
+            if rate == 0 || switched {
+                ensure!(
+                    !(narrow && hz <= tracks::NARROW_HZ),
+                    "AAC à bande répliquée possible"
+                );
+                // La nouvelle piste reprend à la date de l’ancienne.
+                next = if rate == 0 {
+                    sample_at(self.start, hz)
+                } else {
+                    next * i64::from(hz) / i64::from(rate)
+                };
+                switched = false;
             }
             rate = hz;
             samples.resize(buf.samples_interleaved(), 0.0);
@@ -829,8 +960,21 @@ impl Input {
             emitted |= !block.is_empty();
             next += block.len() as i64;
         }
-        ensure!(emitted, "Aucun échantillon audio à cette position");
+        ensure!(
+            emitted || self.strict,
+            "Aucun échantillon audio à cette position"
+        );
         Ok(())
+    }
+
+    fn audio_decoder(&self) -> Result<Box<dyn symphonia::core::codecs::audio::AudioDecoder>> {
+        let params = self
+            .track
+            .codec_params
+            .as_ref()
+            .and_then(|p| p.audio())
+            .context("Piste non audio")?;
+        Ok(get_codecs().make_audio_decoder(params, &Default::default())?)
     }
 
     fn local_pixels(&self) -> u32 {
@@ -846,31 +990,58 @@ impl Input {
             })
     }
 
-    fn decoder(&self) -> Result<Video> {
+    /// Codec de la vidéo, vrai pour HEVC, et configuration du fichier.
+    fn video_config(&self) -> Result<(bool, Option<&[u8]>)> {
         let params = self
             .track
             .codec_params
             .as_ref()
             .and_then(|p| p.video())
             .context("Piste non vidéo")?;
-        let config_id = match params.codec {
-            CODEC_ID_H264 => VIDEO_EXTRA_DATA_ID_AVC_DECODER_CONFIG,
-            CODEC_ID_HEVC => VIDEO_EXTRA_DATA_ID_HEVC_DECODER_CONFIG,
+        let (hevc, id) = match params.codec {
+            CODEC_ID_H264 => (false, VIDEO_EXTRA_DATA_ID_AVC_DECODER_CONFIG),
+            CODEC_ID_HEVC => (true, VIDEO_EXTRA_DATA_ID_HEVC_DECODER_CONFIG),
             _ => bail!("Codec vidéo non pris en charge ({})", params.codec),
         };
-        let transport = matches!(self.reader, Reader::Transport(_));
-        let config = params.extra_data.iter().find(|e| e.id == config_id);
-        let hevc = params.codec == CODEC_ID_HEVC;
-        let decoder = if transport {
-            Video::annex_b(hevc)
-        } else {
-            Video::new(
-                hevc,
-                &config.context("Configuration AVC/HEVC absente")?.data,
-                file_workers(self.local_pixels(), hevc),
-            )?
+        let config = params.extra_data.iter().find(|e| e.id == id);
+        Ok((hevc, config.map(|e| &*e.data)))
+    }
+
+    /// Échelle annoncée par la configuration, si la restitution la suit.
+    fn range(&self) -> Result<video::Range> {
+        let (hevc, config) = self.video_config()?;
+        config.map_or(Ok(Default::default()), |c| video::admit_config(hevc, c))
+    }
+
+    /// Décodeur de la puce, si elle accepte la piste.
+    #[cfg(all(feature = "materiel", target_os = "macos"))]
+    fn open_chip(&self) -> Option<Video> {
+        let (hevc, config) = self.video_config().ok()?;
+        let config = match self.reader {
+            Reader::Transport(_) => None,
+            _ => Some(config?),
         };
-        Ok(decoder)
+        let workers = file_workers(self.local_pixels(), hevc);
+        let chip = hardware::Chip::new(hevc, config, workers).ok()?;
+        Some(Video::Chip(Box::new(chip)))
+    }
+
+    fn decoder(&mut self) -> Result<Video> {
+        #[cfg(all(feature = "materiel", target_os = "macos"))]
+        if self.hardware
+            && let Some(decoder) = self.chip.take().or_else(|| self.open_chip())
+        {
+            return Ok(decoder);
+        }
+        let (hevc, config) = self.video_config()?;
+        if matches!(self.reader, Reader::Transport(_)) {
+            return Ok(Video::annex_b(hevc));
+        }
+        Video::new(
+            hevc,
+            config.context("Configuration AVC/HEVC absente")?,
+            file_workers(self.local_pixels(), hevc),
+        )
     }
     /// Les images livrées sont triées par PTS, en microsecondes.
     pub fn video(self, mut emit: impl FnMut(Frame) -> Result<bool>) -> Result<()> {
@@ -926,7 +1097,7 @@ impl Input {
             });
         }
 
-        self.batches(reuse, |picture| {
+        self.batches(reuse, reuse, |picture| {
             let frame = picture.render(std::mem::take(&mut pixels))?;
             let (keep, returned) = show(frame)?;
             pixels = returned;
@@ -942,7 +1113,7 @@ impl Input {
         }
         let start = self.start;
         let mut last = None;
-        self.batches(true, |picture| {
+        self.batches(true, true, |picture| {
             let pts = picture.pts - start;
             ensure!(
                 last.is_none_or(|t| t < pts),
@@ -956,9 +1127,79 @@ impl Input {
         })
     }
 
+    /// Images décodées en 4:2:0, entières et dans l’ordre de présentation, pour
+    /// une application qui les affiche elle-même. Une image écartée ne coûte
+    /// alors ni conversion ni copie. Dates relatives à la position demandée.
+    pub fn pictures(
+        #[allow(unused_mut)] mut self,
+        mut emit: impl FnMut(Arc<Picture>) -> Result<bool>,
+    ) -> Result<()> {
+        ensure!(
+            !self.grayscale && self.subtitles.is_empty(),
+            "Sous-titres et gris réservés au rendu RGB"
+        );
+        let start = self.start;
+        let full_range = self.full_range.clone();
+        let mut last = None;
+        let mut show = |mut picture: Picture| {
+            picture.pts -= start;
+            picture.full_range = full_range.load(AtomicOrder::Relaxed);
+            ensure!(
+                last.is_none_or(|t| t < picture.pts),
+                "PTS vidéo dupliqué ou désordonné"
+            );
+            last = Some(picture.pts);
+            emit(Arc::new(picture))
+        };
+        if !matches!(self.reader, Reader::File(_)) {
+            return self.decode(show);
+        }
+        #[cfg(all(feature = "materiel", target_os = "macos"))]
+        if self.hardware {
+            self.chip = self.chip.take().or_else(|| self.open_chip());
+            if self.chip.is_some() {
+                return self.ahead(show);
+            }
+            self.hardware = false;
+        }
+        self.batches(true, false, |picture| {
+            show(picture.into_full().context("Image entière attendue")?)
+        })
+    }
+
+    /// La puce décode bien plus vite que le film. Une courte réserve absorbe
+    /// les à-coups de la machine.
+    #[cfg(all(feature = "materiel", target_os = "macos"))]
+    fn ahead(self, mut emit: impl FnMut(video::Picture) -> Result<bool>) -> Result<()> {
+        const BYTES: usize = 64 << 20;
+        let size = self.local_pixels() as usize * 3 / 2;
+        let slots = (BYTES / size.max(1)).clamp(3, 12);
+        std::thread::scope(|scope| {
+            let (tx, rx) = std::sync::mpsc::sync_channel(slots);
+            let worker = std::thread::Builder::new()
+                .name("sillage-video".into())
+                .spawn_scoped(scope, move || {
+                    #[cfg(feature = "cadence")]
+                    apple_clock::video_worker();
+                    self.decode(|picture| Ok(tx.send(picture).is_ok()))
+                })?;
+            for picture in rx {
+                if !emit(picture)? {
+                    return Ok(());
+                }
+            }
+            worker
+                .join()
+                .map_err(|_| anyhow::anyhow!("Arrêt du décodeur vidéo"))?
+        })
+    }
+
+    // `reuse` choisit la réserve des fichiers, `changes` la livraison des
+    // seules différences entre deux images.
     fn batches(
         self,
         reuse: bool,
+        changes: bool,
         mut emit: impl FnMut(video::Prepared) -> Result<bool>,
     ) -> Result<()> {
         // La TV HD doit pouvoir anticiper un changement de plan. La réserve
@@ -989,7 +1230,9 @@ impl Input {
                     all(windows, target_arch = "x86_64"),
                     all(target_os = "linux", target_arch = "aarch64")
                 )),
-                Some(CODEC_ID_HEVC) => cfg!(all(windows, target_arch = "x86_64")),
+                Some(CODEC_ID_HEVC) => {
+                    cfg!(all(target_arch = "x86_64", any(windows, target_os = "linux")))
+                }
                 _ => false,
             };
         let avc_uhd = mac_uhd && pixels == UHD && codec == Some(CODEC_ID_H264);
@@ -999,7 +1242,7 @@ impl Input {
         let slots = if pc_uhd {
             // Le premier lot et la file partagent les mêmes places.
             // HEVC garde deux périodes de plus pour les changements de plan.
-            if cfg!(target_os = "linux") {
+            if cfg!(all(target_os = "linux", target_arch = "aarch64")) {
                 2
             } else if codec == Some(CODEC_ID_HEVC) {
                 11
@@ -1028,7 +1271,7 @@ impl Input {
             let worker = std::thread::Builder::new()
                 .name("sillage-video".into())
                 .spawn_scoped(scope, move || {
-                    #[cfg(any(target_os = "tvos", all(feature = "desktop", target_os = "macos")))]
+                    #[cfg(any(target_os = "tvos", all(feature = "cadence", target_os = "macos")))]
                     apple_clock::video_worker();
                     // Budget de départ, ajustable une seule fois sur Mac.
                     let mib = 1024 * 1024;
@@ -1140,7 +1383,8 @@ impl Input {
                         ))
                     };
                     let result = self.decode_buffered(ready, |picture| {
-                        let picture = video::Prepared::from_picture(picture, &mut reference, reuse);
+                        let picture =
+                            video::Prepared::from_picture(picture, &mut reference, changes);
                         let n = picture.bytes();
                         if !batch.is_empty() && bytes + n > budget {
                             let Some(next) = send(&mut batch, &mut budget) else {
@@ -1263,11 +1507,11 @@ impl Input {
         mut deliver: impl FnMut(video::Picture) -> Result<bool>,
     ) -> Result<()> {
         // Ouverte avant le décodeur, elle se ferme après lui.
-        #[cfg(any(target_os = "linux", windows))]
+        #[cfg(all(feature = "reserve", any(target_os = "linux", windows)))]
         let _blocks = memory::Session::open();
         let mut decoder = self.decoder()?;
         let pixels = self.local_pixels();
-        let mut pace = adaptive_file(pixels).then(|| DecodePace {
+        let mut pace = (adaptive_file(pixels) && !decoder.on_chip()).then(|| DecodePace {
             uhd: pixels >= UHD,
             avc_reserve_us: (pixels == UHD && matches!(&decoder, Video::Avc(..))).then_some(0),
             ..DecodePace::default()
@@ -1279,6 +1523,14 @@ impl Input {
         // La borne basse est fixe pour un fichier. Aucune image admise
         // ne peut précéder celle qui tombe exactement sur cette borne.
         let floor = matches!(self.reader, Reader::File(_)).then(|| self.interval().0);
+        // Les paramètres peuvent voyager avec les images et changer en cours
+        // de route.
+        let inspect = self.strict;
+        let mut range = video::Range::default();
+        if inspect {
+            range.join(self.range()?)?;
+            self.full_range.store(range.is_full(), AtomicOrder::Relaxed);
+        }
         loop {
             let mut previous = self.interval();
             let packet = self.packet()?;
@@ -1302,11 +1554,14 @@ impl Input {
             let incoming = if let Some((pts, p, _)) = &packet {
                 if reset {
                     decoder = self.decoder()?;
+                    if inspect {
+                        range.join(self.range()?)?;
+                    }
                 }
                 // Seule la file du fichier AVC UHD sur Mac donne un niveau.
                 // L’indication est consultative. Une lecture concurrente un
                 // peu ancienne ne change ni l’ordre ni les dates de sortie.
-                #[cfg(all(feature = "desktop", target_os = "macos"))]
+                #[cfg(all(feature = "cadence", target_os = "macos"))]
                 if let Some(depth) = _ready
                     && let Video::Avc(video::AvcDecoder::Parallel(d, _), ..) = &mut decoder
                 {
@@ -1317,6 +1572,13 @@ impl Input {
                             apple_clock::video_worker
                         },
                     ));
+                }
+                if inspect {
+                    let hevc = decoder.is_hevc();
+                    if video::admit_access(hevc, decoder.prefix(), &p.data, &mut range)? {
+                        self.captions.store(true, AtomicOrder::Relaxed);
+                    }
+                    self.full_range.store(range.is_full(), AtomicOrder::Relaxed);
                 }
                 let start = pace.as_ref().map(|_| std::time::Instant::now());
                 let frames = decoder.push_with_handoff(*pts, &p.data, &mut promote)?;
@@ -1361,7 +1623,7 @@ impl Input {
                 break;
             }
         }
-        ensure!(decoded, "Aucune image");
+        ensure!(decoded || self.strict, "Aucune image");
         Ok(())
     }
 }
@@ -1375,10 +1637,25 @@ pub fn wait_until_presentation(due: std::time::Instant) {
     if due <= std::time::Instant::now() {
         return;
     }
-    #[cfg(any(target_os = "tvos", all(feature = "desktop", target_os = "macos")))]
+    #[cfg(any(target_os = "tvos", all(feature = "cadence", target_os = "macos")))]
     apple_clock::wait_until(due);
-    #[cfg(not(any(target_os = "tvos", all(feature = "desktop", target_os = "macos"))))]
+    #[cfg(not(any(target_os = "tvos", all(feature = "cadence", target_os = "macos"))))]
     std::thread::sleep(due.saturating_duration_since(std::time::Instant::now()));
+}
+
+/// Classe de service du fil qui présente les images. Sans effet ailleurs que
+/// sur les systèmes Apple.
+pub fn presentation_thread() {
+    #[cfg(all(feature = "cadence", target_os = "macos"))]
+    apple_clock::urgent_picture();
+    #[cfg(target_os = "tvos")]
+    apple_clock::video_worker();
+}
+
+/// Classe de service d’un fil qui décode pour une présentation en cours.
+pub fn decoding_thread() {
+    #[cfg(any(target_os = "tvos", all(feature = "cadence", target_os = "macos")))]
+    apple_clock::video_worker();
 }
 
 /// Attente relative pour les appelants qui ne possèdent pas de date absolue.
@@ -1454,4 +1731,18 @@ fn presentation_floor_keeps_all_b_frames_after_seek() -> Result<()> {
         }
     }
     Ok(())
+}
+
+#[test]
+#[cfg(all(target_os = "linux", target_arch = "x86_64"))]
+fn linux_hevc_uhd_workers_do_not_affect_other_files_or_streams() {
+    let n = std::thread::available_parallelism().map_or(2, |n| n.get().min(3));
+    assert_eq!(file_workers(UHD, true), n);
+    assert_eq!(file_workers(UHD, false), 2);
+    for hevc in [true, false] {
+        assert_eq!(file_workers(0, hevc), 1);
+        assert_eq!(file_workers(FULL_HD, hevc), 1);
+        assert_eq!(file_workers(UHD - 1, hevc), 1);
+        assert_eq!(file_workers(UHD + 1, hevc), 2);
+    }
 }

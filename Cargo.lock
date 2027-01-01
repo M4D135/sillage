@@ -1777,6 +1777,18 @@ dependencies = [
 ]
 
 [[package]]
+name = "sillage-lecteur"
+version = "0.1.0"
+dependencies = [
+ "anyhow",
+ "cpal",
+ "libloading",
+ "rtrb",
+ "sillage",
+ "tempfile",
+]
+
+[[package]]
 name = "simd_cesu8"
 version = "1.2.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"

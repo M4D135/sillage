@@ -9,16 +9,32 @@ use std::io::Read;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::time::{Duration, Instant};
-use ureq::tls::{RootCerts, TlsConfig, TlsProvider};
 use url::Url;
 
 pub const MANIFEST: usize = 2 * 1024 * 1024;
 const SEGMENT: usize = 32 * 1024 * 1024;
 
+#[cfg(feature = "network")]
+fn agent() -> ureq::Agent {
+    use ureq::tls::{RootCerts, TlsConfig, TlsProvider};
+    ureq::Agent::config_builder()
+        .tls_config(
+            TlsConfig::builder()
+                .provider(TlsProvider::NativeTls)
+                .root_certs(RootCerts::PlatformVerifier)
+                .build(),
+        )
+        .max_redirects(0)
+        .timeout_global(Some(Duration::from_secs(15)))
+        .build()
+        .new_agent()
+}
+
 #[derive(Clone)]
 pub struct Access {
     root: Option<PathBuf>,
     origin: url::Origin,
+    #[cfg(feature = "network")]
     agent: ureq::Agent,
 }
 impl Access {
@@ -38,21 +54,11 @@ impl Access {
                 )
             }
         };
-        let agent = ureq::Agent::config_builder()
-            .tls_config(
-                TlsConfig::builder()
-                    .provider(TlsProvider::NativeTls)
-                    .root_certs(RootCerts::PlatformVerifier)
-                    .build(),
-            )
-            .max_redirects(0)
-            .timeout_global(Some(Duration::from_secs(15)))
-            .build()
-            .new_agent();
         let access = Access {
             root,
             origin: url.origin(),
-            agent,
+            #[cfg(feature = "network")]
+            agent: agent(),
         };
         Ok((access, url))
     }
@@ -81,24 +87,34 @@ impl Access {
                 url.origin() == self.origin && matches!(url.scheme(), "http" | "https"),
                 "Origine HLS différente"
             );
-            let mut response = self
-                .agent
-                .get(url.as_str())
-                .call()
-                .map_err(|_| anyhow::anyhow!("Lecture HTTP impossible"))?;
-            ensure!(response.status().is_success(), "Réponse HTTP refusée");
-            response
-                .body_mut()
-                .with_config()
-                .limit(max as u64)
-                .read_to_vec()
-                .map_err(|_| anyhow::anyhow!("Corps HTTP incomplet ou trop grand"))?
+            self.fetch(url, max)?
         };
         ensure!(
             !bytes.is_empty() && bytes.len() <= max,
             "Ressource vide ou trop grande"
         );
         Ok(bytes)
+    }
+
+    #[cfg(feature = "network")]
+    fn fetch(&self, url: &Url, max: usize) -> Result<Vec<u8>> {
+        let mut response = self
+            .agent
+            .get(url.as_str())
+            .call()
+            .map_err(|_| anyhow::anyhow!("Lecture HTTP impossible"))?;
+        ensure!(response.status().is_success(), "Réponse HTTP refusée");
+        response
+            .body_mut()
+            .with_config()
+            .limit(max as u64)
+            .read_to_vec()
+            .map_err(|_| anyhow::anyhow!("Corps HTTP incomplet ou trop grand"))
+    }
+
+    #[cfg(not(feature = "network"))]
+    fn fetch(&self, _: &Url, _: usize) -> Result<Vec<u8>> {
+        bail!("Lecture HTTP absente de cette version")
     }
 
     pub(crate) fn playlist(&self, url: &Url) -> Result<Playlist> {
@@ -849,7 +865,7 @@ mod tests {
     }
 }
 
-#[cfg(test)]
+#[cfg(all(test, feature = "network"))]
 mod http_tests {
     use super::*;
     use ureq::unversioned::resolver::DefaultResolver;

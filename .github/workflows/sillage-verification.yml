@@ -51,6 +51,9 @@ jobs:
       - name: Tester le lecteur, les formats et le banc
         run: cargo test --locked --offline --release -p sillage --lib --bins --tests --example chambre
 
+      - name: Tester le moteur intégrable et la réserve de lecture
+        run: cargo test --locked --offline --release -p sillage-lecteur --features reserve --lib
+
       - name: Vérifier les noyaux AVC sur données synthétiques
         run: >-
           cargo test --locked --offline --release -p rust_h264 --lib --

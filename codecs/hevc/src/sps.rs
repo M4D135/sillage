@@ -394,6 +394,17 @@ pub struct Sps {
     pub sps_max_latency_increase_plus1: u32,
     /// `sps_range_extension()` flags (spec 7.3.2.2.2); all false when absent.
     pub range: SpsRangeExtension,
+    /// Presentation hints read from the VUI. Decoding never depends on them.
+    pub signal: VideoSignal,
+}
+
+/// VUI fields an application needs before showing the decoded samples.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub struct VideoSignal {
+    /// `video_full_range_flag`, limited range when absent.
+    pub full_range: bool,
+    /// `field_seq_flag`: every coded picture is a single field.
+    pub fields: bool,
 }
 
 /// Coding-tool flags of `sps_range_extension()` (spec 7.4.3.2.2).
@@ -569,14 +580,15 @@ pub fn peek_sps_id(rbsp: &[u8]) -> Option<u32> {
     r.read_ue().ok()
 }
 
-/// Skip `vui_parameters()` (spec E.2.1) and read `sps_range_extension()`.
+/// Read `vui_parameters()` (spec E.2.1) and `sps_range_extension()`.
 /// The screen content coding extension is rejected as `Unsupported`.
 fn parse_vui_and_extensions(
     r: &mut BitstreamReader,
     max_sub_layers_minus1: u8,
+    signal: &mut VideoSignal,
 ) -> Result<SpsRangeExtension, DecodeError> {
     if r.read_bit()? == 1 {
-        skip_vui(r, max_sub_layers_minus1)?;
+        parse_vui(r, max_sub_layers_minus1, signal)?;
     }
     let mut ext = SpsRangeExtension::default();
     if r.read_bit()? == 0 {
@@ -609,8 +621,12 @@ fn parse_vui_and_extensions(
     Ok(ext)
 }
 
-/// Skip `vui_parameters()` (spec E.2.1).
-fn skip_vui(r: &mut BitstreamReader, max_sub_layers_minus1: u8) -> Result<(), DecodeError> {
+/// Read `vui_parameters()` (spec E.2.1), keeping only the presentation hints.
+fn parse_vui(
+    r: &mut BitstreamReader,
+    max_sub_layers_minus1: u8,
+    signal: &mut VideoSignal,
+) -> Result<(), DecodeError> {
     if r.read_bit()? == 1 {
         // aspect_ratio_idc; EXTENDED_SAR adds sar_width / sar_height.
         if r.read_bits(8)? == 255 {
@@ -622,8 +638,8 @@ fn skip_vui(r: &mut BitstreamReader, max_sub_layers_minus1: u8) -> Result<(), De
         r.read_bit()?; // overscan_appropriate_flag
     }
     if r.read_bit()? == 1 {
-        // video_format, video_full_range_flag
-        r.read_bits(4)?;
+        r.read_bits(3)?; // video_format
+        signal.full_range = r.read_bit()? == 1;
         if r.read_bit()? == 1 {
             // colour_primaries, transfer_characteristics, matrix_coeffs
             r.read_bits(24)?;
@@ -633,9 +649,9 @@ fn skip_vui(r: &mut BitstreamReader, max_sub_layers_minus1: u8) -> Result<(), De
         r.read_ue()?; // chroma_sample_loc_type_top_field
         r.read_ue()?; // chroma_sample_loc_type_bottom_field
     }
-    // neutral_chroma_indication_flag, field_seq_flag,
-    // frame_field_info_present_flag
-    r.read_bits(3)?;
+    r.read_bit()?; // neutral_chroma_indication_flag
+    signal.fields = r.read_bit()? == 1;
+    r.read_bit()?; // frame_field_info_present_flag
     if r.read_bit()? == 1 {
         for _ in 0..4 {
             r.read_ue()?; // default display window offsets
@@ -1025,7 +1041,8 @@ pub fn parse_sps(rbsp: &[u8]) -> Result<Sps, DecodeError> {
     // VUI, then the SPS extensions (spec 7.3.2.2.1). Only the range
     // extension's tool flags matter: coding tools this decoder does not
     // implement are rejected instead of being silently ignored.
-    let range = match parse_vui_and_extensions(&mut r, sps_max_sub_layers_minus1) {
+    let mut signal = VideoSignal::default();
+    let range = match parse_vui_and_extensions(&mut r, sps_max_sub_layers_minus1, &mut signal) {
         Ok(range) => range,
         // A Main, Main 10 or Main Still Picture SPS cannot enable extension
         // tools, so a VUI this parser cannot follow is harmless there. For
@@ -1086,6 +1103,43 @@ pub fn parse_sps(rbsp: &[u8]) -> Result<Sps, DecodeError> {
         sps_max_num_reorder_pics,
         sps_max_latency_increase_plus1,
         range,
+        signal,
+    })
+}
+
+/// Picture format announced by an SPS, for applications that choose how to
+/// present a stream before decoding it.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct SpsInfo {
+    /// Cropped size, in luma samples.
+    pub width: u32,
+    pub height: u32,
+    /// The conformance window starts at the first coded sample.
+    pub origin: bool,
+    /// Pictures to wait for before the display order is known.
+    pub reorder: u32,
+    pub bit_depth_luma: u8,
+    pub bit_depth_chroma: u8,
+    /// `ChromaArrayType`: 1 for 4:2:0, 0 for monochrome or separate planes.
+    pub chroma_format_idc: u32,
+    pub signal: VideoSignal,
+}
+
+/// Parse the presentation-related fields of an SPS NAL unit.
+pub fn parse_sps_info(nal: &crate::nal::NalUnit<'_>) -> Result<SpsInfo, DecodeError> {
+    if nal.nal_unit_type != crate::nal::NalUnitType::Sps {
+        return Err(DecodeError::InvalidSyntax("not an SPS NAL unit"));
+    }
+    let sps = parse_sps(&nal.rbsp)?;
+    Ok(SpsInfo {
+        width: sps.cropped_width(),
+        height: sps.cropped_height(),
+        origin: sps.conf_win_left_offset == 0 && sps.conf_win_top_offset == 0,
+        reorder: sps.sps_max_num_reorder_pics,
+        bit_depth_luma: sps.bit_depth_luma,
+        bit_depth_chroma: sps.bit_depth_chroma,
+        chroma_format_idc: sps.chroma_array_type(),
+        signal: sps.signal,
     })
 }
 
