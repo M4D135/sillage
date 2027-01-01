@@ -1,6 +1,6 @@
 use anyhow::{Result, ensure};
 use serde_json::Value;
-use sillage::Media;
+use vibe_lib_core::Media;
 use std::{fs, path::Path, process::Command};
 use symphonia::core::formats::TrackType::Video;
 const FOUR: &[u8] = include_bytes!("segments/quatre.ts");
@@ -11,7 +11,7 @@ fn check(data: &[u8], options: &[&str]) -> Result<Value> {
     let d = tempfile::tempdir()?;
     let path = d.path().join("mire.ts");
     fs::write(&path, data)?;
-    let result = Command::new(env!("CARGO_BIN_EXE_sillage"))
+    let result = Command::new(env!("CARGO_BIN_EXE_vibe-lib"))
         .arg("check")
         .arg(path)
         .args(options)

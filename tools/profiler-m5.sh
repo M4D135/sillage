@@ -27,16 +27,16 @@ rustc --edition 2024 support/profil.rs -o "$RUSTC_WORKSPACE_WRAPPER"
 export SILLAGE_PROFILES="$work/profils"
 # Cargo ne voit pas un changement d'options internes du pilote rustc.
 touch codecs/{avc,hevc}/src/lib.rs src/{lib,main}.rs examples/perf.rs
-cargo build --release --locked --bin sillage
+cargo build --release --locked --bin vibe-lib
 for c in 264 265 motion-264 motion-265; do
-    "$CARGO_TARGET_DIR/release/sillage" check "$work/entrainement/$c.mp4" > "$work/$c.json"
+    "$CARGO_TARGET_DIR/release/vibe-lib" check "$work/entrainement/$c.mp4" > "$work/$c.json"
 done
 xcrun llvm-profdata merge -o "$work/m5.profdata" "$work"/profils/*.profraw
 xcrun llvm-profdata show "$work/m5.profdata"
 export SILLAGE_PROFILES="$work/m5.profdata"
 touch codecs/{avc,hevc}/src/lib.rs src/{lib,main}.rs examples/perf.rs
-cargo build --release --locked --bin sillage --example perf --message-format json-render-diagnostics > "$work/compilation.jsonl"
-cp "$CARGO_TARGET_DIR/release/sillage" "$work/sillage-m5"
+cargo build --release --locked --bin vibe-lib --example perf --message-format json-render-diagnostics > "$work/compilation.jsonl"
+cp "$CARGO_TARGET_DIR/release/vibe-lib" "$work/sillage-m5"
 cp "$CARGO_TARGET_DIR/release/examples/perf" "$work/perf-m5"
 # Une bibliothèque encore instrumentée fausserait le temps de lecture.
 for exe in "$work/perf-m5" "$work/sillage-m5"; do

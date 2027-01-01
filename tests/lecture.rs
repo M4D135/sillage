@@ -1,5 +1,5 @@
 use anyhow::Result;
-use sillage::{Input, micros, sample_at};
+use vibe_lib_core::{Input, micros, sample_at};
 use std::path::Path;
 use std::process::Command;
 use symphonia::core::formats::TrackType::{Audio, Video};
@@ -114,7 +114,7 @@ fn fractional_frame_rate() -> Result<()> {
 }
 
 fn cli() -> Command {
-    Command::new(env!("CARGO_BIN_EXE_sillage"))
+    Command::new(env!("CARGO_BIN_EXE_vibe-lib"))
 }
 
 #[test]
@@ -226,7 +226,7 @@ fn emprunt_et_transfert_rendent_les_memes_images() -> Result<()> {
                 stream.grayscale = gray;
                 if text {
                     stream.subtitles =
-                        sillage::Subtitles::parse("1\n00:00:00,120 --> 00:00:00,480\nTest\n")?;
+                        vibe_lib_core::Subtitles::parse("1\n00:00:00,120 --> 00:00:00,480\nTest\n")?;
                 }
                 Ok(stream)
             };
@@ -277,7 +277,7 @@ fn emprunt_respecte_arret_et_erreur_du_rappel() -> Result<()> {
 
 #[test]
 fn hevc_parallele_accepte_arrets_et_reprises() -> Result<()> {
-    let source = sillage::Media::new(Path::new("tests/media/b265.mp4"), None)?;
+    let source = vibe_lib_core::Media::new(Path::new("tests/media/b265.mp4"), None)?;
     // Arrêter pendant les premières images, au milieu d’un groupe et
     // pendant le vidage. Chaque nouvelle ouverture doit repartir du bon PTS.
     for (start, limit) in [(0, 1), (439_999, 4), (1_520_000, 11), (1_960_000, 1)] {
@@ -337,7 +337,7 @@ fn arret_en_cours_de_lot_video_possedee() -> Result<()> {
 #[test]
 fn reserve_initiale_videe_meme_en_fin_de_fichier() -> Result<()> {
     for name in ["tests/media/b264.mp4", "tests/media/b265.mp4"] {
-        let media = sillage::Media::new(Path::new(name), None)?;
+        let media = vibe_lib_core::Media::new(Path::new(name), None)?;
         let mut reference = Vec::new();
         media.select(Video, None, 0)?.unwrap().video(|frame| {
             reference.push(frame);

@@ -1,9 +1,9 @@
 # Moteur de lecture intégrable
 
-`sillage-lecteur` lit un média avec Sillage dans une application qui dessine elle-même les images. Il fournit les images à l’heure, le son, les sauts, la pause, le volume, le décalage du son et le choix de la piste audio. L’application fournit la source et la fenêtre.
+`vibe-lib` lit un média avec Vibe Lib dans une application qui dessine elle-même les images. Il fournit les images à l’heure, le son, les sauts, la pause, le volume, le décalage du son et le choix de la piste audio. L’application fournit la source et la fenêtre.
 
 ```rust
-use sillage_lecteur::{LocalFile, Player, Settings, Source, State};
+use vibe_lib::{LocalFile, Player, Settings, Source, State};
 use std::sync::Arc;
 
 let source = Source::File(Arc::new(LocalFile("film.mkv".into())));
@@ -20,16 +20,20 @@ if player.state() == State::Failed {
 
 `Player` ne bloque jamais l’appelant. L’ouverture, le décodage et le son ont leurs propres fils. `wake` est appelée depuis l’un d’eux à chaque image et à chaque changement d’état.
 
+## Bibliothèque seule
+
+Après extraction du ZIP de la bibliothèque, exécuter `cargo build --release --locked -p vibe-lib` à sa racine. Pour l’utiliser depuis une application voisine, ajouter `vibe-lib = { path = "../vibe-lib-Rust/lecteur" }` sous `[dependencies]`. En Rust, le nom du module est `vibe_lib`.
+
 ## Intégration Cargo
 
-Depuis le dépôt, compiler avec `cargo build --release --locked -p sillage-lecteur`. Depuis un autre projet Rust, ajouter cette dépendance à son manifeste.
+Depuis le dépôt, compiler avec `cargo build --release --locked -p vibe-lib`. Depuis un autre projet Rust, ajouter cette dépendance à son manifeste.
 
 ```toml
 [dependencies]
-sillage-lecteur = { git = "https://github.com/M4D135/sillage", tag = "v0.17.0" }
+vibe-lib = { git = "https://github.com/M4D135/vibe-lib", tag = "v0.17.0" }
 ```
 
-Le paquet 0.1.2 est livré sous forme de sources Rust. Voir [Dock Player Lite](../player/src/main.rs) pour la gestion de la fenêtre. La méthode `Picture::write_xrgb` écrit directement dans une zone redimensionnée de la fenêtre, au format 0x00RRGGBB, avec un pas exprimé en pixels. Elle réutilise la conversion par paires de lignes de `write_rgba`.
+Le paquet 0.1.2 est livré sous forme de sources Rust. Voir [Vibe Player Lite](https://github.com/M4D135/vibe-lib/blob/v0.17.0/player/src/main.rs) pour la gestion de la fenêtre. La méthode `Picture::write_xrgb` écrit directement dans une zone redimensionnée de la fenêtre, au format 0x00RRGGBB, avec un pas exprimé en pixels. Elle réutilise la conversion par paires de lignes de `write_rgba`.
 
 ## Ce qui est lu
 
@@ -50,7 +54,7 @@ Un direct est refusé dès sa table si ses pistes ne conviennent pas, et dès so
 
 Sur Windows x64 et Linux x64, un fichier HEVC de 3 840 × 2 160 peut occuper trois fils de décodage, dans la limite des cœurs disponibles. En H.264 à cette résolution, la limite est de trois fils sous Linux x64 et de cinq sous Windows x64. En H.264, la file accepte quatre images sous Linux x64 et neuf sous Windows x64. En HEVC, elle en accepte onze sur les deux plateformes. Elle partage ses places avec le premier lot. Les flux en direct, les fragments et les fichiers HD conservent leurs réglages.
 
-La fonction Cargo optionnelle `reserve` active la réserve de Sillage sous Windows et Linux. Elle choisit l’allocateur Rust du programme entier. Le lecteur garde jusqu’à 256 Mio de blocs réutilisables pendant la lecture et les libère à la fin de la dernière session. Laisser cette fonction désactivée si l’application fournit son propre allocateur.
+La fonction Cargo optionnelle `reserve` active la réserve de Vibe Lib sous Windows et Linux. Elle choisit l’allocateur Rust du programme entier. Le lecteur garde jusqu’à 256 Mio de blocs réutilisables pendant la lecture et les libère à la fin de la dernière session. Laisser cette fonction désactivée si l’application fournit son propre allocateur.
 
 ## Puce vidéo du Mac
 
@@ -74,7 +78,7 @@ Les réglages d’une dépendance sont ignorés par Cargo. Reprendre dans l’ap
 [profile.release.package]
 rust_h264 = { opt-level = 3, codegen-units = 1 }
 rust_h265 = { opt-level = 3, codegen-units = 1 }
-sillage = { opt-level = 3, codegen-units = 1 }
+vibe-lib-core = { opt-level = 3, codegen-units = 1 }
 ```
 
 ## Licences
@@ -83,4 +87,4 @@ sillage = { opt-level = 3, codegen-units = 1 }
 
 ## Essais
 
-`cargo test -p sillage-lecteur` lit les mires du dépôt avec une horloge système, sans ouvrir de carte son. Sur Mac, `cargo test -p sillage --features materiel hardware` compare la puce au décodeur Rust. `SILLAGE_CORPUS=1` y ajoute les longs flux du corpus.
+`cargo test -p vibe-lib` lit les mires du dépôt avec une horloge système, sans ouvrir de carte son. Sur Mac, `cargo test -p vibe-lib-core --features materiel hardware` compare la puce au décodeur Rust. `SILLAGE_CORPUS=1` y ajoute les longs flux du corpus.

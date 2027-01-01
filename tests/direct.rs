@@ -4,7 +4,7 @@ use mpeg2ts::ts::{
     Pid, ReadTsPacket, TsPacketReader, TsPacketWriter, TsPayload, VersionNumber, WriteTsPacket,
     payload::Pmt,
 };
-use sillage::Input;
+use vibe_lib_core::Input;
 use std::io::{Cursor, Read};
 use std::sync::{
     Arc,
@@ -50,7 +50,7 @@ fn live_transport_without_seek_keeps_timestamps_and_pcm() -> Result<()> {
     assert_eq!((n, frames), (193536, 100));
     assert_eq!((pulses.len(), flashes.len()), (2, 2));
     for (p, f) in pulses.iter().zip(flashes) {
-        assert!((sillage::micros(*p, 48000) - f).abs() <= 1);
+        assert!((vibe_lib_core::micros(*p, 48000) - f).abs() <= 1);
     }
     Ok(())
 }
@@ -137,7 +137,7 @@ fn direct_starts_on_a_key_picture_with_both_tracks_on_the_same_date() -> Result<
         assert_eq!((images, flashes.len()), (75, 1), "{name}");
         let pcm = listen(&data, &Arc::new(AtomicU32::new(257)), None)?;
         let pulse = pcm.iter().position(|s| s[0].abs() >= 0.25).unwrap();
-        let at = sillage::micros(pulse as u64, 48_000);
+        let at = vibe_lib_core::micros(pulse as u64, 48_000);
         assert!((at - flashes[0]).abs() <= 11, "{name} {at} {flashes:?}");
     }
     Ok(())

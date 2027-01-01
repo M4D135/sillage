@@ -3,7 +3,7 @@
 use anyhow::{Context, Result, ensure};
 use crc32fast::Hasher;
 use serde_json::json;
-use sillage::{Media, rgb_crc};
+use vibe_lib_core::{Media, rgb_crc};
 use std::io::Write;
 use std::path::Path;
 use std::time::{Duration, Instant};
@@ -153,7 +153,7 @@ fn measure(path: &Path, mode: &str) -> Result<()> {
             let ready = Instant::now();
             let decoding = ready.saturating_duration_since(due).as_micros();
             decode_late = decode_late.max(decoding);
-            sillage::wait_until_presentation(due);
+            vibe_lib_core::wait_until_presentation(due);
             let behind = due.elapsed().as_micros();
             if ready < due {
                 wake_late = wake_late.max(behind);

@@ -14,7 +14,7 @@ fn check(data: &[u8], options: &[&str]) -> Result<Value> {
     let d = tempfile::tempdir()?;
     let path = d.path().join("mire.ts");
     fs::write(&path, data)?;
-    let result = Command::new(env!("CARGO_BIN_EXE_sillage"))
+    let result = Command::new(env!("CARGO_BIN_EXE_vibe-lib"))
         .arg("check")
         .arg(path)
         .args(options)
@@ -255,7 +255,7 @@ fn crc_bounds_and_cc_loss_recover_only_at_valid_repeat() -> Result<()> {
 
 #[test]
 fn ramp_switch_uses_correct_pixels_pts_and_seeks() -> Result<()> {
-    let media = sillage::Media::new(std::path::Path::new("tests/segments/rampe-switch.ts"), None)?;
+    let media = vibe_lib_core::Media::new(std::path::Path::new("tests/segments/rampe-switch.ts"), None)?;
     for start in [0, 1_021_334, 1_101_334, 1_102_000, 2_640_000, 935_000] {
         let mut count = 0;
         media

@@ -21,7 +21,7 @@ fn main() -> anyhow::Result<()> {
                     3 => (80, 68),
                     _ => (w as usize, h as usize),
                 };
-                let mut frame = sillage::VideoUpdate::from(sillage::Frame {
+                let mut frame = vibe_lib_core::VideoUpdate::from(vibe_lib_core::Frame {
                     pts: i * 40_000,
                     width,
                     height,
@@ -29,7 +29,7 @@ fn main() -> anyhow::Result<()> {
                 });
                 app.record(&frame);
                 anyhow::ensure!(app.update(Some(&mut frame), true)?);
-                app.set_title("Sillage · surface de contrôle");
+                app.set_title("Vibe Lib · surface de contrôle");
                 anyhow::ensure!(app.update(Some(&mut frame), false)?);
                 let _ = app.keys().count();
                 Ok(ControlFlow::Continue(Duration::from_millis(10)))

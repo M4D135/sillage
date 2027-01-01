@@ -1,5 +1,5 @@
 //! Contrôle du graphe réellement compilé pour le binaire macOS.
-//! cargo build --release --locked --bin sillage --message-format json | target/release/examples/audit
+//! cargo build --release --locked --bin vibe-lib --message-format json | target/release/examples/audit
 #![forbid(unsafe_code)]
 use anyhow::{Context, Result, ensure};
 use serde_json::Value;
@@ -29,7 +29,7 @@ fn main() -> Result<()> {
                     "Cible inattendue {name}"
                 );
                 names.insert(name.to_owned());
-                if name == "sillage" && target["kind"][0] == "bin" {
+                if name == "vibe-lib" && target["kind"][0] == "bin" {
                     exe = v["executable"].as_str().map(String::from);
                 }
             }
@@ -59,7 +59,7 @@ fn main() -> Result<()> {
         }
     }
     ensure!(done, "Construction incomplète");
-    let file = exe.context("Aucun exécutable sillage")?;
+    let file = exe.context("Aucun exécutable vibe-lib")?;
     let list = Command::new("otool").args(["-L", &file]).output()?;
     ensure!(list.status.success(), "Échec otool");
     let raw = String::from_utf8(list.stdout)?;
@@ -69,7 +69,7 @@ fn main() -> Result<()> {
     for name in linked {
         println!("{name}");
     }
-    println!("Liaisons dynamiques directes de sillage");
+    println!("Liaisons dynamiques directes de vibe-lib");
     let mut count = 0;
     for line in raw.lines().skip(1) {
         let line = line.trim();

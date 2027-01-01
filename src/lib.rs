@@ -1198,7 +1198,7 @@ impl Input {
         std::thread::scope(|scope| {
             let (tx, rx) = std::sync::mpsc::sync_channel(slots);
             let worker = std::thread::Builder::new()
-                .name("sillage-video".into())
+                .name("vibe-lib-video".into())
                 .spawn_scoped(scope, move || {
                     #[cfg(feature = "cadence")]
                     apple_clock::video_worker();
@@ -1272,7 +1272,7 @@ impl Input {
             // une seule fois, même si le film se termine avant la cible.
             let (connect, open) = std::sync::mpsc::sync_channel(1);
             let worker = std::thread::Builder::new()
-                .name("sillage-video".into())
+                .name("vibe-lib-video".into())
                 .spawn_scoped(scope, move || {
                     #[cfg(any(target_os = "tvos", all(feature = "cadence", target_os = "macos")))]
                     apple_clock::video_worker();

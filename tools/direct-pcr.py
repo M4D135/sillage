@@ -15,7 +15,7 @@ with tempfile.TemporaryFile() as logs:
     with subprocess.Popen([release/"examples/continu", str(seconds), "reel"],
                           stdout=subprocess.PIPE, stderr=logs) as source:
         try:
-            receiver = subprocess.run([release/"sillage", "pcr", "-", "256", *capture],
+            receiver = subprocess.run([release/"vibe-lib", "pcr", "-", "256", *capture],
                                       stdin=source.stdout, capture_output=True, check=True)
         finally:
             source.stdout.close()

@@ -1,7 +1,7 @@
 //! Conversion de fréquence par filtres polyphasés à phase linéaire. Le rapport
 //! des deux fréquences est exact, donc aucune dérive ne s’accumule.
 use anyhow::{Result, ensure};
-use sillage::Stereo;
+use vibe_lib_core::Stereo;
 use std::f64::consts::PI;
 
 const TAPS: usize = 64;

@@ -9,7 +9,7 @@ from pathlib import Path
 args = argparse.ArgumentParser(description=__doc__)
 args.add_argument("ffmpeg", type=Path)
 ff = args.parse_args().ffmpeg
-exe = Path("target/release/sillage")
+exe = Path("target/release/vibe-lib")
 results = {}
 samples = sorted(Path("tests/media").iterdir())
 samples.extend(Path("tests/flux") / name for name in ("avc.ts", "hevc.ts", "low.m3u8", "high.m3u8"))

@@ -16,7 +16,7 @@ def run():
     os.chdir(root)
     release = Path(os.environ.get("CARGO_TARGET_DIR", "target")) / "release"
     ext = ".exe" if os.name == "nt" else ""
-    player = release / ("sillage" + ext)
+    player = release / ("vibe-lib" + ext)
     verifier = release / "examples" / ("verification" + ext)
     title = subprocess.check_output([player, "--version"], text=True, encoding="utf-8").strip()
     platform = {
@@ -25,14 +25,14 @@ def run():
         "macos aarch64": "macOS-arm64",
         "windows x86_64": "Windows-x64",
     }[title.split(" · ")[1]]
-    name = "Sillage-" + platform
+    name = "vibe-lib-tools-" + platform
     output = Path("dist")
     output.mkdir(exist_ok=True)
     archive = output / (name + ".zip")
     with tempfile.TemporaryDirectory() as tmp:
         stage = Path(tmp) / name
         stage.mkdir()
-        for src, dst in [(player, player.name), (verifier, "sillage-verifier" + ext)]:
+        for src, dst in [(player, player.name), (verifier, "vibe-lib-verifier" + ext)]:
             path = stage / dst
             shutil.copy2(src, path)
             if sys.platform == "darwin":
@@ -53,31 +53,38 @@ def run():
             shutil.copyfile(entry, dest)
         (stage / "VERSION.txt").write_text(title + "\n" + subprocess.check_output(
             ["git", "rev-parse", "HEAD"], text=True), encoding="utf-8")
-        extracted = verify_zip(stage, archive, [player.name, "sillage-verifier" + ext])
-        subprocess.run([extracted / ("sillage-verifier" + ext)], cwd=extracted, check=True)
+        extracted = verify_zip(stage, archive, [player.name, "vibe-lib-verifier" + ext])
+        subprocess.run([extracted / ("vibe-lib-verifier" + ext)], cwd=extracted, check=True)
 
-        lite = Path(tmp) / ("Dock-Player-Lite-" + platform)
+        lite = Path(tmp) / ("vibe-player-lite-" + platform)
         lite.mkdir()
         for folder in ["notices", "codecs", "lecteur"]:
             shutil.copytree(stage / folder, lite / folder)
         for doc in ["TIERS.md", "VERSION.txt", "player/README.md"]:
             shutil.copyfile(stage / doc if (stage / doc).exists() else Path(doc), lite / Path(doc).name)
-        exe = lite / ("Dock Player Lite.exe" if ext else "dock-player-lite")
+        exe = lite / ("Vibe Player Lite.exe" if ext else "vibe-player-lite")
         if sys.platform == "darwin":
-            app = lite / "Dock Player Lite.app"
-            exe = app / "Contents/MacOS/dock-player-lite"
+            app = lite / "Vibe Player Lite.app"
+            exe = app / "Contents/MacOS/vibe-player-lite"
             exe.parent.mkdir(parents=True)
-            version = title.split()[1]
+            version = title.split(" · ")[0].split()[-1]
+            icon = Path("player/icon.png").read_bytes()
+            resources = app / "Contents/Resources"
+            resources.mkdir()
+            (resources / "Vibe.icns").write_bytes(
+                b"icns" + (16 + len(icon)).to_bytes(4, "big") + b"ic09" + (8 + len(icon)).to_bytes(4, "big") + icon
+            )
             (app / "Contents/Info.plist").write_bytes(plistlib.dumps({
-                "CFBundleName": "Dock Player Lite",
-                "CFBundleIdentifier": "fr.estrasse.sillage.lite",
+                "CFBundleName": "Vibe Player Lite",
+                "CFBundleIdentifier": "fr.estrasse.vibe-player-lite",
                 "CFBundleExecutable": exe.name,
+                "CFBundleIconFile": "Vibe.icns",
                 "CFBundleShortVersionString": version,
                 "CFBundleVersion": version,
                 "CFBundlePackageType": "APPL",
                 "NSHighResolutionCapable": True,
             }))
-        shutil.copy2(release / ("sillage-player" + ext), exe)
+        shutil.copy2(release / ("vibe-player-lite" + ext), exe)
         if sys.platform == "darwin":
             subprocess.run(["codesign", "--force", "--timestamp=none", "-s", "-", app], check=True)
         filename = exe.relative_to(lite).as_posix()

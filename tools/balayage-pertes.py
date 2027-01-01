@@ -4,7 +4,7 @@ import json
 import subprocess
 import tempfile
 
-player = Path("target/release/sillage")
+player = Path("target/release/vibe-lib")
 
 
 def check(path):

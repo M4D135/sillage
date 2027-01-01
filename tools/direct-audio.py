@@ -93,7 +93,7 @@ progress=[]
 late_wakes=[]
 start=time.monotonic_ns()
 with ThreadPoolExecutor(max_workers=3) as pool, subprocess.Popen(
-    [release/"sillage","direct","-","256","--banc-local"],
+    [release/"vibe-lib","direct","-","256","--banc-local"],
     stdin=subprocess.PIPE,stdout=subprocess.PIPE,bufsize=0
 ) as player:
     pos=0

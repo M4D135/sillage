@@ -1,6 +1,6 @@
 use anyhow::Result;
 use serde_json::Value;
-use sillage::{Media, micros};
+use vibe_lib_core::{Media, micros};
 use std::fs;
 use std::path::Path;
 use symphonia::core::formats::TrackType::{Audio, Video};
@@ -54,7 +54,7 @@ fn forward_reverse_seek_keeps_pts_and_samples() -> Result<()> {
         let v = images(&m, start)?;
         assert_eq!(v.len(), count);
         let (samples, sound) = audio(&m, start)?;
-        assert_eq!(samples, 2646000 - sillage::sample_at(start, 44100) as u64);
+        assert_eq!(samples, 2646000 - vibe_lib_core::sample_at(start, 44100) as u64);
         assert_eq!(v.iter().find(|f| f.2).unwrap().0, delay);
         assert!((sound[0] - delay).abs() <= 23);
     }
@@ -228,7 +228,7 @@ fn malformed_and_unsupported_streams_fail_cleanly() -> Result<()> {
     let mut raw = fs::read("tests/flux/avc.ts")?;
     raw.truncate(raw.len() - 17);
     fs::write(&f, &raw)?;
-    let output = std::process::Command::new(env!("CARGO_BIN_EXE_sillage"))
+    let output = std::process::Command::new(env!("CARGO_BIN_EXE_vibe-lib"))
         .arg("check")
         .arg(f)
         .output()?;
@@ -239,7 +239,7 @@ fn malformed_and_unsupported_streams_fail_cleanly() -> Result<()> {
 
 #[test]
 fn command_line_position() -> Result<()> {
-    let cmd = std::process::Command::new(env!("CARGO_BIN_EXE_sillage"))
+    let cmd = std::process::Command::new(env!("CARGO_BIN_EXE_vibe-lib"))
         .args(["check", "tests/media/avc.mp4", "--start-ms", "1545"])
         .output()?;
     assert!(cmd.status.success());
@@ -313,7 +313,7 @@ fn continuity_loss_is_reported() -> Result<()> {
         .unwrap();
     packet[3] ^= 2;
     fs::write(&dst, raw)?;
-    let result = std::process::Command::new(env!("CARGO_BIN_EXE_sillage"))
+    let result = std::process::Command::new(env!("CARGO_BIN_EXE_vibe-lib"))
         .arg("check")
         .arg(dst)
         .output()?;

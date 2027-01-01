@@ -1,10 +1,10 @@
 # Sillage 0.16.0 sur Mac, Linux et Windows
 
-Les [versions GitHub](https://github.com/M4D135/sillage/releases) proposent les archives Windows x64, macOS Apple Silicon et Linux x64 et ARM64. Les tests de chaque archive exécutent le vérificateur après extraction. Le lecteur de bureau utilise les décodeurs logiciels. Le moteur intégré à Dock peut aussi exploiter la puce vidéo du Mac.
+Les [versions GitHub](https://github.com/M4D135/vibe-lib/releases) proposent les archives Windows x64, macOS Apple Silicon et Linux x64 et ARM64. Les tests de chaque archive exécutent le vérificateur après extraction. Le lecteur de bureau utilise les décodeurs logiciels. Le moteur intégré à Dock peut aussi exploiter la puce vidéo du Mac.
 
 ## Historique des premiers paquets
 
-Les trois exécutables proviennent du même lecteur en Rust. Les mesures en mémoire couvrent les trois plateformes. Les premiers paquets utilisent la révision [d566991](https://github.com/M4D135/sillage/commit/d566991aff8aec819e0ff4b6a0b9d4df10c66718). Les paquets de développement sont locaux. Les [sources](GUIDE.md), les mires et les [résultats du comparatif](HISTORIQUE.md#spark-linux-arm64) sont publics.
+Les trois exécutables proviennent du même lecteur en Rust. Les mesures en mémoire couvrent les trois plateformes. Les premiers paquets utilisent la révision [d566991](https://github.com/M4D135/vibe-lib/commit/d566991aff8aec819e0ff4b6a0b9d4df10c66718). Les paquets de développement sont locaux. Les [sources](GUIDE.md), les mires et les [résultats du comparatif](HISTORIQUE.md#spark-linux-arm64) sont publics.
 
 | Paquet | Vérifié | Limites |
 |---|---|---|
@@ -18,7 +18,7 @@ Décompresser l’archive complète. Garder le dossier `tests` à côté des ex�
 
 ```powershell
 .\sillage.exe --version
-.\sillage-verifier.exe
+.\vibe-lib-verifier.exe
 .\sillage.exe .\tests\media\avc.mp4 --mute
 ```
 
@@ -26,7 +26,7 @@ Sous Linux et macOS, utiliser les commandes suivantes.
 
 ```sh
 ./sillage --version
-./sillage-verifier
+./vibe-lib-verifier
 ./sillage tests/media/avc.mp4 --mute
 ```
 
@@ -39,7 +39,7 @@ Le [vérificateur](examples/verification.rs) lance le programme voisin et contr�
 Utiliser Rust stable avec les outils de compilation de la plateforme. Les essais ont utilisé Rust 1.96.1. Sur Ubuntu, prévoir notamment `build-essential pkg-config libasound2-dev libssl-dev libx11-dev libx11-xcb-dev libxcb1-dev libxkbcommon-dev`. Les [liaisons relevées](mesures/liaisons-16.txt) et les [licences](TIERS.md) détaillent le reste. Pour une compilation native sur macOS avec les outils Apple ou sur Windows avec les outils C++ Microsoft, Cargo choisit la cible de la chaîne installée. Une construction locale générique ne reproduit pas le profil M5.
 
 ```sh
-cargo build --locked --release --bin sillage --example chambre --example verification --example perf
+cargo build --locked --release --bin vibe-lib --example chambre --example verification --example perf
 cargo test --locked --release -p sillage
 cargo test --locked --release --example chambre
 cargo run --locked --release --example verification -- target/release tests
@@ -50,11 +50,11 @@ Pour la cible GNU Windows depuis Linux, il faut la bibliothèque standard Rust d
 ```sh
 rustup target add x86_64-pc-windows-gnu
 export CARGO_TARGET_X86_64_PC_WINDOWS_GNU_LINKER=x86_64-w64-mingw32-gcc-posix
-cargo build --locked --release --target x86_64-pc-windows-gnu --bin sillage --example chambre --example verification --example perf
-cargo test --locked --release --target x86_64-pc-windows-gnu --no-run -p sillage --example chambre --tests
+cargo build --locked --release --target x86_64-pc-windows-gnu --bin vibe-lib --example chambre --example verification --example perf
+cargo test --locked --release --target x86_64-pc-windows-gnu --no-run -p vibe-lib-core --example chambre --tests
 ```
 
-Pour le paquet, copier les exemples `chambre` et `verification` du sous-dossier `examples` à côté du lecteur en les renommant `sillage-mesure` et `sillage-verifier`. Conserver l’extension `.exe` sur Windows. Pour reproduire le relevé des licences, télécharger les dépendances des trois cibles avec `cargo fetch --locked --target aarch64-apple-darwin --target aarch64-unknown-linux-gnu --target x86_64-pc-windows-gnu`, puis exécuter `python3 tools/notices.py`.
+Pour le paquet, copier les exemples `chambre` et `verification` du sous-dossier `examples` à côté du lecteur en les renommant `sillage-mesure` et `vibe-lib-verifier`. Conserver l’extension `.exe` sur Windows. Pour reproduire le relevé des licences, télécharger les dépendances des trois cibles avec `cargo fetch --locked --target aarch64-apple-darwin --target aarch64-unknown-linux-gnu --target x86_64-pc-windows-gnu`, puis exécuter `python3 tools/notices.py`.
 
 ## Essais sur le Spark
 
@@ -95,11 +95,11 @@ Le lecteur Windows convertit les pixels par SSE2. Le filtre diagonal AVC conserv
 
 ### Résultats du lecteur Windows
 
-La révision [0dd12cb](https://github.com/M4D135/sillage/commit/0dd12cb) a passé les cinq contrôles de paquet, les 175 tests Windows de Sillage et du banc, et 28 tests ciblés du codec AVC. Le test lent du corpus AVC marqué pour exclusion par défaut n’a pas été exécuté. Les [empreintes du lecteur, du témoin et les comptes de tests](mesures/plateformes-16.json) permettent de distinguer cette variante du premier paquet 0.16.0. Les deux portent le même numéro de développement.
+La révision [0dd12cb](https://github.com/M4D135/vibe-lib/commit/0dd12cb) a passé les cinq contrôles de paquet, les 175 tests Windows de Sillage et du banc, et 28 tests ciblés du codec AVC. Le test lent du corpus AVC marqué pour exclusion par défaut n’a pas été exécuté. Les [empreintes du lecteur, du témoin et les comptes de tests](mesures/plateformes-16.json) permettent de distinguer cette variante du premier paquet 0.16.0. Les deux portent le même numéro de développement.
 
 Sur les douze passages du [premier essai Windows](mesures/windows-avant-16.jsonl), le lecteur Rust cumulait 163,02 s de CPU stabilisé et 778 retards. Sur les [douze passages de la variante optimisée](mesures/windows-perf-16.jsonl), il cumule 124,52 s et zéro retard. La baisse observée est de 23,6 %. La charge du PC partagé a varié entre ces campagnes. Il s’agit d’une comparaison de deux séries, sans attribution du gain à une optimisation isolée. La réserve augmente le coût de démarrage et le nombre d’images en mémoire. Les retards comparables à ceux de VLC figurent dans les [lectures instrumentées distinctes](mesures/windows-retards-16.jsonl).
 
-Les [quatre contrôles vidéo](mesures/windows-pixels-16.jsonl) de Sillage portent sur 800 images au total. Les tests d’intégration compilés sous Linux ont été exécutés sur Windows avec le répertoire du paquet comme dossier courant. Le pilote de compilation des tests a fixé `CARGO_BIN_EXE_sillage` à `.\sillage.exe` pour désigner le lecteur local sur le PC.
+Les [quatre contrôles vidéo](mesures/windows-pixels-16.jsonl) de Sillage portent sur 800 images au total. Les tests d’intégration compilés sous Linux ont été exécutés sur Windows avec le répertoire du paquet comme dossier courant. Le pilote de compilation des tests a fixé `CARGO_BIN_EXE_vibe-lib` à `.\sillage.exe` pour désigner le lecteur local sur le PC.
 
 ### Reproduire les mesures Windows
 
@@ -162,7 +162,7 @@ Le contrôle sur le Spark couvre 295 tests du codec AVC, 175 du lecteur et du ba
 
 ## Nouvelle série CPU sur Spark et Windows x86-64-v3
 
-La révision [ccd7496](https://github.com/M4D135/sillage/commit/ccd7496) intègre le correctif CABAC de la campagne précédente. Ne réappliquer le patch historique que sur sa base d’origine. Le lecteur et les décodeurs vidéo sont en Rust. Les [dépendances système](TIERS.md), le témoin libVLC et les outils de mesure externes restent distincts. Ces essais portent sur la sortie RV32 en mémoire, sans son. La fenêtre et le son du Mac relèvent d’une autre série.
+La révision [ccd7496](https://github.com/M4D135/vibe-lib/commit/ccd7496) intègre le correctif CABAC de la campagne précédente. Ne réappliquer le patch historique que sur sa base d’origine. Le lecteur et les décodeurs vidéo sont en Rust. Les [dépendances système](TIERS.md), le témoin libVLC et les outils de mesure externes restent distincts. Ces essais portent sur la sortie RV32 en mémoire, sans son. La fenêtre et le son du Mac relèvent d’une autre série.
 
 Les quatre extraits, leurs [empreintes et références RGB et PTS](mesures/pixels-film-15.json) et les bornes du chronométrage restent identiques. Les passages à vitesse 32 préchauffent les lecteurs. Les calculs comparent uniquement les passages à vitesse 1, entre les rappels 10 et 185. Les écarts utilisent le temps de VLC comme dénominateur. Un changement de charge ou du temps de VLC entre deux campagnes influe sur le pourcentage.
 
@@ -197,7 +197,7 @@ Les vérifications sur le Spark ont couvert les 175 tests de Sillage et du banc,
 
 ## Décodage par blocs, série sur le Spark
 
-La révision [fe0f42a](https://github.com/M4D135/sillage/commit/fe0f42a) traite des blocs entiers dans la prédiction, les transformées et les filtres des deux décodeurs, en NEON sur ARM64, en AVX2 et SSE2 sur x86-64. Les [modifications des codecs](codecs/ORIGINES.md#31-décembre-2026--décodage-par-blocs) en donnent le détail. Sous Linux et Windows, le lecteur garde aussi les grands blocs de mémoire d’une image à la suivante au lieu de les rendre au système. Cette [réserve](src/memory.rs) contient 256 Mio au plus et se vide à la fin de la lecture. Le Mac ne l’utilise pas.
+La révision [fe0f42a](https://github.com/M4D135/vibe-lib/commit/fe0f42a) traite des blocs entiers dans la prédiction, les transformées et les filtres des deux décodeurs, en NEON sur ARM64, en AVX2 et SSE2 sur x86-64. Les [modifications des codecs](codecs/ORIGINES.md#31-décembre-2026--décodage-par-blocs) en donnent le détail. Sous Linux et Windows, le lecteur garde aussi les grands blocs de mémoire d’une image à la suivante au lieu de les rendre au système. Cette [réserve](src/memory.rs) contient 256 Mio au plus et se vide à la fin de la lecture. Le Mac ne l’utilise pas.
 
 La [série à trois](mesures/spark-blocs-perf-16.jsonl) reprend les quatre films, la rotation des lecteurs, les bornes du chronométrage et libVLC 3.0.20 des campagnes précédentes. Le témoin `Rust-avant` est le code public ccd7496, recompilé sur le même Spark avec la méthode publiée. La charge du Spark passe de 4,5 à 2,2 pendant la série. VLC et le témoin y sont plus rapides que lors de la campagne précédente. L’évolution de l’écart avec VLC d’une campagne à l’autre ne mesure donc pas à elle seule le gain du code. Au sein de cette série, le témoin dépense 14,8 % de CPU en moins que VLC, et le nouveau lecteur 29,0 % de moins que le témoin. Ce gain réunit les nouveaux noyaux, la réserve de mémoire et le profil de compilation.
 

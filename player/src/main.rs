@@ -1,9 +1,9 @@
 #![forbid(unsafe_code)]
 #![cfg_attr(windows, windows_subsystem = "windows")]
 mod files;
+mod mark;
 mod ui;
 use anyhow::{Context, Result, ensure};
-use sillage_lecteur::{LocalFile, Picture, Player, Settings, Source, State};
 use softbuffer::Surface;
 use std::{
     io::Write,
@@ -12,6 +12,7 @@ use std::{
     sync::Arc,
     time::{Duration, Instant},
 };
+use vibe_lib::{LocalFile, Picture, Player, Settings, Source, State};
 use winit::{
     application::ApplicationHandler,
     dpi::LogicalSize,
@@ -42,6 +43,7 @@ enum Message {
 type Screen = Surface<Arc<Window>, Arc<Window>>;
 #[derive(Default)]
 struct Model {
+    phase: f32,
     items: Vec<PathBuf>,
     index: usize,
     demo: Option<tempfile::NamedTempFile>,
@@ -62,7 +64,7 @@ impl Model {
     }
     fn name(&self, i: usize) -> String {
         if self.demo.is_some() {
-            return "Démo Sillage".into();
+            return "Démo Vibe Lib".into();
         }
         self.items[i]
             .file_name()
@@ -123,6 +125,9 @@ struct App {
     selecting: bool,
     drag: Option<Action>,
     hide: Option<Instant>,
+    pulse: Instant,
+    active: bool,
+    covered: bool,
     fatal: Option<anyhow::Error>,
 }
 impl App {
@@ -138,7 +143,7 @@ impl App {
         });
         if let Some(s) = &self.screen {
             s.window()
-                .set_title(&format!("{}  ·  Dock Player Lite", self.model.name(i)));
+                .set_title(&format!("{}  ·  Vibe Player Lite", self.model.name(i)));
         }
         self.reveal();
         res
@@ -341,7 +346,10 @@ impl ApplicationHandler<Message> for App {
             let w = Arc::new(
                 events.create_window(
                     Window::default_attributes()
-                        .with_title("Dock Player Lite  ·  Sillage")
+                        .with_window_icon(
+                            winit::window::Icon::from_rgba(mark::icon(128), 128, 128).ok(),
+                        )
+                        .with_title("Vibe Player Lite  ·  Vibe Lib")
                         .with_inner_size(LogicalSize::new(900., 552.))
                         .with_min_inner_size(LogicalSize::new(520., 334.)),
                 )?,
@@ -370,6 +378,8 @@ impl ApplicationHandler<Message> for App {
     fn window_event(&mut self, events: &ActiveEventLoop, _: WindowId, event: WindowEvent) {
         match event {
             WindowEvent::CloseRequested => events.exit(),
+            WindowEvent::Focused(f) => self.active = f,
+            WindowEvent::Occluded(f) => self.covered = f,
             WindowEvent::DroppedFile(p) => self.paths.push(p),
             WindowEvent::RedrawRequested => {
                 if let Err(e) = self.paint() {
@@ -455,7 +465,17 @@ impl ApplicationHandler<Message> for App {
             }
             self.redraw();
         }
-        events.set_control_flow(self.hide.map_or(ControlFlow::Wait, ControlFlow::WaitUntil));
+        let mut next = self.hide;
+        if self.model.items.is_empty() && self.active && !self.covered && !self.selecting {
+            let now = Instant::now();
+            if now >= self.pulse {
+                self.model.phase = (self.model.phase + 0.105) % std::f32::consts::TAU;
+                self.pulse = now + Duration::from_millis(50);
+                self.redraw();
+            }
+            next = Some(self.pulse);
+        }
+        events.set_control_flow(next.map_or(ControlFlow::Wait, ControlFlow::WaitUntil));
     }
 }
 
@@ -517,6 +537,9 @@ fn main() -> Result<()> {
         selecting: false,
         drag: None,
         hide: None,
+        pulse: Instant::now(),
+        active: true,
+        covered: false,
         fatal: None,
     };
     events.run_app(&mut app)?;
@@ -528,6 +551,24 @@ fn main() -> Result<()> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn wave_moves_only_on_the_welcome_screen() {
+        let mut m = Model::default();
+        let mut a = vec![0; 600 * 400];
+        let mut b = a.clone();
+        let render = |m: &Model, out: &mut [u32]| {
+            ui::draw(m, out, 600, 1., (-1., -1.)).unwrap();
+        };
+        render(&m, &mut a);
+        m.phase = 1.;
+        render(&m, &mut b);
+        assert!(a != b);
+        m.items.push("x.mp4".into());
+        render(&m, &mut a);
+        m.phase = 2.;
+        render(&m, &mut b);
+        assert!(a == b);
+    }
     #[test]
     fn demo_and_controls() {
         check().unwrap();

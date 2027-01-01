@@ -1,6 +1,6 @@
 //! Producteur et lecteurs de liste glissante locale. Aucun serveur requis.
 use anyhow::{Context, Result, ensure};
-use sillage::{Media, micros};
+use vibe_lib_core::{Media, micros};
 use std::{
     fs,
     path::Path,

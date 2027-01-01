@@ -1,4 +1,4 @@
-name: Vérification de Sillage
+name: Vérification de Vibe Lib
 
 'on':
   push:
@@ -44,20 +44,20 @@ jobs:
           cargo fetch --locked --target "$host"
 
       - name: Compiler le lecteur et ses outils hors ligne
-        run: cargo build --locked --offline --release -p sillage --bin sillage --example chambre --example perf --example verification
+        run: cargo build --locked --offline --release -p vibe-lib-core --bin vibe-lib --example chambre --example perf --example verification
 
       # Les suites complètes des codecs nécessitent des flux amont absents du dépôt.
       # Le lecteur teste les deux décodeurs sur les mires locales, sans ouvrir de fenêtre.
       - name: Tester le lecteur, les formats et le banc
-        run: cargo test --locked --offline --release -p sillage --lib --bins --tests --example chambre
+        run: cargo test --locked --offline --release -p vibe-lib-core --lib --bins --tests --example chambre
 
       - name: Tester le moteur intégrable et la réserve de lecture
-        run: cargo test --locked --offline --release -p sillage-lecteur --features reserve --lib
+        run: cargo test --locked --offline --release -p vibe-lib --features reserve --lib
 
-      - name: Compiler et tester Dock Player Lite, sa playlist et la démo
+      - name: Compiler et tester Vibe Player Lite, sa playlist et la démo
         run: |
-          cargo build --locked --offline --release -p sillage-player
-          cargo test --locked --offline --release -p sillage-player
+          cargo build --locked --offline --release -p vibe-player-lite
+          cargo test --locked --offline --release -p vibe-player-lite
 
       - name: Vérifier les noyaux AVC sur données synthétiques
         run: >-
@@ -66,7 +66,7 @@ jobs:
           cabac::sillage_all_bin_transitions
 
       - name: Vérifier le binaire sur les cinq mires H.264, HEVC, HLS et DASH
-        run: cargo run --locked --offline --release -p sillage --example verification -- target/release tests
+        run: cargo run --locked --offline --release -p vibe-lib-core --example verification -- target/release tests
 
       - name: Tester les analyseurs de traces
         if: runner.os == 'Linux'
@@ -87,7 +87,7 @@ jobs:
       - name: Conserver le paquet vérifié
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: sillage-${{ matrix.os }}
+          name: vibe-lib-${{ matrix.os }}
           path: dist/*.zip
           if-no-files-found: error
           retention-days: 7

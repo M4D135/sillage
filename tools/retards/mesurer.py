@@ -46,7 +46,7 @@ def run(clip, mode, player, trial):
     height = clip.stem.split("-")[1]
     if mode == "son":
         guard()
-        cmd = [release/"sillage", "play", clip] if player == "Rust" else [release/"fenetre-chrono", clip, height]
+        cmd = [release/"vibe-lib", "play", clip] if player == "Rust" else [release/"fenetre-chrono", clip, height]
     else:
         cmd = [release/("examples/perf" if player == "Rust" else "perf-chrono"), clip, height, "1"]
     load = round(os.getloadavg()[0], 2)

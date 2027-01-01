@@ -1,8 +1,8 @@
-//! Lecture Sillage pour une application qui affiche elle-même les images.
+//! Lecture Vibe Lib pour une application qui affiche elle-même les images.
 //!
 //! L’ouverture, le décodage et le son ont leurs propres fils. Aucune fonction
 //! de [`Player`] n’attend un fichier, un réseau ou une carte son. Ce que
-//! Sillage ne rend pas fidèlement arrête la lecture avec un motif, jamais
+//! Vibe Lib ne rend pas fidèlement arrête la lecture avec un motif, jamais
 //! avec une image fausse. L’application passe alors à un autre moteur, à la
 //! position rendue par [`Player::position`].
 #![deny(unsafe_code)]
@@ -12,7 +12,7 @@ mod output;
 mod resample;
 
 pub use anyhow::Result;
-pub use sillage::{Inventory, LocalFile, MediaSource, Origin, Picture, TrackInfo, TrackKind};
+pub use vibe_lib_core::{Inventory, LocalFile, MediaSource, Origin, Picture, TrackInfo, TrackKind};
 use std::io::Read;
 use std::sync::atomic::{
     AtomicBool, AtomicI64, AtomicU32, AtomicU64,
@@ -212,7 +212,7 @@ impl Player {
         let (commands, inbox) = mpsc::channel();
         let (own, media) = (shared.clone(), source.clone());
         std::thread::Builder::new()
-            .name("sillage-lecteur".into())
+            .name("vibe-lib".into())
             .spawn(move || controller::run(&own, media, settings, &inbox))?;
         Ok(Self {
             shared,
@@ -302,7 +302,7 @@ impl Player {
         }
     }
 
-    /// Toutes les pistes du média, y compris celles que Sillage ne lit pas.
+    /// Toutes les pistes du média, y compris celles que Vibe Lib ne lit pas.
     pub fn tracks(&self) -> Vec<TrackInfo> {
         self.shared.status().tracks.clone()
     }
@@ -312,7 +312,7 @@ impl Player {
         self.shared.status().audio
     }
 
-    /// Choisit une piste audio, ou coupe le son avec `None`. Faux si Sillage
+    /// Choisit une piste audio, ou coupe le son avec `None`. Faux si Vibe Lib
     /// ne lit pas cette piste.
     pub fn select_audio(&self, id: Option<u32>) -> bool {
         let mut status = self.shared.status();
@@ -332,7 +332,7 @@ impl Player {
         true
     }
 
-    /// Des sous-titres CEA accompagnent les images. Sillage ne les affiche pas.
+    /// Des sous-titres CEA accompagnent les images. Vibe Lib ne les affiche pas.
     pub fn captions(&self) -> bool {
         self.shared.status().captions
     }

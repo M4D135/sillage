@@ -1,7 +1,7 @@
 #!/bin/sh
 # Essais en sourdine à lancer uniquement sur un écran de test local.
 set -eu
-player=${1:-target/release/sillage}
+player=${1:-target/release/vibe-lib}
 play_mire() {
     echo "$*"
     "$player" play "$@" --mute

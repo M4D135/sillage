@@ -1,4 +1,4 @@
-"""Clip muet de Dock Player Lite. Recréation facultative avec FFmpeg et librsvg."""
+"""Clip muet de Vibe Player Lite. Recréation facultative avec FFmpeg et librsvg."""
 import math
 import subprocess
 import tempfile

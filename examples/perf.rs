@@ -1,6 +1,6 @@
 //! Même sortie en mémoire que tools/perf-vlc.c, sans son ni affichage.
 use anyhow::{Context, Result, ensure};
-use sillage::Media;
+use vibe_lib_core::Media;
 use std::{
     io::Write,
     path::Path,
@@ -31,7 +31,7 @@ fn main() -> Result<()> {
         let due = Duration::from_micros(f.pts as u64 / speed);
         let ready = at.elapsed();
         late_before += u32::from(ready.saturating_sub(due).as_micros() >= 40_000);
-        sillage::wait_until_presentation(*at + due);
+        vibe_lib_core::wait_until_presentation(*at + due);
         let sent = at.elapsed();
         let late = sent.saturating_sub(due).as_micros();
         if trace {

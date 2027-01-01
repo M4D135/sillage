@@ -1,4 +1,4 @@
-# Sillage
+# Vibe Lib
 
 Lecteur multimédia expérimental en Rust pour **macOS Apple Silicon, Linux x64 et ARM64, Windows x64**, avec un banc de mesure sur Apple TV HD. Le projet indépendant vise la couverture de VLC et de libVLC. [La matrice de parité](parite/ecarts.tsv) répertorie les fonctions et les écarts. Le lecteur ne charge ni VLC, ni libVLC, ni FFmpeg. Les décodeurs vidéo intégrés travaillent en logiciel. Le rendu et le son utilisent les API du système.
 
@@ -6,19 +6,19 @@ Lecteur multimédia expérimental en Rust pour **macOS Apple Silicon, Linux x64 
 
 ## Sources et licences
 
-Le dépôt contient le lecteur, les tests, les mires synthétiques et les outils de mesure. Les films de référence sont décrits dans [TIERS.md](TIERS.md). Il n’y a pas de licence générale pour le code original de Sillage. Les [décodeurs intégrés](codecs/ORIGINES.md) et les [autres composants tiers](TIERS.md) conservent leurs licences et leurs attributions. Sillage est indépendant de VideoLAN.
+Le dépôt contient le lecteur, les tests, les mires synthétiques et les outils de mesure. Les films de référence sont décrits dans [TIERS.md](TIERS.md). Il n’y a pas de licence générale pour le code original de Vibe Lib. Les [décodeurs intégrés](codecs/ORIGINES.md) et les [autres composants tiers](TIERS.md) conservent leurs licences et leurs attributions. Vibe Lib est indépendant de VideoLAN.
 
 ## Essayer
 
-Décompressez le paquet local correspondant à votre machine. Dans son dossier, lancez `./sillage-verifier` ou `.\sillage-verifier.exe` dans PowerShell pour contrôler cinq mires sans connexion. Ouvrez ensuite `./sillage tests/media/avc.mp4 --mute` ou `.\sillage.exe tests\media\avc.mp4 --mute`. Un chemin de fichier seul lance la lecture. La commande `play` reste disponible. Consultez [les limites par plateforme](PLATEFORMES.md) pour les prérequis, la compatibilité des processeurs et les tests effectués.
+Décompressez le paquet local correspondant à votre machine. Dans son dossier, lancez `./vibe-lib-verifier` ou `.\vibe-lib-verifier.exe` dans PowerShell pour contrôler cinq mires sans connexion. Ouvrez ensuite `./vibe-lib tests/media/avc.mp4 --mute` ou `.\vibe-lib.exe tests\media\avc.mp4 --mute`. Un chemin de fichier seul lance la lecture. La commande `play` reste disponible. Consultez [les limites par plateforme](PLATEFORMES.md) pour les prérequis, la compatibilité des processeurs et les tests effectués.
 
 Avec Rust et la chaîne de compilation de la plateforme, depuis la racine du dépôt, exécuter les commandes suivantes. Le premier lancement de Cargo peut télécharger les dépendances verrouillées. Les tests utilisent les médias synthétiques fournis.
 
 ```sh
 cargo build --release --locked
-target/release/sillage play tests/media/avc.mp4 --mute
-target/release/sillage probe tests/media/dual.mkv
-target/release/sillage check tests/media/offset.mp4
+target/release/vibe-lib play tests/media/avc.mp4 --mute
+target/release/vibe-lib probe tests/media/dual.mkv
+target/release/vibe-lib check tests/media/offset.mp4
 cargo test --release --locked
 ```
 
@@ -27,10 +27,10 @@ L’API Rust `Input::video_ref` prête chaque image complète au rappel. Elle se
 Dans la fenêtre vidéo, utiliser **Espace** pour la pause et la reprise, **M** pour la sourdine et **Échap** pour quitter. Sans piste vidéo, la lecture audio se fait depuis le terminal. Les mires de synchro comportent deux courts flashs et deux impulsions sonores. Commencer en sourdine.
 
 ```sh
-target/release/sillage play tests/media/dual.mkv --audio 3
-target/release/sillage play film.mp4 --srt film.srt
-target/release/sillage wav tests/media/lossless.flac extrait.wav
-target/release/sillage ppm tests/media/video.mp4 image.ppm 400 --gray
+target/release/vibe-lib play tests/media/dual.mkv --audio 3
+target/release/vibe-lib play film.mp4 --srt film.srt
+target/release/vibe-lib wav tests/media/lossless.flac extrait.wav
+target/release/vibe-lib ppm tests/media/video.mp4 image.ppm 400 --gray
 ```
 
 ## Essayer les réserves et les pertes
@@ -38,9 +38,9 @@ target/release/sillage ppm tests/media/video.mp4 image.ppm 400 --gray
 Trois essais locaux, depuis le ZIP décompressé, permettent de vérifier les changements de programme et la récupération.
 
 ```sh
-./sillage check tests/segments/quatre.ts
-./sillage check tests/segments/acces-double.ts --recover
-./sillage check tests/segments/acces-perdu.ts --recover
+./vibe-lib check tests/segments/quatre.ts
+./vibe-lib check tests/segments/acces-double.ts --recover
+./vibe-lib check tests/segments/acces-perdu.ts --recover
 ```
 
 Le premier fichier passe du 101 au 404, puis au 303 et au 202. Le second présente un paquet marqué défectueux suivi d’une copie intacte. Tous deux restituent 100 images. Le troisième contient la même perte sans la copie. Le son reste intact et la lecture attend le prochain point d’accès, pour un total de 75 images.
@@ -53,15 +53,15 @@ Le ZIP contient la mire complète de cinq minutes et les 15 675 instants de réc
 
 ```sh
 shasum -a 256 -c mesures/mire-300-07.sha256
-./sillage pcr tests/segments/continu-300.ts 256 mesures/arrivees-07.txt
-./sillage check tests/segments/continu-300.ts
+./vibe-lib pcr tests/segments/continu-300.ts 256 mesures/arrivees-07.txt
+./vibe-lib check tests/segments/continu-300.ts
 ```
 
 Dans le dépôt source, la mire de cinq minutes est reproductible avec `target/release/examples/continu 300 export > tests/segments/continu-300.ts`. Le [bilan des mesures](VALIDATION-07.md) décrit les limites de chaque estimation.
 
 ## Lire un MPEG-TS cadencé
 
-La commande `direct` reçoit sur l’entrée standard des paquets TS de 188 octets livrés au rythme de la source. Pour un producteur local qui écrit sur sa sortie standard, placer `| ./sillage direct - 256 --mute` après sa commande. Remplacer 256 par le PID PCR décimal annoncé par la PMT. Un fichier lu aussi vite que possible ne fournit aucune référence de temps exploitable.
+La commande `direct` reçoit sur l’entrée standard des paquets TS de 188 octets livrés au rythme de la source. Pour un producteur local qui écrit sur sa sortie standard, placer `| ./vibe-lib direct - 256 --mute` après sa commande. Remplacer 256 par le PID PCR décimal annoncé par la PMT. Un fichier lu aussi vite que possible ne fournit aucune référence de temps exploitable.
 
 - Le programme sélectionné doit fournir une vidéo AVC ou HEVC, de l’AAC-LC ADTS et un PID PCR fixe. La sortie attend une configuration stéréo f32. Environ deux secondes d’audio sont accumulées au démarrage. La réception échoue explicitement si une des deux files de 32 768 paquets est pleine.
 - La fenêtre permet **M** et **Échap**. La pause, les sauts et le changement manuel de piste restent réservés aux autres modes. Les rapports intermédiaires sont sur stderr. La fin normale du flux produit un bilan JSON sur stdout.
@@ -70,12 +70,12 @@ La commande `direct` reçoit sur l’entrée standard des paquets TS de 188 octe
 ## Mesurer une horloge PCR
 
 ```sh
-./sillage pcr capture.ts 300 arrivees.txt
-./sillage pcr - 300
-./sillage pcr - 300 nouveaux-instants.txt
+./vibe-lib pcr capture.ts 300 arrivees.txt
+./vibe-lib pcr - 300
+./vibe-lib pcr - 300 nouveaux-instants.txt
 ```
 
-La première forme attend une ligne par paquet TS de 188 octets, avec le temps de réception en nanosecondes, décimal et monotone. Le PID choisi doit porter la PCR. Pour les deux autres formes, brancher un producteur réellement cadencé sur l’entrée standard. Lire à pleine vitesse un fichier ordinaire avec cette forme mesurerait la vitesse de lecture du fichier. Avec un chemin de sortie, Sillage crée un nouveau fichier de dates en refusant tout écrasement. Conserver séparément le TS exact pour le rejouer avec la première commande. Les mesures intermédiaires sont émises sur la sortie d’erreur toutes les dix secondes, puis le bilan JSON sur la sortie standard à la fin du flux.
+La première forme attend une ligne par paquet TS de 188 octets, avec le temps de réception en nanosecondes, décimal et monotone. Le PID choisi doit porter la PCR. Pour les deux autres formes, brancher un producteur réellement cadencé sur l’entrée standard. Lire à pleine vitesse un fichier ordinaire avec cette forme mesurerait la vitesse de lecture du fichier. Avec un chemin de sortie, Vibe Lib crée un nouveau fichier de dates en refusant tout écrasement. Conserver séparément le TS exact pour le rejouer avec la première commande. Les mesures intermédiaires sont émises sur la sortie d’erreur toutes les dix secondes, puis le bilan JSON sur la sortie standard à la fin du flux.
 
 `drift_ppm` est la dérive moyenne depuis la dernière discontinuité. `recent_ppm` suit les 60 à 120 dernières secondes. Une pente positive signifie que le compteur émetteur avance plus vite que l’horloge de réception. `low_delay_ppm` propose une seconde estimation globale. Elle retient l’arrivée la moins retardée par seconde PCR, ce qui réduit l’effet des attentes occasionnelles. Sur les quatre dernières minutes de PCR, `robust_ppm` prend la médiane des pentes entre ces arrivées. Cette méthode réduit l’influence des blocages de quelques secondes. Elle reste sensible aux changements durables de latence. Le champ `envelope_ppm` compare le premier et le dernier tiers de cette fenêtre pour limiter l’effet de longues files d’attente. La méthode Rust `PcrMonitor::receiver_duration` convertit un intervalle local de ticks PCR en durée du récepteur avec cette pente. Chaque estimation exige au moins une minute et 32 observations retenues. La commande `pcr` sert à l’analyse. Seule la commande `direct` modifie le débit audio en fonction de la PCR.
 
@@ -84,9 +84,9 @@ La première forme attend une ligne par paquet TS de 188 octets, avec le temps d
 Dans le dossier décompressé, lancer les commandes ci-dessous. La première mire contient deux éclairs blancs. La seconde passe de l’AVC noir au HEVC à niveaux de gris croissants au milieu d’un groupe d’images. La dernière lecture démarre juste après ce changement.
 
 ```sh
-./sillage check tests/segments/pat_switch.ts
-./sillage play tests/segments/rampe-switch.ts --mute
-./sillage play tests/segments/rampe-switch.ts --start-ms 1102 --mute
+./vibe-lib check tests/segments/pat_switch.ts
+./vibe-lib play tests/segments/rampe-switch.ts --mute
+./vibe-lib play tests/segments/rampe-switch.ts --start-ms 1102 --mute
 ```
 
 Le contrôle complet attend 100 images, les PTS d’empreinte `078d6892`, 193 536 échantillons par canal et aucun PES écarté sur chacune des deux mires. `transport[].psi` compte les sections validées, répétées, futures, incomplètes ou rejetées en récupération. `standby` décrit la réserve et le changement de domaine PCR. `dts_pcr_min_us` et `dts_pcr_max_us` mesurent l’avance de décodage des PES sur le dernier PCR reçu. Ces valeurs ne mesurent pas la latence des sorties physiques.
@@ -98,16 +98,16 @@ Le [rapport de validation](VALIDATION-07.md) décrit aussi le balayage de toutes
 Les sous-titres français et anglais portent volontairement les mêmes mots pour pouvoir comparer les pixels des deux formats.
 
 ```sh
-./sillage check tests/segments/pat_move.ts
-./sillage check tests/segments/add.ts --audio 259
-./sillage play tests/segments/late.ts --mute
-./sillage check tests/segments/remove.ts
-./sillage play tests/segments/groupes.m3u8 --audio-lang en --mute
-./sillage check tests/segments/groupes.m3u8 --max-kbps 230
-./sillage probe tests/segments/texte.mp4
-./sillage play tests/segments/texte.mp4 --sub-lang fra --mute
-./sillage play tests/segments/texte-mp4.m3u8 --sub-lang en --mute
-./sillage play tests/segments/texte-mp4.mpd --sub-lang fr --start-ms 3010 --mute
+./vibe-lib check tests/segments/pat_move.ts
+./vibe-lib check tests/segments/add.ts --audio 259
+./vibe-lib play tests/segments/late.ts --mute
+./vibe-lib check tests/segments/remove.ts
+./vibe-lib play tests/segments/groupes.m3u8 --audio-lang en --mute
+./vibe-lib check tests/segments/groupes.m3u8 --max-kbps 230
+./vibe-lib probe tests/segments/texte.mp4
+./vibe-lib play tests/segments/texte.mp4 --sub-lang fra --mute
+./vibe-lib play tests/segments/texte-mp4.m3u8 --sub-lang en --mute
+./vibe-lib play tests/segments/texte-mp4.mpd --sub-lang fr --start-ms 3010 --mute
 ```
 
 - **MPEG-TS**. Dans `pat_move.ts`, le programme 101 déplace sa PMT de 4096 à 4100 puis revient. Le programme voisin disparaît puis revient. Dans `pat_switch.ts`, le 101 disparaît. En mode automatique, le lecteur passe au 202. Il décode les références conservées et affiche à partir du premier instant manquant. Si la réserve est inutilisable, il attend la prochaine image autonome. Avec `--program 101`, elle s’arrête en signalant l’absence du programme. Quand la piste audio par défaut disparaît, le lecteur prend la première autre piste AAC compatible. Un choix par identifiant reste attaché à la piste logique, avec ses éventuelles réaffectations de PID.
@@ -121,12 +121,12 @@ Les sous-titres français et anglais portent volontairement les mêmes mots pour
 Depuis le dossier décompressé, la première mire change de résolution à 6 s. Dans la seconde, les noms de langue désignent des pistes d’essai. L’impulsion arrive à 400 ms sur la piste française et à 800 ms sur la piste anglaise. Il n’y a aucune parole enregistrée.
 
 ```sh
-./sillage play tests/segments/double.mpd --mute --start-ms 5145
-./sillage probe tests/segments/langues.m3u8
-./sillage play tests/segments/langues.m3u8 --audio-lang en --sub-lang fr --mute
-./sillage check tests/segments/langues.m3u8 --audio-lang Français
-./sillage play tests/segments/legendes.mpd --sub-lang fr --mute
-./sillage ppm tests/segments/langues.m3u8 texte.ppm 3120 --sub-lang fr
+./vibe-lib play tests/segments/double.mpd --mute --start-ms 5145
+./vibe-lib probe tests/segments/langues.m3u8
+./vibe-lib play tests/segments/langues.m3u8 --audio-lang en --sub-lang fr --mute
+./vibe-lib check tests/segments/langues.m3u8 --audio-lang Français
+./vibe-lib play tests/segments/legendes.mpd --sub-lang fr --mute
+./vibe-lib ppm tests/segments/langues.m3u8 texte.ppm 3120 --sub-lang fr
 ```
 
 **B** change de piste audio HLS et **V** parcourt les sous-titres, y compris le choix de les désactiver. **Maj** inverse le sens. Ces touches s’appliquent aux listes à la demande qui proposent ces choix. Le lecteur rouvre les pistes au temps courant. On peut aussi passer une langue ou un nom à l’ouverture avec **`--audio-lang`** et **`--sub-lang`**. Pour DASH, la seconde option choisit le groupe de sous-titres par langue. Le rendu SRT et la sélection par langue s’excluent. Le rapport JSON détaille le groupe et la piste choisis.
@@ -138,13 +138,13 @@ Dans un TS, l’identifiant initial d’une piste reste utilisable quand la nouv
 Les trois premières commandes utilisent le même multiplex. Le programme 101 contient de l’AVC et le 202 du HEVC. Les deux portent de l’AAC et ont leur propre horloge. Les dernières commandes ouvrent un fichier MP4 fragmenté et deux présentations segmentées.
 
 ```sh
-./sillage probe tests/segments/multi.ts
-./sillage play tests/segments/multi.ts --program 101 --mute
-./sillage check tests/segments/multi.ts --program 202 --recover
-./sillage play tests/segments/hevc.mp4 --start-ms 3050 --mute
-./sillage check tests/segments/video.m3u8
-./sillage play tests/segments/video.mpd --mute
-./sillage check tests/segments/video.mpd --max-kbps 200
+./vibe-lib probe tests/segments/multi.ts
+./vibe-lib play tests/segments/multi.ts --program 101 --mute
+./vibe-lib check tests/segments/multi.ts --program 202 --recover
+./vibe-lib play tests/segments/hevc.mp4 --start-ms 3050 --mute
+./vibe-lib check tests/segments/video.m3u8
+./vibe-lib play tests/segments/video.mpd --mute
+./vibe-lib check tests/segments/video.mpd --max-kbps 200
 ```
 
 **P** passe au programme vidéo suivant et **Maj+P** au précédent. Chaque changement rouvre les décodeurs au temps courant avec les pistes par défaut du nouveau programme. `--program` choisit un numéro dans la PAT. `--audio` et `--video` choisissent les PID à l’intérieur de ce programme.
@@ -158,13 +158,13 @@ DASH accepte des périodes contiguës avec `SegmentTemplate`, `SegmentTimeline` 
 Depuis le ZIP décompressé, ces commandes utilisent uniquement les mires incluses.
 
 ```sh
-./sillage check tests/media/minute.mp4 --start-ms 59400
-./sillage probe tests/flux/hevc.ts
-./sillage play tests/flux/hevc.ts --mute --start-ms 1755
-./sillage check tests/flux/master.m3u8
-./sillage check tests/flux/master.m3u8 --max-kbps 250
-./sillage ppm tests/flux/avc.ts photo.ppm 420
-./sillage wav tests/flux/low.m3u8 extrait.wav --start-ms 3440
+./vibe-lib check tests/media/minute.mp4 --start-ms 59400
+./vibe-lib probe tests/flux/hevc.ts
+./vibe-lib play tests/flux/hevc.ts --mute --start-ms 1755
+./vibe-lib check tests/flux/master.m3u8
+./vibe-lib check tests/flux/master.m3u8 --max-kbps 250
+./vibe-lib ppm tests/flux/avc.ts photo.ppm 420
+./vibe-lib wav tests/flux/low.m3u8 extrait.wav --start-ms 3440
 ```
 
 Dans la fenêtre, **←** et **→** déplacent de 5 s, **Maj** avec une flèche de 30 s. **Début** ou **0** revient au début. **1** à **9** choisissent de 10 à 90 % sur les médias de durée connue. Un saut rouvre les décodeurs, conserve la pause et la sourdine, puis place l’origine des mesures au temps demandé. La vidéo commence à la première image dont le temps de présentation atteint la cible. La coupe audio s’effectue à l’échantillon le plus proche. Un TS brut n’annonce pas de durée totale. Choisir une position qui laisse au moins une image à lire.
@@ -177,7 +177,7 @@ Les identifiants de piste proviennent de `probe`. L’extraction PPM prend la pr
 
 ## Dans une autre application
 
-Le [moteur intégrable](lecteur/README.md) fournit les images et le son à une application qui a sa propre fenêtre. Il refuse avec un motif ce que Sillage ne rend pas fidèlement, pour laisser la place à un autre lecteur.
+Le [moteur intégrable](lecteur/README.md) fournit les images et le son à une application qui a sa propre fenêtre. Il refuse avec un motif ce que Vibe Lib ne rend pas fidèlement, pour laisser la place à un autre lecteur.
 
 ## Périmètre effectivement essayé
 
@@ -211,14 +211,14 @@ La couverture porte sur les combinaisons essayées. Les formats annoncés par le
 
 ```sh
 cargo build --release --locked --bins --examples
-cargo build --release --locked --bin sillage --message-format json | target/release/examples/audit
+cargo build --release --locked --bin vibe-lib --message-format json | target/release/examples/audit
 target/release/examples/surface
 target/release/examples/bilan < mesures/perf-14.jsonl
 target/release/examples/bilan_av < mesures/fenetre-14.jsonl
 target/release/examples/bilan_codec < mesures/decodeurs-14.jsonl
 ```
 
-Le contrôle de la surface ouvre une fenêtre invisible et simule une reprise. Les bilans de lecture acceptent `--exiger-12` et renvoient un échec si un seul duel manque le seuil CPU en lecture ou sur le processus entier, ou si les contrôles de restitution échouent. En décodage seul, `bilan_codec --exiger-hevc` impose une médiane CPU inférieure aux deux versions précédentes en 720p et en 1080p. En mémoire, `bilan` accepte `--exiger-gain` pour faire échouer le contrôle tant que Sillage ne bat pas le CPU et le pic mémoire de libVLC sur les quatre mires à cadence comparable. Les données brutes incluent les échecs. Les outils de génération et de comparaison externes restent séparés dans le dépôt de travail. Ils ne sont pas inclus dans le ZIP Rust.
+Le contrôle de la surface ouvre une fenêtre invisible et simule une reprise. Les bilans de lecture acceptent `--exiger-12` et renvoient un échec si un seul duel manque le seuil CPU en lecture ou sur le processus entier, ou si les contrôles de restitution échouent. En décodage seul, `bilan_codec --exiger-hevc` impose une médiane CPU inférieure aux deux versions précédentes en 720p et en 1080p. En mémoire, `bilan` accepte `--exiger-gain` pour faire échouer le contrôle tant que Vibe Lib ne bat pas le CPU et le pic mémoire de libVLC sur les quatre mires à cadence comparable. Les données brutes incluent les échecs. Les outils de génération et de comparaison externes restent séparés dans le dépôt de travail. Ils ne sont pas inclus dans le ZIP Rust.
 
 ## Reproduire l’inventaire
 

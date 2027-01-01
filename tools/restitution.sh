@@ -14,5 +14,5 @@ done
     -x265-params "log-level=error:pools=2:info=0:bframes=3" -tag:v hvc1 -c:a aac "$work/hevc-1280x720.mp4"
 for f in tests/media/avc.mp4 tests/media/hevc.mp4 tests/media/offset.mp4 "$work"/mire-*.mp4 "$work"/hevc-1280x720.mp4; do
   echo "${f##*/}"
-  /usr/bin/time -lp target/release/sillage play "$f" --mute
+  /usr/bin/time -lp target/release/vibe-lib play "$f" --mute
 done

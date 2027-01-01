@@ -3,7 +3,7 @@ use serde_json::Value;
 use std::{fs, path::Path, process::Command};
 
 fn run(args: &[&str]) -> Result<Value> {
-    let out = Command::new(env!("CARGO_BIN_EXE_sillage"))
+    let out = Command::new(env!("CARGO_BIN_EXE_vibe-lib"))
         .args(args)
         .output()?;
     assert!(
@@ -188,7 +188,7 @@ fn dynamic_dash_follows_sliding_manifest() -> Result<()> {
     let tmp = ladder()?;
     let path = tmp.path().join("live.mpd");
     fs::write(&path, dynamic(1, 0, 1, "dynamic"))?;
-    let mut m = sillage::Media::new(&path, None)?;
+    let mut m = vibe_lib_core::Media::new(&path, None)?;
     m.follow_live()?;
     fs::write(&path, dynamic(2, 12800, 4, "static"))?;
     let mut frames = 0;
@@ -249,7 +249,7 @@ fn invalid_fragment_offsets_and_manifests_are_rejected() -> Result<()> {
         let pos = b.windows(4).position(|s| s == tag).unwrap() + offset;
         b[pos..pos + 4].copy_from_slice(&val.to_be_bytes());
         fs::write(&p, b)?;
-        assert!(sillage::Media::new(&p, None).is_err());
+        assert!(vibe_lib_core::Media::new(&p, None).is_err());
     }
     let path = tmp.path().join("bad.mpd");
     for xml in [
@@ -260,7 +260,7 @@ fn invalid_fragment_offsets_and_manifests_are_rejected() -> Result<()> {
         dynamic(1, 0, 1, "static").replace("%05d", "%099d"),
     ] {
         fs::write(&path, xml)?;
-        assert!(sillage::Media::new(&path, None).is_err());
+        assert!(vibe_lib_core::Media::new(&path, None).is_err());
     }
     Ok(())
 }
@@ -268,7 +268,7 @@ fn invalid_fragment_offsets_and_manifests_are_rejected() -> Result<()> {
 #[test]
 fn switch_program_keeps_time_and_resets_decoders() -> Result<()> {
     use symphonia::core::formats::TrackType::Video;
-    let mut m = sillage::Media::new(Path::new(MULTI), None)?;
+    let mut m = vibe_lib_core::Media::new(Path::new(MULTI), None)?;
     for (number, at) in [(101, 0), (202, 1456000), (101, 3084000), (202, 350000)] {
         m.change_program(number)?;
         let input = m.select(Video, None, at)?.unwrap();
@@ -406,7 +406,7 @@ fn markers_on_reference_corpus() -> Result<()> {
         (HLS, None),
         (MPD, None),
     ] {
-        let m = sillage::Media::new(Path::new(name), None)?.with_transport(program, false)?;
+        let m = vibe_lib_core::Media::new(Path::new(name), None)?.with_transport(program, false)?;
         let mut images = 0;
         let mut flashes = vec![];
         m.select(Video, None, 0)?.unwrap().video(|frame| {
@@ -420,7 +420,7 @@ fn markers_on_reference_corpus() -> Result<()> {
         let mut samples = 0;
         m.select(Audio, None, 0)?.unwrap().audio(|hz, block| {
             for frame in block {
-                let t = sillage::micros(samples, hz);
+                let t = vibe_lib_core::micros(samples, hz);
                 if frame[0].abs() >= 0.25 && clicks.last().is_none_or(|&before| t - before > 100000)
                 {
                     clicks.push(t);
@@ -443,7 +443,7 @@ const DOUBLE: &str = "tests/segments/double.mpd";
 #[test]
 fn dash_periods_clip_aac_and_seek_by_presentation_time() -> Result<()> {
     use symphonia::core::formats::TrackType::*;
-    let media = sillage::Media::new(Path::new(DOUBLE), None)?;
+    let media = vibe_lib_core::Media::new(Path::new(DOUBLE), None)?;
     let mut pulses = Vec::new();
     let mut frames = 0;
     let input = media.select(Video, None, 0)?.unwrap();
@@ -613,7 +613,7 @@ fn webvtt_segments_are_synchronous_across_seeks_and_periods() -> Result<()> {
     use symphonia::core::formats::TrackType::Video;
     for (name, start) in [(LANG, 0), (LANG, 3010000), (TEXT, 0), (TEXT, 8990000)] {
         let one = |sub| -> Result<Vec<_>> {
-            let m = sillage::Media::open_tracks(Path::new(name), None, None, sub)?;
+            let m = vibe_lib_core::Media::open_tracks(Path::new(name), None, None, sub)?;
             let mut hashes = Vec::new();
             m.select(Video, None, start)?.unwrap().video(|f| {
                 let mut h = crc32fast::Hasher::new();
@@ -710,7 +710,7 @@ fn hls_live_webvtt_slides_by_media_sequence() -> Result<()> {
         format!("{prefix}#EXT-X-MEDIA-SEQUENCE:251\n#EXTINF:3,\npremier.vtt\n"),
     )?;
     let media =
-        sillage::Media::open_tracks(&dir.path().join("langues.m3u8"), None, None, Some("fr"))?;
+        vibe_lib_core::Media::open_tracks(&dir.path().join("langues.m3u8"), None, None, Some("fr"))?;
     let mut frames = 0;
     media.select(Video, None, 0)?.unwrap().video(|f| {
         if f.pts == 2960000 {
@@ -749,7 +749,7 @@ fn dynamic_dash_discovers_period_after_playback_starts() -> Result<()> {
         full.replace("type=\"static\"", "type=\"dynamic\""),
     ] {
         fs::write(&path, start)?;
-        let mut m = sillage::Media::new(&path, None)?;
+        let mut m = vibe_lib_core::Media::new(&path, None)?;
         m.follow_live()?;
         let video = m.select(Video, None, 0)?.unwrap();
         let audio = m.select(Audio, None, 0)?.unwrap();
@@ -878,9 +878,9 @@ fn hls_external_audio_and_captions_share_nonzero_epoch() -> Result<()> {
 fn hls_cycles_audio_and_text_at_current_position() -> Result<()> {
     use symphonia::core::formats::TrackType::*;
     let d = ladder()?;
-    let mut m = sillage::Media::new(&d.path().join("langues.m3u8"), None)?;
+    let mut m = vibe_lib_core::Media::new(&d.path().join("langues.m3u8"), None)?;
     assert_eq!(m.hls_controls()?, [true, true]);
-    let first = |m: &sillage::Media| -> Result<u64> {
+    let first = |m: &vibe_lib_core::Media| -> Result<u64> {
         let mut n = 0;
         m.select(Audio, None, 5_000_000)?.unwrap().audio(|_, pcm| {
             for [sample, _] in pcm {
@@ -899,7 +899,7 @@ fn hls_cycles_audio_and_text_at_current_position() -> Result<()> {
     fs::remove_file(d.path().join("fr.m3u8"))?;
     assert!(m.cycle_hls(false, true).is_err());
     assert_eq!(first(&m)?, 38400);
-    let visible = |m: &sillage::Media| -> Result<bool> {
+    let visible = |m: &vibe_lib_core::Media| -> Result<bool> {
         let mut ink = false;
         m.select(Video, None, 3_120_000)?.unwrap().video(|f| {
             ink = f.pixels.contains(&0xffffff);
@@ -926,7 +926,7 @@ fn dynamic_dash_trims_aac_padding_at_the_final_manifest() -> Result<()> {
         .replace("d=\"48128\" r=\"3\"", "d=\"48128\" r=\"1\"")
         .replace("<S d=\"3328\" />", "");
     fs::write(&path, initial)?;
-    let mut m = sillage::Media::new(&path, None)?;
+    let mut m = vibe_lib_core::Media::new(&path, None)?;
     m.follow_live()?;
     let input = m.select(Audio, None, 0)?.unwrap();
     assert_eq!(input.duration_us, None);
@@ -968,7 +968,7 @@ fn fixed_live_clock_rejects_midstream_pcr_remap_on_both_tracks() -> Result<()> {
     use symphonia::core::formats::TrackType::{Audio, Video};
     for kind in [Video, Audio] {
         let data = std::io::Cursor::new(moved_pids(true, true)?);
-        let input = sillage::Input::live_ts(data, kind, 256)?;
+        let input = vibe_lib_core::Input::live_ts(data, kind, 256)?;
         let result = if kind == Video {
             input.video(|_| Ok(true))
         } else {

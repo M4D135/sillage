@@ -1,7 +1,7 @@
 #!/bin/sh
 # Lancer sur le Mac avec écran et sortie audio de test, depuis le dépôt.
 set -eu
-player=${1:-target/release/sillage}
+player=${1:-target/release/vibe-lib}
 play_mire() {
     echo "$*"
     "$player" play "$@" --mute

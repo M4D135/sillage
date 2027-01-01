@@ -1,5 +1,5 @@
 use anyhow::Result;
-use sillage::PcrMonitor;
+use vibe_lib_core::PcrMonitor;
 use std::{fs, process::Command};
 
 const MOD: u64 = (1 << 33) * 300;
@@ -87,7 +87,7 @@ fn capture_cli_checks_one_time_per_packet_and_detects_truncation() -> Result<()>
         arrivals += &format!("{}\n", i * 100_000_000);
     }
     let run = || {
-        Command::new(env!("CARGO_BIN_EXE_sillage"))
+        Command::new(env!("CARGO_BIN_EXE_vibe-lib"))
             .arg("pcr")
             .arg(&file)
             .arg("257")
@@ -209,7 +209,7 @@ fn live_capture_replays_exactly_and_never_overwrites_a_file() -> Result<()> {
             .collect::<Vec<_>>(),
     )?;
     let run = || -> Result<_> {
-        Ok(Command::new(env!("CARGO_BIN_EXE_sillage"))
+        Ok(Command::new(env!("CARGO_BIN_EXE_vibe-lib"))
             .args(["pcr", "-", "257"])
             .arg(&times)
             .stdin(fs::File::open(&ts)?)
@@ -221,7 +221,7 @@ fn live_capture_replays_exactly_and_never_overwrites_a_file() -> Result<()> {
     assert_eq!(saved.lines().count(), 100);
     assert!(!run()?.status.success());
     assert_eq!(fs::read_to_string(&times)?, saved);
-    let replay = Command::new(env!("CARGO_BIN_EXE_sillage"))
+    let replay = Command::new(env!("CARGO_BIN_EXE_vibe-lib"))
         .arg("pcr")
         .arg(ts)
         .arg("257")

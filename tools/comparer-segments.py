@@ -8,7 +8,7 @@ import zlib
 parser = argparse.ArgumentParser(description=__doc__)
 parser.add_argument("ffmpeg", type=Path)
 ff = parser.parse_args().ffmpeg
-exe = Path("target/release/sillage")
+exe = Path("target/release/vibe-lib")
 root = Path("tests/segments")
 results = {}
 

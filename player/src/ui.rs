@@ -1,11 +1,11 @@
 use super::{Action, Model};
 use ab_glyph::{Font, FontRef, ScaleFont, point};
 use anyhow::Result;
-use sillage_lecteur::State;
+use vibe_lib::State;
 
 const INK: u32 = 0xf5f8ff;
 const MUTE: u32 = 0xa7b7cc;
-const CYAN: u32 = 0x38dcfa;
+const ACCENT: u32 = 0xff7770;
 const PANEL: u32 = 0x0d1523;
 const TRACK: u32 = 0x26364b;
 
@@ -119,14 +119,14 @@ impl Canvas<'_> {
         let hit = Hit(rect, action);
         let hover = hit.contains(self.mouse);
         self.hits.push(hit);
-        let base = if primary { CYAN } else { 0x203149 };
+        let base = if primary { ACCENT } else { 0x2a263c };
         self.rect(rect, 10., if hover { blend(base, INK, 0.14) } else { base });
         self.label(
             x + w / 2.,
             y + h / 2.,
             if h > 36. { 17. } else { 15. },
             name,
-            if primary { 0x041626 } else { INK },
+            if primary { 0x210b17 } else { INK },
             w - 8.,
             true,
         );
@@ -139,13 +139,25 @@ impl Canvas<'_> {
             self.line((a, y - d), (a, y + d), 1.2, c);
         }
     }
-    fn mark(&mut self, x: f32, y: f32, r: f32) {
-        for (off, c) in [(-0.49, 0x697cff), (0., CYAN)] {
-            let p = (x + (off - 0.5) * r, y - 0.87 * r);
-            let q = (p.0, y + 0.87 * r);
-            let right = (p.0 + 1.48 * r, y);
-            for (a, b) in [(p, right), (right, q), (q, p)] {
-                self.line(a, b, r * 0.23, c);
+    fn mark(&mut self, x: f32, y: f32, r: f32, phase: f32, energy: f32) {
+        let d = r * self.scale;
+        let rad = d.ceil() as i32;
+        let (cx, cy) = (
+            (x * self.scale).round() as i32,
+            (y * self.scale).round() as i32,
+        );
+        for j in -rad..=rad {
+            for i in -rad..=rad {
+                let [r, g, b, a] =
+                    crate::mark::sample(i as f32 / d, j as f32 / d, d, phase, energy);
+                if a > 0 {
+                    self.px(
+                        cx + i,
+                        cy + j,
+                        u32::from_be_bytes([0, r, g, b]),
+                        a as f32 / 255.,
+                    );
+                }
             }
         }
     }
@@ -177,27 +189,31 @@ pub fn draw(
     };
     if m.items.is_empty() {
         for (j, row) in c.buf.chunks_exact_mut(stride).enumerate() {
-            row.fill(blend(0x101f35, 0x080f1c, j as f32 / (h * s)));
+            row.fill(blend(0x171424, 0x080a15, j as f32 / (h * s)));
         }
         let (x, y) = (w * 0.5, h * 0.46);
-        for i in 0..22 {
+        let hover = (1. - (mouse.0 - x).hypot(mouse.1 - y) / 260.).clamp(0., 1.);
+        let energy = 0.55 + 0.24 * m.phase.cos() + 0.44 * hover;
+        for i in 0..15 {
             let k = i as f32;
             for j in 0..stride {
                 let u = j as f32 / stride as f32;
-                let v = h * (0.78 + 0.135 * (6. * u + k * 0.055).sin()) + k * 3.3;
-                let tint = (u - 0.5).abs() * 1.35;
-                c.px(
-                    j as i32,
-                    (v * s) as i32,
-                    blend(0x546aff, 0x25d1f6, u),
-                    tint * 0.56,
-                );
+                let v = h
+                    * (0.79
+                        + (0.084 + energy * 0.035)
+                            * (6.6 * u + k * 0.065 + m.phase.sin() * 0.45).sin())
+                    + k * 3.1;
+                let tint = (u - 0.5).abs() * 1.25;
+                let row = v * s;
+                let color = blend(0xff8039, 0xff0a87, u);
+                c.px(j as i32, row as i32, color, tint * (1. - row.fract()));
+                c.px(j as i32, row as i32 + 1, color, tint * row.fract());
             }
         }
-        c.mark(x, y - 78., 27.);
-        c.label(x - 29., y - 17., 39., "Dock Player", INK, 240., true);
-        c.rect([x + 72., y - 29., 54., 24.], 7., 0x143d51);
-        c.label(x + 99., y - 17., 15., "LITE", CYAN, 50., true);
+        c.mark(x + 3., y - 81., 37., m.phase, energy);
+        c.label(x - 29., y - 17., 39., "Vibe Player", INK, 240., true);
+        c.rect([x + 72., y - 29., 54., 24.], 7., 0x461c32);
+        c.label(x + 99., y - 17., 15., "LITE", ACCENT, 50., true);
         c.label(
             x,
             y + 21.,
@@ -224,7 +240,7 @@ pub fn draw(
                 x,
                 h - 23.,
                 14.,
-                "Sillage   /   MP4   ·   MKV   ·   M3U   ·   M3U8",
+                "Vibe Lib   /   MP4   ·   MKV   ·   M3U   ·   M3U8",
                 MUTE,
                 w - 16.,
                 true,
@@ -261,7 +277,7 @@ pub fn draw(
             return Ok(c.hits);
         }
         c.rect([0., 0., w, top], 0., PANEL);
-        c.mark(27., 26., 10.);
+        c.mark(28., 26., 14., 0., 0.9);
         c.label(52., 26., 17., &m.name(m.index), INK, w - 285., false);
         c.button(
             [w - 222., 10., 112., 32.],
@@ -287,7 +303,7 @@ pub fn draw(
                     y + 17.,
                     15.,
                     &format!("{}   {}", i + 1, m.name(i)),
-                    if i == m.index { CYAN } else { INK },
+                    if i == m.index { ACCENT } else { INK },
                     right - 32.,
                     false,
                 );
@@ -311,12 +327,12 @@ pub fn draw(
             (w - 161., y, 83., m.volume, Action::Volume),
         ] {
             c.rect([x, yy - 2., wide, 4.], 2., TRACK);
-            c.rect([x, yy - 2., wide * fraction, 4.], 0., CYAN);
+            c.rect([x, yy - 2., wide * fraction, 4.], 0., ACCENT);
             c.line(
                 (x + fraction * wide, yy),
                 (x + fraction * wide, yy),
                 10.,
-                CYAN,
+                ACCENT,
             );
             c.hits.push(Hit([x, yy - 10., wide, 20.], action));
         }
@@ -326,10 +342,10 @@ pub fn draw(
             (122., Action::Next),
         ] {
             let hit = Hit([x - 20., y - 20., 40., 40.], k);
-            let tint = if hit.contains(mouse) { CYAN } else { INK };
+            let tint = if hit.contains(mouse) { ACCENT } else { INK };
             c.hits.push(hit);
             if k == Action::Toggle {
-                c.line((x, y), (x, y), 38., CYAN);
+                c.line((x, y), (x, y), 38., ACCENT);
                 if m.paused || matches!(m.state(), State::Ended | State::Failed) {
                     c.triangle(x - 1., y, 8., PANEL, 1.)
                 } else {

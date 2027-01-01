@@ -6,7 +6,7 @@ use serde_json::Value;
 use std::{fs, path::Path, process::Command};
 
 fn check(path: &Path, args: &[&str]) -> Result<Value> {
-    let out = Command::new(env!("CARGO_BIN_EXE_sillage"))
+    let out = Command::new(env!("CARGO_BIN_EXE_vibe-lib"))
         .arg("check")
         .arg(path)
         .args(args)
@@ -98,7 +98,7 @@ fn pmt_restores_removed_audio_without_shortening_video() -> Result<()> {
     assert_eq!(r["video"], before["video"]);
     assert_eq!(r["audio"]["frames"], before["audio"]["frames"]);
     let mut samples = Vec::new();
-    sillage::Media::new(&file, None)?
+    vibe_lib_core::Media::new(&file, None)?
         .select(symphonia::core::formats::TrackType::Audio, None, 0)?
         .unwrap()
         .audio(|_, s| {
@@ -151,7 +151,7 @@ fn dash_sliding_periods_keep_epoch_and_match_reordered_sets() -> Result<()> {
     let path = d.path().join("live.mpd");
     for kind in [Video, Audio] {
         fs::write(&path, window(120, true, false)?)?;
-        let mut m = sillage::Media::new(&path, None)?;
+        let mut m = vibe_lib_core::Media::new(&path, None)?;
         m.follow_live()?;
         let input = m.select(kind, None, 0)?.unwrap();
         let mut n = 0;
@@ -208,7 +208,7 @@ fn dash_expired_period_rejects_missing_time() -> Result<()> {
     let path = d.path().join("live.mpd");
     for next in [125, 127] {
         fs::write(&path, window(120, true, false)?)?;
-        let mut m = sillage::Media::new(&path, None)?;
+        let mut m = vibe_lib_core::Media::new(&path, None)?;
         m.follow_live()?;
         fs::write(&path, window(next, false, true)?)?;
         assert!(
@@ -221,7 +221,7 @@ fn dash_expired_period_rejects_missing_time() -> Result<()> {
     Ok(())
 }
 
-fn pulses(m: &sillage::Media) -> Result<Vec<i64>> {
+fn pulses(m: &vibe_lib_core::Media) -> Result<Vec<i64>> {
     use symphonia::core::formats::TrackType::Audio;
     let mut pts = vec![];
     let mut n = 0;
@@ -243,7 +243,7 @@ fn pulses(m: &sillage::Media) -> Result<Vec<i64>> {
 fn hls_groups_follow_variant_cap_and_fallback() -> Result<()> {
     let d = copy_segments()?;
     let path = d.path().join("groupes.m3u8");
-    let mut m = sillage::Media::new(&path, None)?;
+    let mut m = vibe_lib_core::Media::new(&path, None)?;
     assert_eq!(pulses(&m)?, [38400, 249600]);
     let r = m.report()?;
     let decisions = &r["external_audio"]["groups"][0]["decisions"];
@@ -251,10 +251,10 @@ fn hls_groups_follow_variant_cap_and_fallback() -> Result<()> {
     assert_eq!(decisions[1]["audio_group"], "haut");
     assert_eq!(m.cycle_hls(false, false)?.as_deref(), Some("Français"));
     assert_eq!(pulses(&m)?, [19200, 259200]);
-    let m = sillage::Media::new(&path, Some(230000))?;
+    let m = vibe_lib_core::Media::new(&path, Some(230000))?;
     assert_eq!(pulses(&m)?, [38400, 278400]);
     fs::remove_file(d.path().join("chunk-stream1-00006.m4s"))?;
-    let m = sillage::Media::new(&path, None)?;
+    let m = vibe_lib_core::Media::new(&path, None)?;
     assert_eq!(pulses(&m)?, [38400, 278400]);
     let r = m.report()?;
     assert_eq!(r["groups"][0]["decisions"][5]["fallback"], true);
@@ -277,15 +277,15 @@ fn hls_missing_translation_is_not_silently_substituted() -> Result<()> {
             "GROUP-ID=\"haut\",NAME=\"Deutsch\",LANGUAGE=\"de\"",
         ),
     )?;
-    assert!(sillage::Media::new(&path, None).is_err());
-    let m = sillage::Media::open_tracks(&path, None, Some("fr"), None)?;
+    assert!(vibe_lib_core::Media::new(&path, None).is_err());
+    let m = vibe_lib_core::Media::open_tracks(&path, None, Some("fr"), None)?;
     assert_eq!(pulses(&m)?, [19200, 259200]);
     Ok(())
 }
 
 fn pixels(path: &Path, language: Option<&str>, start: i64) -> Result<Vec<(i64, u32)>> {
     use symphonia::core::formats::TrackType::Video;
-    let m = sillage::Media::open_tracks(path, None, None, language)?;
+    let m = vibe_lib_core::Media::open_tracks(path, None, None, language)?;
     let mut frames = Vec::new();
     m.select(Video, None, start)?.unwrap().video(|f| {
         let mut h = crc32fast::Hasher::new();
@@ -408,7 +408,7 @@ fn live_audio_groups_use_their_own_media_sequences() -> Result<()> {
         let start = if name == "haut" { 2 } else { 1 };
         updates.push((path, playlist(start, segments.len())));
     }
-    let mut m = sillage::Media::new(&dir.path().join("groupes.m3u8"), None)?;
+    let mut m = vibe_lib_core::Media::new(&dir.path().join("groupes.m3u8"), None)?;
     m.follow_live()?;
     for (path, list) in updates {
         fs::write(path, list)?;
@@ -469,7 +469,7 @@ fn dash_overlapping_windows_retire_only_the_missing_period() -> Result<()> {
         ))
     };
     fs::write(&path, pair(120, true, false)?)?;
-    let mut m = sillage::Media::new(&path, None)?;
+    let mut m = vibe_lib_core::Media::new(&path, None)?;
     m.follow_live()?;
     let video = m.select(Video, None, 0)?.unwrap();
     let audio = m.select(Audio, None, 0)?.unwrap();
@@ -515,7 +515,7 @@ fn automatic_audio_follows_the_remaining_pid_but_pinned_audio_does_not() -> Resu
     let d = tempfile::tempdir()?;
     let path = d.path().join("fallback.ts");
     fs::write(&path, mux("fallback")?)?;
-    let m = sillage::Media::new(&path, None)?;
+    let m = vibe_lib_core::Media::new(&path, None)?;
     let markers = |id, start| -> Result<Vec<usize>> {
         let mut pulses = vec![];
         let mut n = 0usize;
@@ -551,7 +551,7 @@ fn hls_dates_realign_audio_groups_with_independent_clocks() -> Result<()> {
         bytes[pos..pos + 8].copy_from_slice(&(old + 48000).to_be_bytes());
         fs::write(file, bytes)?;
     }
-    assert!(pulses(&sillage::Media::new(&path, None)?).is_err());
+    assert!(pulses(&vibe_lib_core::Media::new(&path, None)?).is_err());
     for name in ["haut", "v0", "v1"] {
         let file = dir.path().join(format!("{name}.m3u8"));
         let mut time = 0f64;
@@ -568,13 +568,13 @@ fn hls_dates_realign_audio_groups_with_independent_clocks() -> Result<()> {
         }
         fs::write(file, tagged)?;
     }
-    assert_eq!(pulses(&sillage::Media::new(&path, None)?)?, [38400, 249600]);
+    assert_eq!(pulses(&vibe_lib_core::Media::new(&path, None)?)?, [38400, 249600]);
     let file = dir.path().join("haut.m3u8");
     fs::write(
         &file,
         fs::read_to_string(&file)?.replace("00:00:00.981333", "00:00:01.981333"),
     )?;
-    assert!(pulses(&sillage::Media::new(&path, None)?).is_err());
+    assert!(pulses(&vibe_lib_core::Media::new(&path, None)?).is_err());
     Ok(())
 }
 
@@ -607,7 +607,7 @@ fn live_dash_text_uses_the_same_sliding_epoch_as_the_video() -> Result<()> {
     for lang in ["fr", "en"] {
         let expected = pixels(&base, Some(lang), 0)?;
         publish(0, true)?;
-        let mut m = sillage::Media::open_tracks(&path, None, None, Some(lang))?;
+        let mut m = vibe_lib_core::Media::open_tracks(&path, None, None, Some(lang))?;
         m.follow_live()?;
         let mut n = 0usize;
         m.select(Video, None, 0)?.unwrap().video(|f| {

@@ -2,7 +2,7 @@
 //! l’horloge de la lecture, une date par trame remise à la sortie.
 use crate::Control;
 use rtrb::{Consumer, Producer};
-use sillage::Stereo;
+use vibe_lib_core::Stereo;
 use std::sync::{Arc, atomic::Ordering::Relaxed};
 
 /// Piste décodée, à la fréquence de la sortie.

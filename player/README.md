@@ -1,10 +1,10 @@
-# Dock Player Lite
+# Vibe Player Lite
 
-Un lecteur de vidéos et de listes locales fourni avec le moteur Sillage. Pas de compte, de catalogue, de serveur ni de dépendance à VLC. La playlist n’est pas enregistrée à la fermeture.
+Un lecteur de vidéos et de listes locales fourni avec le moteur Vibe Lib. Pas de compte, de catalogue, de serveur ni de dépendance à VLC. La playlist n’est pas enregistrée à la fermeture.
 
 ## Démarrer
 
-Extraire le ZIP. Sur macOS Apple Silicon, ouvrir **Dock Player Lite.app** (signature locale, sans notarisation). Sur Windows x64, lancer **Dock Player Lite.exe**. Sous Linux x64 ou ARM64, lancer **dock-player-lite** dans une session X11 ou XWayland. Le sélecteur Linux utilise Zenity ou KDialog. Le glisser-déposer et le lancement avec des chemins de fichiers restent disponibles sans ces outils.
+Extraire le ZIP. Sur macOS Apple Silicon, ouvrir **Vibe Player Lite.app** (signature locale, sans notarisation). Sur Windows x64, lancer **Vibe Player Lite.exe**. Sous Linux x64 ou ARM64, lancer **vibe-player-lite** dans une session X11 ou XWayland. Le sélecteur Linux utilise Zenity ou KDialog. Le glisser-déposer et le lancement avec des chemins de fichiers restent disponibles sans ces outils.
 
 Choisir **Lire la démo** pour tester le moteur avec une animation muette de 12 secondes intégrée au programme. **Ouvrir une vidéo** permet de choisir un ou plusieurs films ou une liste M3U ou M3U8. On peut aussi les glisser dans la fenêtre. Une nouvelle sélection remplace la précédente. Le bouton **Liste** affiche les titres et permet de choisir une vidéo. La lecture enchaîne les vidéos puis s’arrête à la fin de la liste.
 
@@ -31,14 +31,14 @@ La barre de progression permet de se déplacer dans la vidéo. En plein écran, 
 
 ## Compatibilité
 
-Fichiers MP4 et Matroska, H.264 ou HEVC progressif 8 bits 4:2:0, piste vidéo unique. Audio mono ou stéréo selon les formats acceptés par Sillage. Pour les chaînes, le réseau ou les fichiers qui nécessitent le relais VLC, utiliser Dock Player complet.
+Fichiers MP4 et Matroska, H.264 ou HEVC progressif 8 bits 4:2:0, piste vidéo unique. Audio mono ou stéréo selon les formats acceptés par Vibe Lib. Pour les chaînes, le réseau ou les fichiers qui nécessitent le relais VLC, utiliser Vibe Player complet.
 
 ## Depuis les sources
 
 ```sh
-cargo run --locked --release -p sillage-player
-cargo test --locked --release -p sillage-player
-cargo run --locked --release -p sillage-player -- --self-test
+cargo run --locked --release -p vibe-player-lite
+cargo test --locked --release -p vibe-player-lite
+cargo run --locked --release -p vibe-player-lite -- --self-test
 ```
 
 Le contrôle sans écran ouvre le véritable clip de démo, lit une image, vérifie la pause et la navigation puis dessine la fenêtre et la liste en mémoire. Le script facultatif `tools/traversee.py` produit le clip à partir de formes vectorielles originales. Il nécessite FFmpeg avec librsvg et libx264 pour recréer le fichier. Le lecteur ne lance jamais FFmpeg.

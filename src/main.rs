@@ -8,21 +8,21 @@ mod window;
 
 use anyhow::{Context, Result, bail, ensure};
 use serde_json::json;
-use sillage::{Input, Media, micros, open, rgb_crc};
+use vibe_lib_core::{Input, Media, micros, open, rgb_crc};
 use std::io::{BufWriter, Write};
 use std::path::Path;
 use symphonia::core::formats::TrackType::{Audio, Video};
 use tempfile::NamedTempFile;
 
-const HELP: &str = "Sillage · lecteur multimédia expérimental
-  sillage direct - PID [--mute|--banc-local] Lecture TS cadencée par la PCR\n  sillage pcr TS PID ARRIVÉES_NS            Dérive sur capture horodatée
-  sillage pcr - PID [SORTIE_NS]             Direct TS, enregistrement des temps facultatif
-  sillage probe MÉDIA                         Conteneur et pistes
-  sillage check MÉDIA                         Décodage complet et mesures JSON
-  sillage FICHIER [--mute]                  Lecture directe d’un fichier local
-  sillage play MÉDIA [--mute]                 Lecture locale, HLS ou DASH
-  sillage wav MÉDIA SORTIE.wav               Export stéréo PCM 16 bits
-  sillage ppm MÉDIA SORTIE.ppm [TEMPS_MS]    Première image à partir du temps demandé
+const HELP: &str = "Vibe Lib · lecteur multimédia expérimental
+  vibe-lib direct - PID [--mute|--banc-local] Lecture TS cadencée par la PCR\n  vibe-lib pcr TS PID ARRIVÉES_NS            Dérive sur capture horodatée
+  vibe-lib pcr - PID [SORTIE_NS]             Direct TS, enregistrement des temps facultatif
+  vibe-lib probe MÉDIA                         Conteneur et pistes
+  vibe-lib check MÉDIA                         Décodage complet et mesures JSON
+  vibe-lib FICHIER [--mute]                  Lecture directe d’un fichier local
+  vibe-lib play MÉDIA [--mute]                 Lecture locale, HLS ou DASH
+  vibe-lib wav MÉDIA SORTIE.wav               Export stéréo PCM 16 bits
+  vibe-lib ppm MÉDIA SORTIE.ppm [TEMPS_MS]    Première image à partir du temps demandé
   --program NUM choisit un programme MPEG-TS par numéro de PAT.
   --recover reprend après une perte TS ou un segment HLS/DASH indisponible.
   --audio ID et --video ID sélectionnent les pistes.
@@ -56,7 +56,7 @@ fn main() -> Result<()> {
     };
     if command == "--version" || command == "-V" {
         println!(
-            "Sillage {} · {} {}",
+            "Vibe Lib {} · {} {}",
             env!("CARGO_PKG_VERSION"),
             std::env::consts::OS,
             std::env::consts::ARCH
@@ -247,7 +247,7 @@ fn main() -> Result<()> {
                     std::fs::metadata(sub)?.len() <= 8 * 1024 * 1024,
                     "SRT trop volumineux"
                 );
-                v.subtitles = sillage::Subtitles::parse(&std::fs::read_to_string(sub)?)?;
+                v.subtitles = vibe_lib_core::Subtitles::parse(&std::fs::read_to_string(sub)?)?;
             }
         }
         Ok(input)
@@ -429,7 +429,7 @@ fn check(audio: Option<Input>, video: Option<Input>, session: &Media, start: i64
 
 fn monitor(path: &Path, pid: u16, timing: Option<&Path>) -> Result<()> {
     use std::io::{BufRead, BufReader, BufWriter, Read, Write};
-    let mut meter = sillage::PcrMonitor::new(pid)?;
+    let mut meter = vibe_lib_core::PcrMonitor::new(pid)?;
     let live = path == Path::new("-");
     ensure!(
         live || timing.is_some(),

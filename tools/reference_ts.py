@@ -10,7 +10,7 @@ import zlib
 
 root = Path("tests/segments")
 ffmpeg = Path(sys.argv[1])
-player = Path("target/release/sillage")
+player = Path("target/release/vibe-lib")
 pixels = 160*96
 
 def crc(data):

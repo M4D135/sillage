@@ -1,6 +1,6 @@
 # Première image et cadence sur Apple TV HD
 
-Le 30 décembre 2026, sur l’Apple TV HD de test (A8 bicœur, tvOS 26.6.1), Sillage a livré **4 200 images 1080p dans l’ordre sans retard de 40 ms** sur le réglage retenu. Les deux films 4K sont complets mais trop lents. Le logiciel n’ajoute aucun décodeur matériel HEVC à l’A8.
+Le 30 décembre 2026, sur l’Apple TV HD de test (A8 bicœur, tvOS 26.6.1), Vibe Lib a livré **4 200 images 1080p dans l’ordre sans retard de 40 ms** sur le réglage retenu. Les deux films 4K sont complets mais trop lents. Le logiciel n’ajoute aucun décodeur matériel HEVC à l’A8.
 
 [Comparaison avec libVLC](HISTORIQUE.md#apple-tv-hd--chambre) · [45 relevés](mesures/tvos-demarrage-18.jsonl) · [Empreintes et dépendances système](mesures/provenance-18.json) · [Protocole](tools/tvos/README.md) · [Médias et licences](TIERS.md)
 
@@ -25,4 +25,4 @@ L’application tvOS au premier plan rend des pixels RGB en mémoire. Le délai 
 
 Le filtre HEVC accéléré par NEON est décrit dans [les modifications des codecs](codecs/ORIGINES.md). Les essais de déblocage anticipé, de seconde passe vectorielle et de masque de coefficients AVC ne sont pas intégrés. Les mesures de bout en bout utilisent la version retenue, sans instrumentation de profilage. Sur le Mac, le contrôle YUV a comparé [1 088 images et 6 284 500 992 octets](mesures/pixels-18.jsonl) à la sortie de référence de FFmpeg. Le [contrôle AVC parallèle](mesures/pixels-avc-18.jsonl) rejoue 544 images sur une partie des mêmes sources.
 
-Les essais Rust comptent 141 succès sans les fonctionnalités par défaut, 160 avec l’interface macOS, 269 pour le décodeur H.264 et 265 pour le décodeur HEVC. Les deux configurations de Sillage partagent des tests. Les 22 tests Python de relecture des mesures passent. Le contrôle strict `--exiger-25` échoue en 4K. L’application temporaire a été désinstallée et son absence vérifiée.
+Les essais Rust comptent 141 succès sans les fonctionnalités par défaut, 160 avec l’interface macOS, 269 pour le décodeur H.264 et 265 pour le décodeur HEVC. Les deux configurations de Vibe Lib partagent des tests. Les 22 tests Python de relecture des mesures passent. Le contrôle strict `--exiger-25` échoue en 4K. L’application temporaire a été désinstallée et son absence vérifiée.

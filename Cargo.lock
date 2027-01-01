@@ -1777,63 +1777,6 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "f8fadd59c855ef2080decdef8ff161eb6661b86933c9d82e5ba29dc602a55aba"
 
 [[package]]
-name = "sillage"
-version = "0.17.0"
-dependencies = [
- "anyhow",
- "bytemuck",
- "cpal",
- "crc32fast",
- "font8x8",
- "hound",
- "libc",
- "m3u8-rs",
- "mpeg2ts",
- "objc2 0.6.5",
- "objc2-foundation 0.3.2",
- "objc2-io-surface",
- "objc2-quartz-core 0.3.2",
- "roxmltree",
- "rtrb",
- "rust_h264",
- "rust_h265",
- "serde_json",
- "softbuffer",
- "symphonia",
- "tempfile",
- "ureq",
- "url",
- "windows-sys 0.61.2",
- "winit",
-]
-
-[[package]]
-name = "sillage-lecteur"
-version = "0.1.2"
-dependencies = [
- "anyhow",
- "cpal",
- "libloading",
- "rtrb",
- "sillage",
- "tempfile",
-]
-
-[[package]]
-name = "sillage-player"
-version = "0.17.0"
-dependencies = [
- "ab_glyph",
- "anyhow",
- "epaint_default_fonts",
- "sillage-lecteur",
- "softbuffer",
- "tempfile",
- "url",
- "winit",
-]
-
-[[package]]
 name = "simd_cesu8"
 version = "1.2.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -2377,6 +2320,63 @@ name = "version_check"
 version = "0.9.5"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "0b928f33d975fc6ad9f86c8f283853ad26bdd5b10b7f1542aa2fa15e2289105a"
+
+[[package]]
+name = "vibe-lib"
+version = "0.1.2"
+dependencies = [
+ "anyhow",
+ "cpal",
+ "libloading",
+ "rtrb",
+ "tempfile",
+ "vibe-lib-core",
+]
+
+[[package]]
+name = "vibe-lib-core"
+version = "0.17.0"
+dependencies = [
+ "anyhow",
+ "bytemuck",
+ "cpal",
+ "crc32fast",
+ "font8x8",
+ "hound",
+ "libc",
+ "m3u8-rs",
+ "mpeg2ts",
+ "objc2 0.6.5",
+ "objc2-foundation 0.3.2",
+ "objc2-io-surface",
+ "objc2-quartz-core 0.3.2",
+ "roxmltree",
+ "rtrb",
+ "rust_h264",
+ "rust_h265",
+ "serde_json",
+ "softbuffer",
+ "symphonia",
+ "tempfile",
+ "ureq",
+ "url",
+ "windows-sys 0.61.2",
+ "winit",
+]
+
+[[package]]
+name = "vibe-player-lite"
+version = "0.17.0"
+dependencies = [
+ "ab_glyph",
+ "anyhow",
+ "epaint_default_fonts",
+ "softbuffer",
+ "tempfile",
+ "url",
+ "vibe-lib",
+ "winit",
+]
 
 [[package]]
 name = "walkdir"

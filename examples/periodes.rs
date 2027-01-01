@@ -1,7 +1,7 @@
 //! Deux lecteurs concurrents et une fenêtre locale d'une période de six secondes.
 //! Le producteur attend que les deux lecteurs aient commencé la période courante.
 use anyhow::{Context, Result, ensure};
-use sillage::Media;
+use vibe_lib_core::Media;
 use std::{fs, path::Path, sync::mpsc::sync_channel, thread, time::Instant};
 use symphonia::core::formats::TrackType::*;
 
@@ -149,7 +149,7 @@ fn main() -> Result<()> {
     let gap = pulses
         .iter()
         .zip(flashes)
-        .map(|(n, f)| (f - sillage::micros(*n as u64, 48000)).abs())
+        .map(|(n, f)| (f - vibe_lib_core::micros(*n as u64, 48000)).abs())
         .max()
         .context("Aucun signal")?;
     ensure!(gap == 0, "Écart audio/vidéo");

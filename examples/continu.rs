@@ -3,7 +3,7 @@
 #[path = "../tests/support/timestamps.rs"]
 mod timestamps;
 use anyhow::{Context, Result, ensure};
-use sillage::{Media, PcrMonitor, micros};
+use vibe_lib_core::{Media, PcrMonitor, micros};
 use std::io::{BufWriter, Write};
 use std::time::{Duration, Instant};
 use symphonia::core::formats::TrackType::{Audio, Video};

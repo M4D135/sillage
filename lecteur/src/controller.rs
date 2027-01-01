@@ -5,7 +5,7 @@ use crate::resample::Resampler;
 use crate::{Command, Feed, Inventory, Settings, Shared, Source, State, TrackKind};
 use anyhow::{Result, anyhow, bail, ensure};
 use rtrb::{Consumer, Producer, RingBuffer};
-use sillage::{Input, Picture, Stereo};
+use vibe_lib_core::{Input, Picture, Stereo};
 use std::collections::VecDeque;
 use std::sync::atomic::{
     AtomicBool, AtomicU32,
@@ -44,7 +44,7 @@ pub(crate) fn run(
     settings: Settings,
     inbox: &Receiver<Command>,
 ) {
-    sillage::presentation_thread();
+    vibe_lib_core::presentation_thread();
     let result = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
         let mut controller = Controller::open(shared.clone(), source.clone(), settings)?;
         controller.play(inbox)
@@ -52,7 +52,7 @@ pub(crate) fn run(
     let (error, interrupted) = match result {
         Ok(Ok(())) => return,
         Ok(Err(error)) => (format!("{error:#}"), error.is::<Interruption>()),
-        Err(_) => ("Erreur interne de Sillage".into(), false),
+        Err(_) => ("Erreur interne de Vibe Lib".into(), false),
     };
     // Un arrêt demandé interrompt aussi les lectures, ce n’est pas un défaut.
     if shared.stop.swap(true, SeqCst) {
@@ -264,7 +264,7 @@ impl Controller {
             // Un réveil court doit être précis. Le système arrondit celui
             // d’une file à une quinzaine de millisecondes sous Windows.
             let mut next = if wait <= Duration::from_millis(40) {
-                sillage::wait_until_presentation(Instant::now() + wait);
+                vibe_lib_core::wait_until_presentation(Instant::now() + wait);
                 inbox
                     .try_recv()
                     .map_err(|e| e == TryRecvError::Disconnected)
@@ -605,14 +605,14 @@ fn tune(feed: &dyn Feed, patience: Duration) -> Result<(Inventory, Input)> {
     let reader = feed.reader()?;
     let (tx, rx) = mpsc::channel();
     thread::Builder::new()
-        .name("sillage-direct".into())
+        .name("vibe-lib-direct".into())
         .spawn(move || {
             let _ = tx.send(Input::direct_video(reader));
         })?;
     match rx.recv_timeout(patience) {
         Ok(opened) => opened,
         Err(RecvTimeoutError::Timeout) => bail!("Première image trop tardive"),
-        Err(RecvTimeoutError::Disconnected) => bail!("Erreur interne de Sillage"),
+        Err(RecvTimeoutError::Disconnected) => bail!("Erreur interne de Vibe Lib"),
     }
 }
 
@@ -632,9 +632,9 @@ fn watch(
     let source = source.clone();
     let (stop, captions) = (cancel.clone(), captions.clone());
     thread::Builder::new()
-        .name("sillage-images".into())
+        .name("vibe-lib-images".into())
         .spawn(move || {
-            sillage::decoding_thread();
+            vibe_lib_core::decoding_thread();
             let decode = || -> Result<()> {
                 let input = match (live, &source) {
                     (Some(input), _) => Some(input),
@@ -681,9 +681,9 @@ fn listen(source: &Source, id: u32, start: i64, hz: u32, choice: &Arc<AtomicU32>
     let cancel = Arc::new(AtomicBool::new(false));
     let (source, choice, stop) = (source.clone(), choice.clone(), cancel.clone());
     thread::Builder::new()
-        .name("sillage-son".into())
+        .name("vibe-lib-son".into())
         .spawn(move || {
-            sillage::decoding_thread();
+            vibe_lib_core::decoding_thread();
             let decode = || -> Result<()> {
                 let input = match &source {
                     Source::File(origin) => {
@@ -718,7 +718,7 @@ fn listen(source: &Source, id: u32, start: i64, hz: u32, choice: &Arc<AtomicU32>
 /// Un défaut interne rend la main à un autre moteur au lieu de figer l’image.
 fn guard(work: impl FnOnce() -> Result<()>) -> Result<()> {
     std::panic::catch_unwind(std::panic::AssertUnwindSafe(work))
-        .unwrap_or_else(|_| Err(anyhow!("Erreur interne de Sillage")))
+        .unwrap_or_else(|_| Err(anyhow!("Erreur interne de Vibe Lib")))
 }
 
 fn pour(input: Input, mut pcm: Producer<Stereo>, hz: u32, stop: &AtomicBool) -> Result<()> {

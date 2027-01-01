@@ -43,7 +43,7 @@ def result(values):
     elif delta > 0:
         verdict = "🔴 VLC"
     else:
-        verdict = "🟢 Sillage"
+        verdict = "🟢 Vibe Lib"
     return f"{seconds(s)} | {seconds(v)} | {difference(delta)} | {a} / {b} | {verdict}"
 
 
@@ -57,7 +57,7 @@ def tables(data):
         lines.extend([
             f"### {machine['nom']} · {wins}/4", "",
             machine["conditions"], "",
-            "| Vidéo | CPU Sillage | CPU VLC | Écart CPU | Pertes Sillage / VLC | Verdict |",
+            "| Vidéo | CPU Vibe Lib | CPU VLC | Écart CPU | Pertes Vibe Lib / VLC | Verdict |",
             "| --- | ---: | ---: | ---: | ---: | --- |",
         ])
         for key, title in FILMS.items():

@@ -1,9 +1,13 @@
 [package]
-name = "sillage"
+name = "vibe-lib-core"
 version = "0.17.0"
 edition = "2024"
 publish = false
 description = "Lecteur multimédia expérimental en Rust"
+
+[[bin]]
+name = "vibe-lib"
+path = "src/main.rs"
 
 [workspace]
 members = ["codecs/avc", "codecs/hevc", "lecteur", "player"]
@@ -74,5 +78,5 @@ codegen-units = 1
 [profile.release.package.rust_h265]
 codegen-units = 1
 
-[profile.release.package.sillage]
+[profile.release.package.vibe-lib-core]
 codegen-units = 1

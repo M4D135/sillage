@@ -1,4 +1,4 @@
-//! Pistes annoncées par un média, y compris celles que Sillage ne lit pas.
+//! Pistes annoncées par un média, y compris celles que Vibe Lib ne lit pas.
 //! L’ordre, les noms et le choix par défaut suivent VLC 3. Une application
 //! présente ainsi la même liste avec l’un ou l’autre moteur.
 use crate::{
@@ -41,7 +41,7 @@ pub struct TrackInfo {
     pub priority: Option<i32>,
     /// Piste que le conteneur désigne, avant toute priorité.
     pub designated: bool,
-    /// Motif pour lequel Sillage ne lit pas cette piste.
+    /// Motif pour lequel Vibe Lib ne lit pas cette piste.
     pub refusal: Option<String>,
 }
 
@@ -117,7 +117,7 @@ impl Inventory {
         }
     }
 
-    /// La piste vidéo, si Sillage rend ce média comme VLC le montrerait.
+    /// La piste vidéo, si Vibe Lib rend ce média comme VLC le montrerait.
     pub fn playable(&self) -> Result<u32> {
         let videos: Vec<_> = self.of(TrackKind::Video).collect();
         let [video] = videos[..] else {
@@ -319,7 +319,7 @@ struct Entry {
     default: bool,
     forced: bool,
     enabled: bool,
-    /// Transformation des paquets ou de l’image que Sillage n’applique pas.
+    /// Transformation des paquets ou de l’image que Vibe Lib n’applique pas.
     altered: Option<&'static str>,
 }
 

@@ -1,7 +1,7 @@
 #!/bin/sh
 # Banc local macOS. Vérifier les sorties à chaque mire et forcer la sourdine.
 set -eu
-player=${1:-target/release/sillage}
+player=${1:-target/release/vibe-lib}
 play_mire() {
     system_profiler SPDisplaysDataType SPAudioDataType -json | python3 -c '
 import json,sys

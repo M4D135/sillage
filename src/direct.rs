@@ -1,7 +1,7 @@
 //! Lecture d'un multiplex TS cadencé. Horodater avant les deux files de décodage.
 use anyhow::{Context, Result, ensure};
 use serde_json::{Value, json};
-use sillage::{Input, PcrMonitor};
+use vibe_lib_core::{Input, PcrMonitor};
 use std::io::{self, Cursor, Read};
 use std::sync::{Arc, Mutex, mpsc};
 use std::time::Instant;

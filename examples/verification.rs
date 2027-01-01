@@ -19,14 +19,14 @@ fn main() -> Result<()> {
         args.next().is_none(),
         "Usage : verification [dossier du lecteur] [dossier des mires]"
     );
-    let player = bin.join(format!("sillage{}", env::consts::EXE_SUFFIX));
+    let player = bin.join(format!("vibe-lib{}", env::consts::EXE_SUFFIX));
     let version = Command::new(&player)
         .arg("--version")
         .output()
         .context("Lancement du lecteur")?;
     let title = String::from_utf8(version.stdout)?;
     let expected = format!(
-        "Sillage {} · {} {}",
+        "Vibe Lib {} · {} {}",
         env!("CARGO_PKG_VERSION"),
         env::consts::OS,
         env::consts::ARCH

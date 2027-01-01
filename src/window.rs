@@ -23,7 +23,7 @@ pub struct PlayerWindow {
 #[derive(Default)]
 pub struct App {
     #[cfg(target_os = "macos")]
-    shared: Option<sillage::macos::Display>,
+    shared: Option<vibe_lib_core::macos::Display>,
     screen: Option<Result<Screen>>,
     initial: LogicalSize<f64>,
     position: Option<winit::dpi::PhysicalPosition<i32>>,
@@ -43,7 +43,7 @@ fn graphics(e: softbuffer::SoftBufferError) -> anyhow::Error {
 impl App {
     fn create(&self, events: &ActiveEventLoop) -> Result<Screen> {
         let mut attrs = Window::default_attributes()
-            .with_title("Sillage")
+            .with_title("Vibe Lib")
             .with_visible(self.visible)
             .with_inner_size(self.initial);
         if let Some(pos) = self.position {
@@ -83,7 +83,7 @@ impl ApplicationHandler for App {
             self.screen = Some(self.create(events));
             #[cfg(target_os = "macos")]
             if let Some(Ok(s)) = self.screen.as_ref() {
-                self.shared = sillage::macos::Display::attach(s.window());
+                self.shared = vibe_lib_core::macos::Display::attach(s.window());
             }
             self.dirty = true;
         }
@@ -213,7 +213,7 @@ where
 }
 
 impl App {
-    pub fn record(&mut self, _update: &sillage::VideoUpdate) {
+    pub fn record(&mut self, _update: &vibe_lib_core::VideoUpdate) {
         #[cfg(target_os = "macos")]
         if let Some(display) = self.shared.as_mut() {
             display.record(_update);
@@ -243,7 +243,7 @@ impl App {
 
     pub fn update(
         &mut self,
-        frame: Option<&mut sillage::VideoUpdate>,
+        frame: Option<&mut vibe_lib_core::VideoUpdate>,
         changed: bool,
     ) -> Result<bool> {
         if self.closed {

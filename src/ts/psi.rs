@@ -13,7 +13,7 @@ pub struct Table {
     pub routes: Vec<(u16, u16)>,
     pub pcr: Option<u16>,
     pub streams: Vec<(u16, Codec)>,
-    /// Toutes les pistes de la table, y compris celles que Sillage ignore.
+    /// Toutes les pistes de la table, y compris celles que Vibe Lib ignore.
     pub announced: Vec<Announced>,
     pub single_packet: bool,
 }

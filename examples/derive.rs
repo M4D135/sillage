@@ -1,7 +1,7 @@
 //! Source synthétique, sans service ni réseau. Les PCR sont codées dans
 //! de vrais paquets d'adaptation et la référence de temps est indépendante.
 use anyhow::{Result, ensure};
-use sillage::PcrMonitor;
+use vibe_lib_core::PcrMonitor;
 use std::time::{Duration, Instant};
 const WRAP: u64 = (1 << 33) * 300;
 

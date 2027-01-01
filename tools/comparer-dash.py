@@ -7,7 +7,7 @@ import tempfile
 import zlib
 
 ff = Path(sys.argv[1])
-player = Path("target/release/sillage")
+player = Path("target/release/vibe-lib")
 src = Path("tests/segments")
 parts = {}
 for i, (w,h) in enumerate([(160,96),(320,192)]):

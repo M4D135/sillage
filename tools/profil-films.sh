@@ -29,16 +29,16 @@ export RUSTC_WORKSPACE_WRAPPER="$work/profil-$mode"
 rustc --edition 2024 support/profil.rs -o "$RUSTC_WORKSPACE_WRAPPER"
 case "$mode" in
     apprendre)
-        cargo build --locked --release --example perf --bin sillage
+        cargo build --locked --release --example perf --bin vibe-lib
         for f in 264-1080 265-1080 264-2160 265-2160; do
-            "$release/sillage" check "$work/training/$f.mp4" > "$work/train-$f.json"
+            "$release/vibe-lib" check "$work/training/$f.mp4" > "$work/train-$f.json"
             "$release/examples/perf" "$work/training/$f.mp4" "${f#*-}" 64 > "$work/train-$f.txt"
         done
         xcrun llvm-profdata merge -o "$work/camera.profdata" "$work"/profils/*.profraw
         xcrun llvm-profdata show "$work/camera.profdata"
         ;;
     mac)
-        compiler_avec_profil "$work/compilation-mac.log" --bin sillage --example perf --example chambre
+        compiler_avec_profil "$work/compilation-mac.log" --bin vibe-lib --example perf --example chambre
         ;;
     tv)
         unset SILLAGE_CPU

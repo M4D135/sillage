@@ -4,7 +4,7 @@ use anyhow::{Context, Result, bail, ensure};
 use cpal::traits::{DeviceTrait, HostTrait, StreamTrait};
 use rtrb::{Consumer, RingBuffer};
 use serde_json::{Value, json};
-use sillage::{Input, Stereo, VideoUpdate, micros};
+use vibe_lib_core::{Input, Stereo, VideoUpdate, micros};
 use std::sync::atomic::{AtomicBool, AtomicI32, AtomicU64, Ordering::Relaxed};
 use std::sync::{Arc, mpsc};
 use std::thread;
@@ -696,7 +696,7 @@ fn pass(
                     .map(|(n, _)| format!(" · programme {n}"))
                     .unwrap_or_default();
                 win.set_title(&format!(
-                    "Sillage{channel} · {:02}:{:02}:{:02}{state}",
+                    "Vibe Lib{channel} · {:02}:{:02}:{:02}{state}",
                     pos / 3600,
                     pos / 60 % 60,
                     pos % 60
@@ -782,7 +782,7 @@ fn pass(
             if controls.live.is_some() {
                 thread::park_timeout(delay);
             } else {
-                sillage::wait_until_presentation(at + delay);
+                vibe_lib_core::wait_until_presentation(at + delay);
             }
         }
     }

@@ -97,7 +97,7 @@ impl Device {
         let stop = Arc::new(AtomicBool::new(false));
         let ending = stop.clone();
         let worker = std::thread::Builder::new()
-            .name("sillage-alsa".into())
+            .name("vibe-lib-alsa".into())
             .spawn(move || {
                 let mut block = [0.0f32; 2 * BLOCK];
                 while !ending.load(Relaxed) {

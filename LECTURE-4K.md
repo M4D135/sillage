@@ -98,7 +98,7 @@ Dans [quatre lectures de diagnostic](mesures/pression-hevc-27.jsonl) du même fi
 
 ### Filtre H.264 4K à un fil
 
-[Mesures brutes](mesures/filtre-27.jsonl) de deux versions de Sillage. Seuls les [cinq fichiers du filtre AVC](https://github.com/M4D135/sillage/compare/538cb9a...8bd2611) changent dans le décodeur. Le filtre traite directement les arêtes entre blocs sans recopier la zone entière. Le test lit les mêmes 200 images H.264 4K sur un fil, sans horloge de présentation, conversion RVB, son ni fenêtre. Les deux contrôles initiaux ont donné la même somme de contrôle YUV `695d827b`. Ils sont exclus des temps.
+[Mesures brutes](mesures/filtre-27.jsonl) de deux versions de Sillage. Seuls les [cinq fichiers du filtre AVC](https://github.com/M4D135/vibe-lib/compare/538cb9a...8bd2611) changent dans le décodeur. Le filtre traite directement les arêtes entre blocs sans recopier la zone entière. Le test lit les mêmes 200 images H.264 4K sur un fil, sans horloge de présentation, conversion RVB, son ni fenêtre. Les deux contrôles initiaux ont donné la même somme de contrôle YUV `695d827b`. Ils sont exclus des temps.
 
 | Passage | Avant · `538cb9a` | Après · `8bd2611` | CPU économisé |
 |---|---:|---:|---:|
@@ -538,7 +538,7 @@ python3 tools/residus/pixels.py "$ff" "$travail" "$rel" "$rel/deps" --blocs
 
 ## Série 19 du 30 décembre 2026
 
-Le [tableau comparatif de la série 19](https://github.com/M4D135/sillage/tree/9e5de313515509b53ef889eac726f3c88a40a8b8#comparatif) distingue les deux séries en mémoire et la série en fenêtre. Les mêmes exécutables ont servi à toutes les lectures Mac de cette campagne. Les mesures sur Apple TV restent celles de la campagne précédente.
+Le [tableau comparatif de la série 19](https://github.com/M4D135/vibe-lib/tree/9e5de313515509b53ef889eac726f3c88a40a8b8#comparatif) distingue les deux séries en mémoire et la série en fenêtre. Les mêmes exécutables ont servi à toutes les lectures Mac de cette campagne. Les mesures sur Apple TV restent celles de la campagne précédente.
 
 | Série | Victoires CPU stabilisé | Victoires CPU total | Images Sillage | Retard maximal | Charge au départ des passages |
 |---|---:|---:|---:|---:|---:|

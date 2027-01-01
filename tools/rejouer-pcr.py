@@ -22,7 +22,7 @@ with tempfile.TemporaryDirectory() as tmp:
         n = record["packets"]
         path.write_bytes(data[:n*188])
         ns.write_bytes(b"".join(times[:n]))
-        result = json.loads(subprocess.check_output([release/"sillage","pcr",path,"256",ns]))
+        result = json.loads(subprocess.check_output([release/"vibe-lib","pcr",path,"256",ns]))
         # Les valeurs déjà publiées doivent être identiques après relecture.
         for key, value in record.items():
             assert result[key] == value, (n,key,result[key],value)

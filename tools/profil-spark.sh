@@ -14,7 +14,7 @@ test "$host" = aarch64-unknown-linux-gnu || { echo "Hôte Linux ARM64 requis" >&
 source tools/profil-commun.sh
 llvm="$(rustc --print sysroot)/lib/rustlib/$host/bin/llvm-profdata"
 clips=(264-1080 265-1080 264-2160 265-2160)
-bins=(--bin sillage --example perf --example chambre --example verification)
+bins=(--bin vibe-lib --example perf --example chambre --example verification)
 args=()
 neuf() {
     test -x "$llvm" || { echo "Il manque llvm-tools-preview" >&2; exit 1; }
@@ -70,10 +70,10 @@ export RUSTC_WORKSPACE_WRAPPER="$work/profil-$mode-$key"
 rustc --edition 2024 support/profil.rs -o "$RUSTC_WORKSPACE_WRAPPER"
 case "$mode" in
     apprendre)
-        cargo build --locked --release --bin sillage --example perf
+        cargo build --locked --release --bin vibe-lib --example perf
         release="$CARGO_TARGET_DIR/release"
         for f in "${clips[@]}"; do
-            LLVM_PROFILE_FILE="$work/pgo/%m-$f-c.profraw" "$release/sillage" \
+            LLVM_PROFILE_FILE="$work/pgo/%m-$f-c.profraw" "$release/vibe-lib" \
                 check "$work/training/$f.mp4" > "$work/train-$f.json"
             LLVM_PROFILE_FILE="$work/pgo/%m-$f-p.profraw" "$release/examples/perf" \
                 "$work/training/$f.mp4" "${f#*-}" 64 > "$work/train-$f.txt"

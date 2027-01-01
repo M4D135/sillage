@@ -7,7 +7,7 @@ from pathlib import Path
 
 root = Path(__file__).resolve().parents[1]
 output = root / "notices"
-own = ("sillage", "sillage-lecteur", "sillage-player")
+own = ("vibe-lib-core", "vibe-lib", "vibe-player-lite")
 # Les API système appellent des crates différentes suivant la cible.
 targets = ("aarch64-apple-darwin", "aarch64-unknown-linux-gnu", "x86_64-pc-windows-gnu")
 packages = {}
@@ -77,11 +77,11 @@ for dep in sorted(packages.values(), key=lambda d: (d["name"], d["version"])):
     if not texts[dep["id"]]:
         raise SystemExit(f"Texte manquant pour {dep['name']}")
 with (root / "lecteur/LICENCES.txt").open("w", encoding="utf-8") as f:
-    f.write("Bibliothèques du moteur Sillage\n\n"
+    f.write("Bibliothèques du moteur Vibe Lib\n\n"
             "Les paquets Symphonia sont distribués sous MPL 2.0, sans modification. Leur source\n"
             "se télécharge sur https://crates.io aux versions indiquées et sur le dépôt cité.\n"
             "rust_h264 et rust_h265 sont modifiés, voir codecs/ORIGINES.md dans\n"
-            "https://github.com/M4D135/sillage.\n\n")
+            "https://github.com/M4D135/vibe-lib.\n\n")
     f.write("\n".join(parts) + "\n")
     for ref, users in shared.items():
         text = (output / ref).read_text(encoding="utf-8").strip()

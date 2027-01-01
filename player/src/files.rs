@@ -28,7 +28,7 @@ pub fn expand(paths: Vec<PathBuf>) -> Result<Vec<PathBuf>> {
         for line in text.trim_start_matches('\u{feff}').lines().map(str::trim) {
             ensure!(
                 !line.starts_with("#EXT-X-"),
-                "Flux HLS détecté. Utilisez Dock Player pour le réseau."
+                "Flux HLS détecté. Utilisez Vibe Player pour le réseau."
             );
             if line.is_empty() || line.starts_with('#') {
                 continue;
@@ -44,7 +44,7 @@ pub fn expand(paths: Vec<PathBuf>) -> Result<Vec<PathBuf>> {
             } else {
                 ensure!(
                     !line.contains("://"),
-                    "Liste réseau. Ouvrez-la dans Dock Player."
+                    "Liste réseau. Ouvrez-la dans Vibe Player."
                 );
                 PathBuf::from(line)
             };

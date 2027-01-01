@@ -144,7 +144,7 @@ fn pictures_after_a_seek_match_the_continuous_decode() {
     };
     let origin = LocalFile(media("media/minute.mp4"));
     let mut expected = None;
-    let input = sillage::Input::seekable(&origin, TrackKind::Video, 1, 0).unwrap();
+    let input = vibe_lib_core::Input::seekable(&origin, TrackKind::Video, 1, 0).unwrap();
     input
         .unwrap()
         .pictures(|p| {
