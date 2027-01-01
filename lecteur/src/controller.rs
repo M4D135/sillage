@@ -102,9 +102,13 @@ impl Pass {
     /// Complète la file, sans attendre.
     fn fill(&mut self) -> Result<()> {
         while !self.decoded && self.queue.len() < AHEAD {
-            // Deux images matérielles suffisent pour amorcer la lecture.
+            // Deux images en mémoire pour les surfaces matérielles ou la 4K.
             // Le canal du décodeur garde la suivante pendant la présentation.
-            if self.queue.len() >= 2 && self.queue.iter().all(|p| p.from_hardware()) {
+            if self.queue.len() >= 2
+                && self.queue.iter().all(|p| {
+                    p.from_hardware() || p.width().saturating_mul(p.height()) >= 3840 * 2160
+                })
+            {
                 break;
             }
             match self.pictures.try_recv() {
@@ -478,8 +482,19 @@ impl Controller {
         {
             self.show(picture, 0);
         }
+        // Une vidéo locale sans piste audio n'a pas d'horloge externe
+        // à attendre. La seconde image suffit à connaître sa période.
+        let delay = self.shared.control.delay_us.load(Relaxed);
+        let local = self.audio.is_none()
+            && self.sound.is_none()
+            && matches!(self.source, Source::File(_))
+            && delay == 0
+            && !self.shared.control.paused.load(Relaxed);
+        let now = self.now();
         let pass = &mut self.pass;
-        let video = pass.decoded || pass.queue.len() >= 2 || first.elapsed().as_millis() > 150;
+        let video = pass.decoded
+            || pass.queue.len() >= if local { 1 } else { 2 }
+            || first.elapsed().as_millis() > 150;
         let sound = self.sound.as_ref().is_none_or(|s| s.ready(self.hz));
         // Elle rejoindra l’image à ses premières trames.
         let alone = first.elapsed() > MUTE && self.sound.as_ref().is_some_and(Sound::mute);
@@ -491,8 +506,17 @@ impl Controller {
             return Ok(POLL);
         }
         // Un son retardé laisse l’image partir seule.
-        let delay = self.shared.control.delay_us.load(Relaxed);
-        let at = (pass.start - delay.max(0)) * i64::from(self.hz) / 1_000_000;
+        let credit = if local {
+            preview_time(
+                pass.start,
+                pass.shown,
+                pass.queue.front().map(|p| p.pts),
+                now,
+            )
+        } else {
+            0
+        };
+        let at = (pass.start + credit - delay.max(0)) * i64::from(self.hz) / 1_000_000;
         let voice = self
             .sound
             .as_mut()
@@ -801,6 +825,28 @@ fn pour(
         put(&block);
     }
     Ok(())
+}
+
+/// Compter le temps déjà passé à l'écran une seule fois, sans dépasser
+/// la date de la prochaine image ni avancer sur un trou après une recherche.
+fn preview_time(start: i64, shown: Option<(i64, i64)>, next: Option<i64>, now: i64) -> i64 {
+    match (shown, next) {
+        (Some((pts, at)), Some(period)) if pts == start && period > 0 => {
+            (now - at).clamp(0, period.min(100_000))
+        }
+        _ => 0,
+    }
+}
+
+#[test]
+fn preview_never_advances_past_the_next_frame() {
+    let at = Some((500_000, 20_000));
+    assert_eq!(preview_time(500_000, at, Some(40_000), 35_000), 15_000);
+    assert_eq!(preview_time(500_000, at, Some(40_000), 110_000), 40_000);
+    assert_eq!(preview_time(500_000, at, Some(1_000_000), 350_000), 100_000);
+    assert_eq!(preview_time(500_000, at, None, 50_000), 0);
+    assert_eq!(preview_time(499_000, at, Some(40_000), 50_000), 0);
+    assert_eq!(preview_time(500_000, at, Some(-1000), 50_000), 0);
 }
 
 /// Écart minimal entre deux images. Un retard se résorbe par demi-périodes,
