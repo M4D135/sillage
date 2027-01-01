@@ -19,7 +19,7 @@ use symphonia::core::{
         audio::{AudioCodecParameters, well_known::CODEC_ID_AAC},
         video::{
             VideoCodecParameters,
-            well_known::{CODEC_ID_H264, CODEC_ID_HEVC},
+            well_known::{CODEC_ID_H264, CODEC_ID_HEVC, CODEC_ID_MPEG2},
         },
     },
     formats::{Track, TrackType},
@@ -715,10 +715,11 @@ impl Input {
             CodecParameters::Audio(audio)
         } else {
             let mut video = VideoCodecParameters::default();
-            video.for_codec(if codec == Codec::Avc {
-                CODEC_ID_H264
-            } else {
-                CODEC_ID_HEVC
+            video.for_codec(match codec {
+                Codec::Avc => CODEC_ID_H264,
+                Codec::Hevc => CODEC_ID_HEVC,
+                Codec::Mpeg2 => CODEC_ID_MPEG2,
+                Codec::Aac => bail!("Piste sans vidéo"),
             });
             CodecParameters::Video(video)
         };
@@ -1047,10 +1048,11 @@ impl Feed {
                         "Changement de codec sans point d'accès"
                     );
                     let mut params = VideoCodecParameters::default();
-                    params.for_codec(if u.codec == Codec::Avc {
-                        CODEC_ID_H264
-                    } else {
-                        CODEC_ID_HEVC
+                    params.for_codec(match u.codec {
+                        Codec::Avc => CODEC_ID_H264,
+                        Codec::Hevc => CODEC_ID_HEVC,
+                        Codec::Mpeg2 => CODEC_ID_MPEG2,
+                        Codec::Aac => bail!("Piste sans vidéo"),
                     });
                     track.with_codec_params(CodecParameters::Video(params));
                     self.codec = u.codec;

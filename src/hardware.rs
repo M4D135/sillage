@@ -857,6 +857,9 @@ fn shape(hevc: bool, sets: &[Vec<u8>], range: &mut Range) -> Result<Shape> {
             }
             admit_hevc(&nal, range)?;
             let sps = rust_h265::parse_sps_info(&nal)?;
+            // La surface NV12 réduit le Main 10 autrement que notre arrondi.
+            // Rester en logiciel pour conserver les mêmes pixels sur chaque cible.
+            ensure!(sps.bit_depth_luma == 8, "HEVC Main 10 en logiciel");
             (sps.width, sps.height, sps.reorder, sps.origin)
         } else {
             if set[0] & 31 != 7 {

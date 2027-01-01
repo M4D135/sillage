@@ -96,6 +96,7 @@ impl Table {
                         descriptors: body[..body.len() - es.len()].to_vec(),
                     });
                     let codec = match kind {
+                        0x02 => Codec::Mpeg2,
                         0x1b => Codec::Avc,
                         0x24 => Codec::Hevc,
                         0x0f => Codec::Aac,

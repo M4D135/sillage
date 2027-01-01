@@ -911,21 +911,32 @@ fn should_queue_hevc_pts(is_rasl: bool, pts: i64, first: &mut Option<i64>) -> bo
     }
 }
 
+// Le décodeur conserve les références Main 10 à leur profondeur native.
+// L'interface de restitution est en 8 bits, comme les surfaces NV12 du Mac.
+fn plane_8bit(data: rust_h265::PixelData, depth: u8) -> Result<Vec<u8>> {
+    use rust_h265::PixelData::{U8, U16};
+    match (data, depth) {
+        (U8(data), 8) => Ok(data),
+        (U16(data), 10) => Ok(data
+            .into_iter()
+            .map(|v| ((v.min(1023) + 2) >> 2).min(255) as u8)
+            .collect()),
+        _ => bail!("Plan HEVC incohérent"),
+    }
+}
+
 fn hevc(f: rust_h265::Frame, queue: &mut VecDeque<i64>) -> Result<Picture> {
     ensure!(
-        f.bit_depth == 8 && f.chroma_format_idc == 1,
-        "HEVC hors 8 bits 4:2:0"
+        matches!(f.bit_depth, 8 | 10) && f.chroma_format_idc == 1,
+        "HEVC hors 8 ou 10 bits 4:2:0"
     );
     let pts = queue.pop_front().context("PTS HEVC absent")?;
-    use rust_h265::PixelData::U8;
-    let (U8(y), U8(u), U8(v)) = (f.y, f.u, f.v) else {
-        bail!("Plan HEVC hors 8 bits")
-    };
+    let [y, u, v] = [f.y, f.u, f.v].map(|plane| plane_8bit(plane, f.bit_depth));
     Ok(Picture::planar(
         pts,
         f.width as usize,
         f.height as usize,
-        [y, u, v],
+        [y?, u?, v?],
     ))
 }
 
@@ -994,8 +1005,10 @@ pub(crate) fn admit_hevc(nal: &rust_h265::NalUnit<'_>, range: &mut Range) -> Res
     let sps = rust_h265::parse_sps_info(nal)?;
     ensure!(!sps.signal.fields, "Vidéo entrelacée");
     ensure!(
-        sps.chroma_format_idc == 1 && sps.bit_depth_luma == 8 && sps.bit_depth_chroma == 8,
-        "Vidéo hors 8 bits 4:2:0"
+        sps.chroma_format_idc == 1
+            && matches!(sps.bit_depth_luma, 8 | 10)
+            && sps.bit_depth_chroma == sps.bit_depth_luma,
+        "HEVC hors 8 ou 10 bits 4:2:0"
     );
     range.agree(sps.signal.full_range)
 }
@@ -1161,6 +1174,8 @@ impl AvcDecoder {
 }
 
 pub(crate) enum Video {
+    Mpeg2(Box<crate::autonome::Mpeg2>),
+    Visual(Box<crate::autonome::Visual>),
     Avc(AvcDecoder, usize, Option<usize>),
     Hevc(Box<H265Decoder>, usize, VecDeque<i64>, Option<i64>),
     #[cfg(all(feature = "materiel", target_os = "macos"))]
@@ -1184,6 +1199,7 @@ impl Video {
     /// Longueur des préfixes de NAL, nulle en Annex B.
     pub fn prefix(&self) -> usize {
         match self {
+            Self::Mpeg2(_) | Self::Visual(_) => 0,
             Self::Avc(_, width, _) | Self::Hevc(_, width, ..) => *width,
             #[cfg(all(feature = "materiel", target_os = "macos"))]
             Self::Chip(chip) => chip.prefix(),
@@ -1192,7 +1208,7 @@ impl Video {
 
     pub fn is_hevc(&self) -> bool {
         match self {
-            Self::Avc(..) => false,
+            Self::Mpeg2(_) | Self::Visual(_) | Self::Avc(..) => false,
             Self::Hevc(..) => true,
             #[cfg(all(feature = "materiel", target_os = "macos"))]
             Self::Chip(chip) => chip.hevc(),
@@ -1202,7 +1218,7 @@ impl Video {
     /// Vrai tant que la puce vidéo décode.
     pub fn on_chip(&self) -> bool {
         match self {
-            Self::Avc(..) | Self::Hevc(..) => false,
+            Self::Mpeg2(_) | Self::Visual(_) | Self::Avc(..) | Self::Hevc(..) => false,
             #[cfg(all(feature = "materiel", target_os = "macos"))]
             Self::Chip(chip) => chip.active(),
         }
@@ -1212,7 +1228,7 @@ impl Video {
         match self {
             Self::Avc(_, _, depth) => depth.unwrap_or(16),
             // La file de sortie HEVC assure déjà le réordonnancement du SPS.
-            Self::Hevc(..) => 0,
+            Self::Mpeg2(_) | Self::Visual(_) | Self::Hevc(..) => 0,
             #[cfg(all(feature = "materiel", target_os = "macos"))]
             Self::Chip(chip) => chip.hold(),
         }
@@ -1283,6 +1299,24 @@ impl Video {
         match self {
             #[cfg(all(feature = "materiel", target_os = "macos"))]
             Self::Chip(chip) => return chip.push(pts, data),
+            Self::Visual(decoder) => {
+                let frame = decoder.decode(data).map_err(anyhow::Error::msg)?;
+                out.push(Picture::planar(
+                    pts,
+                    frame.width,
+                    frame.height,
+                    frame.planes,
+                ));
+            }
+            Self::Mpeg2(decoder) => {
+                let frame = decoder.decode(data).map_err(anyhow::Error::msg)?;
+                out.push(Picture::planar(
+                    pts,
+                    frame.width,
+                    frame.height,
+                    frame.planes,
+                ));
+            }
             Self::Avc(d, ls, depth) => {
                 let nals = if *ls == 0 {
                     let ns = rust_h264::nal::parse_annex_b(data);
@@ -1372,6 +1406,7 @@ impl Video {
         match self {
             #[cfg(all(feature = "materiel", target_os = "macos"))]
             Self::Chip(chip) => chip.finish(),
+            Self::Mpeg2(_) | Self::Visual(_) => Ok(Vec::new()),
             Self::Avc(d, _, _) => d.finish(),
             Self::Hevc(d, _, q, _) => {
                 let mut out = Vec::new();
@@ -1894,9 +1929,27 @@ mod tests {
                 |hevc, sps: Vec<u8>| error(access(hevc, prefixed, &[&sps], &mut Range::default()));
             assert_eq!(refused(false, avc_sps(false, false)), "Vidéo entrelacée");
             assert_eq!(refused(true, hevc_sps(8, true, false)), "Vidéo entrelacée");
-            let deep = refused(true, hevc_sps(10, false, false));
-            assert_eq!(deep, "Vidéo hors 8 bits 4:2:0");
+            access(
+                true,
+                prefixed,
+                &[&hevc_sps(10, false, false)],
+                &mut Range::default(),
+            )
+            .unwrap();
+            let deep = refused(true, hevc_sps(12, false, false));
+            assert_eq!(deep, "HEVC hors 8 ou 10 bits 4:2:0");
         }
+    }
+
+    #[test]
+    fn hevc_main10_to_8bit_rounds_and_saturates() {
+        use rust_h265::PixelData::{U8, U16};
+        assert_eq!(
+            plane_8bit(U16(vec![0, 1, 2, 64, 512, 940, 960, 1022, 1023]), 10).unwrap(),
+            [0, 0, 1, 16, 128, 235, 240, 255, 255]
+        );
+        assert!(plane_8bit(U8(vec![1]), 10).is_err());
+        assert!(plane_8bit(U16(vec![0]), 12).is_err());
     }
 
     #[test]

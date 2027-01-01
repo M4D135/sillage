@@ -39,18 +39,21 @@ Le paquet 0.1.2 est livré sous forme de sources Rust. Voir [Vibe Player Lite](h
 
 | | |
 |---|---|
-| Sources | Fichier MP4 ou Matroska, direct MPEG-TS |
-| Vidéo | H.264 et HEVC, progressifs, 8 bits 4:2:0, une seule piste |
+| Sources | MP4, Matroska, AVI vidéo simple, direct MPEG-TS |
+| Vidéo | H.264 8 bits et HEVC 8 ou 10 bits progressifs en 4:2:0, une seule piste |
+| MPEG-2 et MPEG-4 Part 2 | [Profils et limites du noyau autonome](../autonome/README.md). MPEG-2 en direct TS et MPEG-4 Visual en AVI sans son, trames I et P |
 | Audio | AAC-LC, MP3, FLAC, ALAC, Vorbis et PCM, mono ou stéréo sur ordinateur. [Sorties TV](#apple-tv-et-android-tv) en 5.1 et 7.1 selon la piste |
 | Sorties | CoreAudio, WASAPI, ALSA chargée à l’ouverture du son |
 
-**Tout le reste arrête la lecture avec un motif**, avant la première image quand le fichier ou le programme l’annonce. Sont notamment refusés l’entrelacé, le 10 bits, l’AC-3, le DTS, le son multicanal, un sous-titre affiché d’office et une rotation. L’application peut alors confier le média à un autre moteur à la position rendue par `position`. Les sous-titres ne sont pas dessinés. Leurs pistes figurent dans `tracks`, avec les sous-titres CEA dans `captions`.
+**Tout le reste arrête la lecture avec un motif**, avant la première image quand le fichier ou le programme l’annonce. Sont notamment refusés l’entrelacé, le H.264 10 bits, VP9, AV1, l’AC-3, le DTS, le son multicanal, un sous-titre affiché d’office et une rotation. L’application peut alors confier le média à un autre moteur à la position rendue par `position`. Les sous-titres ne sont pas dessinés. Leurs pistes figurent dans `tracks`, avec les sous-titres CEA dans `captions`.
 
 Une lecture trop lente, un direct sans vidéo ou une piste qui change en cours de programme s’arrêtent de la même manière. `picture` ne rend jamais une image connue comme fausse. Une panne du réseau ou de la carte son se distingue par `interrupted`.
 
 Un direct est refusé dès sa table si ses pistes ne conviennent pas, et dès son premier point de reprise H.264 s’il n’a pas d’image IDR. L’autre moteur n’attend donc pas.
 
 ## Fichiers 4K et mémoire
+
+Sur Mac, les images de la puce vidéo arrivent directement dans la file du lecteur. Elle conserve deux images matérielles prêtes, en plus de celle du canal de décodage. Le décodage logiciel garde sa marge de trois images. En HEVC Main 10, Vibe Lib conserve les références à 10 bits en logiciel puis arrondit les échantillons vers sa sortie 8 bits. Ce chemin ne réalise pas de conversion HDR vers SDR.
 
 Sur Windows x64 et Linux x64, un fichier HEVC de 3 840 × 2 160 peut occuper trois fils de décodage, dans la limite des cœurs disponibles. En H.264 à cette résolution, la limite est de trois fils sous Linux x64 et de cinq sous Windows x64. En H.264, la file accepte quatre images sous Linux x64 et neuf sous Windows x64. En HEVC, elle en accepte onze sur les deux plateformes. Elle partage ses places avec le premier lot. Les flux en direct, les fragments et les fichiers HD conservent leurs réglages.
 

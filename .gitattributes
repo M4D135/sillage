@@ -7,3 +7,4 @@ tests/segments/*.ts binary
 tests/segments/*.mp4 binary
 tests/segments/*.m4s binary
 tools/residus/*.patch -whitespace
+autonome/tests/mires/* binary

@@ -86,6 +86,16 @@ impl Inventory {
         let mut source = origin.open()?;
         let mut head = [0; 8];
         source.read_exact(&mut head)?;
+        if head[..4] == *b"RIFF" {
+            crate::autonome::Avi::open(source).map_err(anyhow::Error::msg)?;
+            return Ok((
+                Self {
+                    tracks: vec![TrackInfo::new(0, TrackKind::Video)],
+                    ..Self::default()
+                },
+                2,
+            ));
+        }
         let mut all = if head[..4] == [0x1a, 0x45, 0xdf, 0xa3] {
             Matroska::read(&mut *source)?.inventory()?
         } else if matches!(
@@ -861,7 +871,8 @@ fn announced_tracks(stream: &Announced, tracks: &mut Vec<TrackInfo>) {
         0x1b => (TrackKind::Video, None),
         0x24 => (TrackKind::Video, None),
         0x0f => (TrackKind::Audio, None),
-        0x01 | 0x02 | 0x80 => video("MPEG-2"),
+        0x02 => (TrackKind::Video, None),
+        0x01 | 0x80 => video("MPEG-2"),
         0x10 => video("MPEG-4"),
         0x42 => video("AVS"),
         0x03 | 0x04 => audio("MPEG"),

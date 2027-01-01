@@ -56,7 +56,7 @@ impl Parameters {
     }
 
     pub fn process(&mut self, pes: &mut PesBuf, waiting: bool) -> bool {
-        if pes.codec == Codec::Aac {
+        if matches!(pes.codec, Codec::Aac | Codec::Mpeg2) {
             return false;
         }
         let track = (pes.pid, pes.codec);
@@ -90,7 +90,7 @@ impl Parameters {
                     0..=31 => break,
                     _ => continue,
                 },
-                Codec::Aac => unreachable!(),
+                Codec::Aac | Codec::Mpeg2 => unreachable!(),
             };
             if nal.len() < 2 || params.len() + 4 + nal.len() > MAX_HEADERS {
                 self.bytes.clear();

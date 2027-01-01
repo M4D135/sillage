@@ -1,0 +1,14 @@
+[package]
+name = "vibe-autonome"
+version = "0.1.0"
+edition = "2024"
+publish = false
+description = "Noyau vidéo Vibe Lib en Rust sans dépendance externe"
+
+[workspace]
+
+[lib]
+path = "../src/autonome/mod.rs"
+
+[lints.rust]
+unsafe_code = "forbid"

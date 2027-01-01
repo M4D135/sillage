@@ -10,6 +10,7 @@ use std::io::Read;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Codec {
+    Mpeg2,
     Avc,
     Hevc,
     Aac,
@@ -215,6 +216,18 @@ struct PesBuf {
 
 pub fn random_access(codec: Codec, data: &[u8]) -> bool {
     if codec == Codec::Aac {
+        return false;
+    }
+    if codec == Codec::Mpeg2 {
+        let mut sequence = false;
+        for head in data.windows(6).filter(|n| n[..3] == [0, 0, 1]) {
+            if head[3] == 0xb3 {
+                sequence = true;
+            }
+            if head[3] == 0 {
+                return sequence && head[5] & 0x38 == 8;
+            }
+        }
         return false;
     }
     let mut params = 0;
@@ -616,7 +629,7 @@ impl<R: Read> Demux<R> {
         let pts = pes.pts;
         let logical = self.logical.get(&pes.pid).copied().unwrap_or(pes.pid);
         match pes.codec {
-            Codec::Avc | Codec::Hevc => {
+            Codec::Mpeg2 | Codec::Avc | Codec::Hevc => {
                 let reset = self.take_reset(pes.pid);
                 if self.video_tail.len() == 32 {
                     self.video_tail.pop_front();

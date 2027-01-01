@@ -3,6 +3,7 @@
 #[cfg(any(target_os = "tvos", all(feature = "cadence", target_os = "macos")))]
 #[allow(unsafe_code)]
 mod apple_clock;
+pub mod autonome;
 #[cfg(all(feature = "desktop", target_os = "macos"))]
 #[allow(unsafe_code)]
 pub mod macos;
@@ -38,7 +39,7 @@ pub use symphonia::core::io::MediaSource;
 use symphonia::core::{
     codecs::video::{
         VideoCodecId,
-        well_known::{CODEC_ID_H264, CODEC_ID_HEVC, extra_data::*},
+        well_known::{CODEC_ID_H264, CODEC_ID_HEVC, CODEC_ID_MPEG2, extra_data::*},
     },
     formats::{
         FormatReader, Track, TrackType,
@@ -212,6 +213,7 @@ fn probe(origin: &dyn Origin) -> Result<Box<dyn FormatReader>> {
 }
 
 enum Reader {
+    Avi(autonome::Avi<Box<dyn MediaSource>>),
     File(Box<dyn FormatReader>),
     Transport(Box<transport::Feed>),
     Fragment(Box<fragment::Feed>),
@@ -730,6 +732,33 @@ impl Input {
             TrackKind::Audio => TrackType::Audio,
             TrackKind::Subtitle => bail!("Piste de sous-titres"),
         };
+        if kind == TrackType::Video && id == 0 {
+            use std::io::Read;
+            let mut reader = origin.open()?;
+            let mut head = [0; 4];
+            reader.read_exact(&mut head)?;
+            if &head == b"RIFF" {
+                ensure!(start == 0, "AVI sans index");
+                let avi = autonome::Avi::open(reader).map_err(anyhow::Error::msg)?;
+                return Ok(Some(Self {
+                    reader: Reader::Avi(avi),
+                    start,
+                    duration_us: None,
+                    track: Track::new(0),
+                    time: Timing::default(),
+                    entry: None,
+                    subtitles: Subtitles::default(),
+                    grayscale: false,
+                    strict: false,
+                    captions: Default::default(),
+                    cancel: Default::default(),
+                    full_range: Default::default(),
+                    hardware: false,
+                    #[cfg(all(feature = "materiel", target_os = "macos"))]
+                    chip: None,
+                }));
+            }
+        }
         Self::from_origin(origin, kind, Some(id), start)
     }
 
@@ -851,6 +880,19 @@ impl Input {
             }
             Reader::Fragment(feed) => {
                 return feed.packet(&mut self.track, &mut self.time.duration_us);
+            }
+            Reader::Avi(avi) => {
+                use symphonia::core::units::{Duration, Timestamp};
+                return Ok(avi
+                    .packet()
+                    .map_err(anyhow::Error::msg)?
+                    .map(|(pts, data)| {
+                        (
+                            pts,
+                            Packet::new(self.track.id, Timestamp::new(pts), Duration::ZERO, data),
+                            false,
+                        )
+                    }));
             }
             Reader::File(reader) => reader,
         };
@@ -1070,6 +1112,9 @@ impl Input {
 
     /// Échelle annoncée par la configuration, si la restitution la suit.
     fn range(&self) -> Result<video::Range> {
+        if self.is_mpeg2() || matches!(self.reader, Reader::Avi(_)) {
+            return Ok(Default::default());
+        }
         let (hevc, config) = self.video_config()?;
         config.map_or(Ok(Default::default()), |c| video::admit_config(hevc, c))
     }
@@ -1087,7 +1132,21 @@ impl Input {
         Some(Video::Chip(Box::new(chip)))
     }
 
+    fn is_mpeg2(&self) -> bool {
+        self.track
+            .codec_params
+            .as_ref()
+            .and_then(|c| c.video())
+            .is_some_and(|p| p.codec == CODEC_ID_MPEG2)
+    }
+
     fn decoder(&mut self) -> Result<Video> {
+        if self.is_mpeg2() {
+            return Ok(Video::Mpeg2(Default::default()));
+        }
+        if matches!(self.reader, Reader::Avi(_)) {
+            return Ok(Video::Visual(Default::default()));
+        }
         #[cfg(all(feature = "materiel", target_os = "macos"))]
         if self.hardware
             && let Some(decoder) = self.chip.take().or_else(|| self.open_chip())
@@ -1219,39 +1278,14 @@ impl Input {
         if self.hardware {
             self.chip = self.chip.take().or_else(|| self.open_chip());
             if self.chip.is_some() {
-                return self.ahead(show);
+                // Le lecteur possède déjà son fil vidéo et sa file de présentation.
+                // Une seconde file retient inutilement les surfaces VideoToolbox.
+                return self.decode(show);
             }
             self.hardware = false;
         }
         self.batches(true, false, |picture| {
             show(picture.into_full().context("Image entière attendue")?)
-        })
-    }
-
-    /// La puce décode bien plus vite que le film. Une courte réserve absorbe
-    /// les à-coups de la machine.
-    #[cfg(all(feature = "materiel", target_os = "macos"))]
-    fn ahead(self, mut emit: impl FnMut(video::Picture) -> Result<bool>) -> Result<()> {
-        const BYTES: usize = 64 << 20;
-        let size = self.local_pixels() as usize * 3 / 2;
-        let slots = (BYTES / size.max(1)).clamp(3, 12);
-        std::thread::scope(|scope| {
-            let (tx, rx) = std::sync::mpsc::sync_channel(slots);
-            let worker = std::thread::Builder::new()
-                .name("vibe-lib-video".into())
-                .spawn_scoped(scope, move || {
-                    #[cfg(feature = "cadence")]
-                    apple_clock::video_worker();
-                    self.decode(|picture| Ok(tx.send(picture).is_ok()))
-                })?;
-            for picture in rx {
-                if !emit(picture)? {
-                    return Ok(());
-                }
-            }
-            worker
-                .join()
-                .map_err(|_| anyhow::anyhow!("Arrêt du décodeur vidéo"))?
         })
     }
 
@@ -1616,7 +1650,7 @@ impl Input {
                         },
                     ));
                 }
-                if inspect {
+                if inspect && !matches!(decoder, Video::Mpeg2(_) | Video::Visual(_)) {
                     let hevc = decoder.is_hevc();
                     if video::admit_access(hevc, decoder.prefix(), &p.data, &mut range)? {
                         self.captions.store(true, AtomicOrder::Relaxed);

@@ -102,6 +102,11 @@ impl Pass {
     /// Complète la file, sans attendre.
     fn fill(&mut self) -> Result<()> {
         while !self.decoded && self.queue.len() < AHEAD {
+            // Deux images matérielles suffisent pour amorcer la lecture.
+            // Le canal du décodeur garde la suivante pendant la présentation.
+            if self.queue.len() >= 2 && self.queue.iter().all(|p| p.from_hardware()) {
+                break;
+            }
             match self.pictures.try_recv() {
                 Ok(picture) => {
                     self.first.get_or_insert_with(Instant::now);
