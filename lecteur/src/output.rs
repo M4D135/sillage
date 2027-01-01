@@ -170,7 +170,22 @@ pub(crate) mod device {
 #[allow(unsafe_code)]
 pub(crate) mod device;
 
-#[cfg(not(any(target_os = "macos", target_os = "linux", windows)))]
+#[cfg(target_os = "android")]
+#[path = "tele_android.rs"]
+pub(crate) mod device;
+
+#[cfg(target_os = "tvos")]
+#[path = "tele_apple.rs"]
+#[allow(unsafe_code)]
+pub(crate) mod device;
+
+#[cfg(not(any(
+    target_os = "macos",
+    target_os = "linux",
+    target_os = "android",
+    target_os = "tvos",
+    windows
+)))]
 pub(crate) mod device {
     use super::Shared;
     use anyhow::{Result, bail};

@@ -2327,6 +2327,7 @@ version = "0.1.2"
 dependencies = [
  "anyhow",
  "cpal",
+ "jni 0.21.1",
  "libloading",
  "rtrb",
  "tempfile",

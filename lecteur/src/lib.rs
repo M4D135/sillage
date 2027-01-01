@@ -11,6 +11,9 @@ mod mixer;
 mod output;
 mod resample;
 
+#[cfg(target_os = "android")]
+pub use output::device::install_android_vm;
+
 pub use anyhow::Result;
 pub use vibe_lib_core::{Inventory, LocalFile, MediaSource, Origin, Picture, TrackInfo, TrackKind};
 use std::io::Read;

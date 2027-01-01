@@ -88,3 +88,12 @@ vibe-lib-core = { opt-level = 3, codegen-units = 1 }
 ## Essais
 
 `cargo test -p vibe-lib` lit les mires du dépôt avec une horloge système, sans ouvrir de carte son. Sur Mac, `cargo test -p vibe-lib-core --features materiel hardware` compare la puce au décodeur Rust. `SILLAGE_CORPUS=1` y ajoute les longs flux du corpus.
+
+## Apple TV et Android TV
+
+Pour les sorties TV, utiliser une révision du dépôt qui contient les modules `tele_apple` et `tele_android`. Le paquet de bureau v0.17.0 les précède. Le moteur produit du PCM stéréo flottant à 48 kHz. L’application TV conserve la responsabilité du focus audio, de l’affichage et de la mise en veille.
+
+* Sur tvOS, AudioToolbox gère trois tampons de 10 ms. La file s’arrête avant la libération de son contexte de rappel.
+* Sur Android TV, appeler `vibe_lib::install_android_vm(env.get_java_vm()?)` depuis l’activité avant la première lecture sonore. Le fil AudioTrack s’attache à la VM pendant la lecture. Il ne conserve aucune référence à l’activité.
+
+En cas d’indisponibilité du périphérique ou d’interruption, l’application peut reprendre la lecture avec son moteur de secours.
