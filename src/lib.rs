@@ -387,7 +387,7 @@ fn pc_file_slots(pixels: u32, reuse: bool, codec: Option<VideoCodecId>) -> Optio
         any(windows, target_os = "linux")
     ));
     match codec {
-        Some(CODEC_ID_H264) if x64 => Some(9),
+        Some(CODEC_ID_H264) if x64 => Some(if cfg!(windows) { 9 } else { 4 }),
         Some(CODEC_ID_HEVC) if x64 => Some(11),
         Some(CODEC_ID_H264) if cfg!(all(target_os = "linux", target_arch = "aarch64")) => Some(2),
         _ => None,
@@ -1740,7 +1740,10 @@ fn presentation_floor_keeps_all_b_frames_after_seek() -> Result<()> {
 #[cfg(all(target_arch = "x86_64", any(windows, target_os = "linux")))]
 fn local_uhd_queue_needs_texture_reuse_and_a_supported_codec() {
     assert_eq!(pc_file_slots(UHD, true, None), None);
-    for (codec, slots) in [(CODEC_ID_H264, 9), (CODEC_ID_HEVC, 11)] {
+    for (codec, slots) in [
+        (CODEC_ID_H264, if cfg!(windows) { 9 } else { 4 }),
+        (CODEC_ID_HEVC, 11),
+    ] {
         assert_eq!(pc_file_slots(UHD, true, Some(codec)), Some(slots));
         assert_eq!(pc_file_slots(UHD, false, Some(codec)), None);
         for pixels in [0, FULL_HD, UHD - 1, UHD + 1] {

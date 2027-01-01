@@ -54,6 +54,11 @@ jobs:
       - name: Tester le moteur intégrable et la réserve de lecture
         run: cargo test --locked --offline --release -p sillage-lecteur --features reserve --lib
 
+      - name: Compiler et tester Dock Player Lite, sa playlist et la démo
+        run: |
+          cargo build --locked --offline --release -p sillage-player
+          cargo test --locked --offline --release -p sillage-player
+
       - name: Vérifier les noyaux AVC sur données synthétiques
         run: >-
           cargo test --locked --offline --release -p rust_h264 --lib --
@@ -73,6 +78,9 @@ jobs:
         if: runner.os == 'Linux'
         run: python3 -B tools/comparatif-31.py --check
 
+      - name: Vérifier les résultats par machine dans le README
+        run: python3 -B tools/duels-dock.py --check
+
       - name: Assembler et vérifier le ZIP de la plateforme
         run: python3 -B tools/paquet.py
 
@@ -80,7 +88,7 @@ jobs:
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: sillage-${{ matrix.os }}
-          path: dist/Sillage-*.zip
+          path: dist/*.zip
           if-no-files-found: error
           retention-days: 7
           compression-level: 0

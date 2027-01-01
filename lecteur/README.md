@@ -20,6 +20,17 @@ if player.state() == State::Failed {
 
 `Player` ne bloque jamais l’appelant. L’ouverture, le décodage et le son ont leurs propres fils. `wake` est appelée depuis l’un d’eux à chaque image et à chaque changement d’état.
 
+## Intégration Cargo
+
+Depuis le dépôt, compiler avec `cargo build --release --locked -p sillage-lecteur`. Depuis un autre projet Rust, ajouter cette dépendance à son manifeste.
+
+```toml
+[dependencies]
+sillage-lecteur = { git = "https://github.com/M4D135/sillage", tag = "v0.17.0" }
+```
+
+Le paquet 0.1.2 est livré sous forme de sources Rust. Voir [Dock Player Lite](../player/src/main.rs) pour la gestion de la fenêtre. La méthode `Picture::write_xrgb` écrit directement dans une zone redimensionnée de la fenêtre, au format 0x00RRGGBB, avec un pas exprimé en pixels. Elle réutilise la conversion par paires de lignes de `write_rgba`.
+
 ## Ce qui est lu
 
 | | |
@@ -37,7 +48,7 @@ Un direct est refusé dès sa table si ses pistes ne conviennent pas, et dès so
 
 ## Fichiers 4K et mémoire
 
-Sur Windows x64 et Linux x64, un fichier HEVC de 3 840 × 2 160 peut occuper trois fils de décodage, dans la limite des cœurs disponibles. En H.264 à cette résolution, la limite est de trois fils sous Linux x64 et de cinq sous Windows x64. La file accepte neuf images en H.264 et onze en HEVC. Elle partage ses places avec le premier lot. Les flux en direct, les fragments et les fichiers HD conservent leurs réglages.
+Sur Windows x64 et Linux x64, un fichier HEVC de 3 840 × 2 160 peut occuper trois fils de décodage, dans la limite des cœurs disponibles. En H.264 à cette résolution, la limite est de trois fils sous Linux x64 et de cinq sous Windows x64. En H.264, la file accepte quatre images sous Linux x64 et neuf sous Windows x64. En HEVC, elle en accepte onze sur les deux plateformes. Elle partage ses places avec le premier lot. Les flux en direct, les fragments et les fichiers HD conservent leurs réglages.
 
 La fonction Cargo optionnelle `reserve` active la réserve de Sillage sous Windows et Linux. Elle choisit l’allocateur Rust du programme entier. Le lecteur garde jusqu’à 256 Mio de blocs réutilisables pendant la lecture et les libère à la fin de la dernière session. Laisser cette fonction désactivée si l’application fournit son propre allocateur.
 

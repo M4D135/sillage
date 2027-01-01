@@ -1,0 +1,402 @@
+{
+  "date": "2027-01-01",
+  "ordre": [
+    "Sillage",
+    "VLC",
+    "VLC",
+    "Sillage"
+  ],
+  "images_par_passage": 175,
+  "films_sha256": {
+    "264-1080": "13471dd40e9d979ff97313ebf104e77b3049cb0b1b75ae9eee8e45678a107c0f",
+    "264-2160": "c87dae02de21fa10ea7ad8e5848e9df6e0569b3fa85defc28baae0c3df2d646d",
+    "265-1080": "3bede03cffda3c6842800a4478b9485f130f5c2a17a90a6822ad6cf55527403c",
+    "265-2160": "334d757db76218ace63ca162ff76b7e484264f8c667ceb5b083d72089039272f"
+  },
+  "dock": "e931d211a630a165a546b132c68bf8ba3ace5aba",
+  "sillage": "4a51de58ec63c5921054beadc5cfed5994f54674",
+  "machines": [
+    {
+      "nom": "VPS · Linux x64",
+      "conditions": "Ubuntu 24.04 en machine virtuelle KVM, huit processeurs virtuels. Dock 0.3.2 et VLC 3.0.20, décodage logiciel.",
+      "dock": "e931d211a630a165a546b132c68bf8ba3ace5aba",
+      "archive_sha256": "54e6400be17bbd42994ff58908c43b74338c6de78eb3624a1ee2c49cb0f9b045",
+      "exe_sha256": "1b6bc2207a317d9eee3ec62b8addf74f8f5bff04ec2f658133fb37eff25f8e67",
+      "films": {
+        "264-1080": {
+          "cpu_s": [
+            2.75,
+            3.46,
+            3.57,
+            2.73
+          ],
+          "pertes": [
+            0,
+            0,
+            0,
+            0
+          ],
+          "ecart_pct": -22.0
+        },
+        "264-2160": {
+          "cpu_s": [
+            10.56,
+            13.13,
+            13.38,
+            11.67
+          ],
+          "pertes": [
+            0,
+            0,
+            0,
+            0
+          ],
+          "ecart_pct": -16.1
+        },
+        "265-1080": {
+          "cpu_s": [
+            3.59,
+            4.32,
+            3.88,
+            3.17
+          ],
+          "pertes": [
+            0,
+            0,
+            0,
+            0
+          ],
+          "ecart_pct": -17.6
+        },
+        "265-2160": {
+          "cpu_s": [
+            14.44,
+            15.14,
+            15.74,
+            13.52
+          ],
+          "pertes": [
+            0,
+            0,
+            0,
+            0
+          ],
+          "ecart_pct": -9.4
+        }
+      },
+      "complement": "Avec [Dock 0.3.1](https://github.com/M4D135/Dock-Player/releases/tag/v0.3.1), le H.264 4K perdait cinq images côté Sillage. Le HEVC 4K était à égalité. Les résultats du VPS ne prédisent pas ceux de tous les PC Linux."
+    },
+    {
+      "nom": "Mac M5 · macOS ARM64",
+      "conditions": "Apple Silicon, Dock 0.3.2 et VLCKit 3.0.23. Sillage utilise la puce vidéo.",
+      "dock": "e931d211a630a165a546b132c68bf8ba3ace5aba",
+      "archive_sha256": "cd1a354a5ba57763ec1208f43b6c010c238113f731fb924c9f3de87f0f322b1e",
+      "exe_sha256": "892620e685f2c43c140c96eb8b6dde4fb3aa78757e9b4adaf0d94e057415ee56",
+      "films": {
+        "264-1080": {
+          "cpu_s": [
+            0.14,
+            0.55,
+            0.46,
+            0.22
+          ],
+          "pertes": [
+            0,
+            0,
+            0,
+            0
+          ],
+          "ecart_pct": -64.2,
+          "sillage_logiciel": {
+            "cpu_s": 0.75,
+            "pertes": 0,
+            "ecart_pct": 48.3
+          }
+        },
+        "264-2160": {
+          "cpu_s": [
+            0.3,
+            1.34,
+            1.41,
+            0.32
+          ],
+          "pertes": [
+            0,
+            0,
+            0,
+            0
+          ],
+          "ecart_pct": -77.2,
+          "sillage_logiciel": {
+            "cpu_s": 2.34,
+            "pertes": 0,
+            "ecart_pct": 70.0
+          }
+        },
+        "265-1080": {
+          "cpu_s": [
+            0.14,
+            0.53,
+            0.52,
+            0.16
+          ],
+          "pertes": [
+            0,
+            0,
+            0,
+            0
+          ],
+          "ecart_pct": -71.5,
+          "sillage_logiciel": {
+            "cpu_s": 0.83,
+            "pertes": 0,
+            "ecart_pct": 59.5
+          }
+        },
+        "265-2160": {
+          "cpu_s": [
+            0.5,
+            1.29,
+            1.66,
+            0.43
+          ],
+          "pertes": [
+            0,
+            0,
+            0,
+            0
+          ],
+          "ecart_pct": -68.5,
+          "sillage_logiciel": {
+            "cpu_s": 3.04,
+            "pertes": 0,
+            "ecart_pct": 106.1
+          }
+        }
+      },
+      "complement": "**Sans la puce vidéo**, le passage logiciel supplémentaire de Sillage donne +48,3 %, +70,0 %, +59,5 %, +106,1 % face à la moyenne des deux passages VLC, dans l’ordre du tableau. Ce diagnostic ne force pas VLC à décoder en logiciel. Le [banc autonome avec les deux lecteurs en logiciel](LECTURE-4K.md#série-32) utilise une autre méthode."
+    },
+    {
+      "nom": "HP · Windows x64",
+      "conditions": "Windows 11, Intel Core Ultra 5 325. Dock 0.3.2 et VLC 3.0.21.",
+      "dock": "e931d211a630a165a546b132c68bf8ba3ace5aba",
+      "archive_sha256": "f6a280f3a7401f506b56d58ff25703e6311773f613ec709b74df6c847256e07f",
+      "exe_sha256": "75da05029c5efa3dd90f273029c15637f2fdccce19851086c71e646402d489e5",
+      "films": {
+        "264-1080": {
+          "cpu_s": [
+            2.7,
+            2.52,
+            3.28,
+            2.16
+          ],
+          "pertes": [
+            0,
+            0,
+            0,
+            0
+          ],
+          "ecart_pct": -16.2
+        },
+        "264-2160": {
+          "cpu_s": [
+            10.52,
+            12.0,
+            11.39,
+            10.17
+          ],
+          "pertes": [
+            0,
+            0,
+            0,
+            0
+          ],
+          "ecart_pct": -11.6
+        },
+        "265-1080": {
+          "cpu_s": [
+            2.33,
+            3.48,
+            3.67,
+            2.52
+          ],
+          "pertes": [
+            0,
+            0,
+            0,
+            0
+          ],
+          "ecart_pct": -32.3
+        },
+        "265-2160": {
+          "cpu_s": [
+            10.8,
+            12.92,
+            13.67,
+            11.05
+          ],
+          "pertes": [
+            0,
+            0,
+            0,
+            0
+          ],
+          "ecart_pct": -17.9
+        }
+      },
+      "complement": "[Mesures de la version 0.3.1](HISTORIQUE.md#bibliothèque-sillage-dans-dock-player)"
+    }
+  ],
+  "reference_linux": {
+    "dock": "c3a7f5c863c5fa8edf6ce7c4ee7890f3e4081783",
+    "exe_sha256": "423a181bec73b013bf214acb9dd56ed454d4d336f93853ae525ab3c1ca14a158",
+    "films": {
+      "264-1080": {
+        "cpu_s": [
+          2.66,
+          3.18,
+          3.34,
+          2.76
+        ],
+        "pertes": [
+          0,
+          0,
+          0,
+          0
+        ],
+        "ecart_pct": -16.9
+      },
+      "264-2160": {
+        "cpu_s": [
+          11.05,
+          12.51,
+          13.32,
+          11.97
+        ],
+        "pertes": [
+          0,
+          0,
+          0,
+          5
+        ],
+        "ecart_pct": -10.9
+      },
+      "265-1080": {
+        "cpu_s": [
+          3.75,
+          4.24,
+          4.13,
+          3.59
+        ],
+        "pertes": [
+          0,
+          0,
+          0,
+          0
+        ],
+        "ecart_pct": -12.2
+      },
+      "265-2160": {
+        "cpu_s": [
+          16.29,
+          16.54,
+          16.14,
+          16.37
+        ],
+        "pertes": [
+          0,
+          0,
+          0,
+          0
+        ],
+        "ecart_pct": -0.0
+      }
+    }
+  },
+  "reference_mac_charge_variable": {
+    "dock": "c3a7f5c863c5fa8edf6ce7c4ee7890f3e4081783",
+    "exe_sha256": "5a2e5a856ff4133868eae3b8c0642c60b16d1700eed0b3716875d183bd833a8a",
+    "films": {
+      "264-1080": {
+        "cpu_s": [
+          0.13,
+          1.25,
+          1.08,
+          0.13
+        ],
+        "pertes": [
+          0,
+          0,
+          0,
+          0
+        ],
+        "ecart_pct": -89.0,
+        "sillage_logiciel": {
+          "cpu_s": 1.2,
+          "pertes": 0,
+          "ecart_pct": 2.7
+        }
+      },
+      "264-2160": {
+        "cpu_s": [
+          0.71,
+          1.69,
+          1.24,
+          0.29
+        ],
+        "pertes": [
+          0,
+          0,
+          0,
+          0
+        ],
+        "ecart_pct": -66.1,
+        "sillage_logiciel": {
+          "cpu_s": 2.53,
+          "pertes": 0,
+          "ecart_pct": 72.6
+        }
+      },
+      "265-1080": {
+        "cpu_s": [
+          0.37,
+          1.21,
+          1.05,
+          0.19
+        ],
+        "pertes": [
+          0,
+          0,
+          0,
+          0
+        ],
+        "ecart_pct": -75.3,
+        "sillage_logiciel": {
+          "cpu_s": 1.22,
+          "pertes": 0,
+          "ecart_pct": 7.5
+        }
+      },
+      "265-2160": {
+        "cpu_s": [
+          0.75,
+          1.67,
+          1.38,
+          0.29
+        ],
+        "pertes": [
+          0,
+          0,
+          0,
+          0
+        ],
+        "ecart_pct": -65.6,
+        "sillage_logiciel": {
+          "cpu_s": 2.74,
+          "pertes": 0,
+          "ecart_pct": 79.6
+        }
+      }
+    }
+  }
+}

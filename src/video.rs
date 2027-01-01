@@ -722,6 +722,86 @@ impl Picture {
         Ok((w, h))
     }
 
+    /// Copie les pixels au format 0x00RRGGBB dans un rectangle de la fenêtre.
+    /// Le pas entre deux lignes est exprimé en pixels. Deux lignes suffisent
+    /// pour la conversion, même lorsque la source est en 4K.
+    pub fn write_xrgb(
+        &self,
+        out: &mut [u32],
+        stride: usize,
+        width: usize,
+        height: usize,
+    ) -> Result<()> {
+        let (w, h) = (self.width, self.height);
+        ensure!(
+            w > 0 && h > 0 && w <= 8192 && h <= 8192,
+            "géométrie invalide"
+        );
+        ensure!(
+            width > 0
+                && height > 0
+                && width <= stride
+                && width <= 32768
+                && height <= 32768
+                && (height - 1)
+                    .checked_mul(stride)
+                    .and_then(|n| n.checked_add(width))
+                    .is_some_and(|n| n <= out.len()),
+            "zone d’affichage invalide"
+        );
+        let cols: Vec<_> = (0..width).map(|x| (2 * x + 1) * w / (2 * width)).collect();
+        let mut rows = vec![0; 2 * w];
+        let mut dest = 0;
+        let mut convert = |y: usize, top: &[u8], bottom: &[u8], uv: Chroma<'_>| {
+            let at = |i: usize| (2 * i + 1) * h / (2 * height);
+            if dest == height || at(dest) >= y + 2 {
+                return;
+            }
+            let (a, b) = rows.split_at_mut(w);
+            rgba::pair(
+                [top, bottom],
+                uv,
+                [a, &mut b[..bottom.len()]],
+                self.full_range,
+            );
+            while dest < height && at(dest) < y + 2 {
+                let row = &rows[(at(dest) - y) * w..];
+                let start = dest * stride;
+                for (p, &x) in out[start..start + width].iter_mut().zip(&cols) {
+                    *p = u32::from_be_bytes(row[x].to_ne_bytes()) >> 8;
+                }
+                dest += 1;
+            }
+        };
+        let cw = w.div_ceil(2);
+        #[cfg(all(feature = "materiel", target_os = "macos"))]
+        if let Some(image) = &self.chip {
+            return image.read(w, h, |luma, chroma| {
+                for y in (0..h).step_by(2) {
+                    let bottom = if y + 1 < h { luma.row(y + 1, w) } else { &[] };
+                    convert(
+                        y,
+                        luma.row(y, w),
+                        bottom,
+                        Chroma::Mixed(chroma.row(y / 2, cw * 2)),
+                    );
+                }
+            });
+        }
+        self.geometry()?;
+        for y in (0..h).step_by(2) {
+            let i = y / 2 * cw;
+            let (a, b) = self.y[y * w..((y + 2).min(h)) * w].split_at(w);
+            convert(
+                y,
+                a,
+                b,
+                Chroma::Planes(&self.u[i..i + cw], &self.v[i..i + cw]),
+            );
+        }
+        Ok(())
+    }
+
     /// Remplit une texture, quatre octets R, V, B et 255 par pixel. `out`
     /// couvre toute l’image, sans remplissage entre les lignes.
     pub fn write_rgba(&self, out: &mut [u32]) -> Result<()> {
@@ -1629,6 +1709,36 @@ mod tests {
             assert_eq!(current, expected);
             pixels = current.pixels;
         }
+    }
+
+    #[test]
+    fn window_scaling_matches_rgba_and_preserves_margins() {
+        let p = Picture::planar(
+            0,
+            17,
+            5,
+            [
+                (0..85).map(|i| i * 2).collect(),
+                vec![65; 27],
+                vec![155; 27],
+            ],
+        );
+        let mut rgba = vec![0; 85];
+        p.write_rgba(&mut rgba).unwrap();
+        for (w, h) in [(1, 1), (3, 2), (17, 5), (21, 16)] {
+            let mut out = vec![u32::MAX; (w + 3) * h];
+            p.write_xrgb(&mut out, w + 3, w, h).unwrap();
+            for y in 0..h {
+                for x in 0..w {
+                    let offset = ((2 * y + 1) * 5 / (2 * h)) * 17 + (2 * x + 1) * 17 / (2 * w);
+                    let [r, g, b, _] = rgba[offset].to_ne_bytes();
+                    assert_eq!(out[y * (w + 3) + x], u32::from_be_bytes([0, r, g, b]));
+                }
+                assert_eq!(out[y * (w + 3) + w], u32::MAX);
+            }
+        }
+        assert!(p.write_xrgb(&mut [0; 3], 2, 2, 2).is_err());
+        assert!(p.write_xrgb(&mut [0; 3], usize::MAX, 1, 2).is_err());
     }
 
     #[test]

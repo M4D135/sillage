@@ -1,4 +1,6 @@
 nom	version	licence déclarée	auteurs déclarés	dépôt	textes
+ab_glyph	0.2.33	Apache-2.0	Alex Butler <alexheretic@gmail.com>	https://github.com/alexheretic/ab-glyph	ab_glyph-LICENSE.txt
+ab_glyph_rasterizer	0.1.10	Apache-2.0	Alex Butler <alexheretic@gmail.com>	https://github.com/alexheretic/ab-glyph	ab_glyph-LICENSE.txt
 alsa	0.9.1	Apache-2.0/MIT	David Henningsson <coding@diwic.se>	https://github.com/diwic/alsa-rs	pin-project-lite-LICENSE-APACHE.txt, alsa-LICENSE-MIT.txt
 alsa-sys	0.3.1	MIT	Pierre Krieger <pierre.krieger1708@gmail.com>, David Henningsson <coding@diwic.se>	https://github.com/diwic/alsa-sys	alsa-sys-LICENSE.txt
 anyhow	1.0.105	MIT OR Apache-2.0	David Tolnay <dtolnay@gmail.com>	https://github.com/dtolnay/anyhow	anyhow-LICENSE-APACHE.txt, anyhow-LICENSE-MIT.txt
@@ -38,6 +40,7 @@ displaydoc	0.2.7	MIT OR Apache-2.0	Jane Lusby <jlusby@yaah.dev>	https://github.c
 dlib	0.5.3	MIT	Elinor Berger <elinor@safaradeg.net>	https://github.com/elinorbgr/dlib	dlib-LICENSE.txt.txt
 dpi	0.1.2	Apache-2.0 AND MIT		https://github.com/rust-windowing/winit	dpi-LICENSE.txt, dpi-LICENSE-LIBM-MIT.txt
 dtor	0.8.1	Apache-2.0 OR MIT	Matt Mastracci <matthew@mastracci.com>	https://github.com/mmastrac/rust-ctor	ctor-LICENSE-APACHE.txt, ctor-LICENSE-MIT.txt
+epaint_default_fonts	0.31.1	(MIT OR Apache-2.0) AND OFL-1.1 AND Ubuntu-font-1.0	Emil Ernerfeldt <emil.ernerfeldt@gmail.com>	https://github.com/emilk/egui/tree/master/crates/epaint_default_fonts	voir dépôt amont
 errno	0.3.15	MIT OR Apache-2.0	Chris Wong <lambda.fairy@gmail.com>, Dan Gohman <dev@sunfishcode.online>	https://github.com/lambda-fairy/rust-errno	autocfg-LICENSE-APACHE.txt, errno-LICENSE-MIT.txt
 extended	0.1.0	MIT	Dietrich Epp <depp@zdome.net>	https://github.com/depp/extended-rs	extended-LICENSE.txt.txt
 fastrand	2.5.0	Apache-2.0 OR MIT	Stjepan Glavina <stjepang@gmail.com>	https://github.com/smol-rs/fastrand	autocfg-LICENSE-APACHE.txt, anyhow-LICENSE-MIT.txt
@@ -106,6 +109,7 @@ openssl	0.10.83	Apache-2.0	Steven Fackler <sfackler@gmail.com>	https://github.co
 openssl-macros	0.1.2	MIT OR Apache-2.0		https://github.com/rust-openssl/rust-openssl	crc32fast-LICENSE-APACHE.txt, openssl-macros-LICENSE-MIT.txt
 openssl-probe	0.2.2	MIT OR Apache-2.0	Alex Crichton <alex@alexcrichton.com>	https://github.com/rustls/openssl-probe	autocfg-LICENSE-APACHE.txt, cc-LICENSE-MIT.txt
 openssl-sys	0.9.119	MIT	Alex Crichton <alex@alexcrichton.com>, Steven Fackler <sfackler@gmail.com>	https://github.com/rust-openssl/rust-openssl	cc-LICENSE-MIT.txt
+owned_ttf_parser	0.25.3	Apache-2.0	Alex Butler <alexheretic@gmail.com>	https://github.com/alexheretic/owned-ttf-parser	ab_glyph-LICENSE.txt
 pem-rfc7468	1.0.0	Apache-2.0 OR MIT	RustCrypto Developers	https://github.com/RustCrypto/formats	base64ct-LICENSE-APACHE.txt, pem-rfc7468-LICENSE-MIT.txt
 percent-encoding	2.3.2	MIT OR Apache-2.0	The rust-url developers	https://github.com/servo/rust-url/	autocfg-LICENSE-APACHE.txt, idna-LICENSE-MIT.txt
 pin-project-lite	0.2.19	Apache-2.0 OR MIT		https://github.com/taiki-e/pin-project-lite	pin-project-lite-LICENSE-APACHE.txt, anyhow-LICENSE-MIT.txt
@@ -166,6 +170,7 @@ tinystr	0.8.5	Unicode-3.0	The ICU4X Project Developers	https://github.com/unicod
 tracing	0.1.45	MIT	Eliza Weisman <eliza@buoyant.io>, Tokio Contributors <team@tokio.rs>	https://github.com/tokio-rs/tracing	tracing-LICENSE.txt
 tracing-core	0.1.37	MIT	Tokio Contributors <team@tokio.rs>	https://github.com/tokio-rs/tracing	tracing-LICENSE.txt
 transpose	0.2.3	MIT OR Apache-2.0	Elliott Mahler <join.together@gmail.com>	https://github.com/ejmahler/transpose	transpose-LICENSE-APACHE.txt, transpose-LICENSE-MIT.txt
+ttf-parser	0.25.1	MIT OR Apache-2.0	Caleb Maclennan <caleb@alerque.com>, Laurenz Stampfl <laurenz.stampfl@gmail.com>, Yevhenii Reizner <razrfalcon@gmail.com>, خالد حسني (Khaled Hosny) <khaled@aliftype.com>	https://github.com/harfbuzz/ttf-parser	autocfg-LICENSE-APACHE.txt, ttf-parser-LICENSE-MIT.txt
 typenum	1.20.1	MIT OR Apache-2.0		https://github.com/paholg/typenum	typenum-LICENSE.txt, typenum-LICENSE-APACHE.txt, typenum-LICENSE-MIT.txt
 unicode-ident	1.0.27	(MIT OR Apache-2.0) AND Unicode-3.0	David Tolnay <dtolnay@gmail.com>	https://github.com/dtolnay/unicode-ident	anyhow-LICENSE-APACHE.txt, anyhow-LICENSE-MIT.txt, unicode-ident-LICENSE-UNICODE.txt
 unicode-segmentation	1.14.0	MIT OR Apache-2.0	kwantam <kwantam@gmail.com>, Manish Goregaokar <manishsmail@gmail.com>	https://github.com/unicode-rs/unicode-segmentation	unicode-segmentation-COPYRIGHT.txt, autocfg-LICENSE-APACHE.txt, unicode-segmentation-LICENSE-MIT.txt

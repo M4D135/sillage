@@ -282,7 +282,7 @@ def visuel(essais, fluidite):
     encre, doux, vert, clair = "#132b41", "#435d70", "#006646", "#e0f6ec"
     svg = ['<svg xmlns="http://www.w3.org/2000/svg" width="1000" height="1328" viewBox="0 0 1000 1328" role="img" aria-labelledby="titre description">',
            '<title id="titre">Sillage et VLC sur MacBook Air M5, série 31</title>',
-           '<desc id="description">Le vert indique la plus petite valeur comparable. Les médianes par film incluent les trois passages. Le tableau en texte figure dans le README.</desc>',
+           '<desc id="description">Le vert indique la plus petite valeur comparable. Les médianes par film incluent les trois passages. Le tableau en texte figure dans HISTORIQUE.md.</desc>',
            '<style>text{font-family:Arial,Helvetica,sans-serif;font-variant-numeric:tabular-nums}</style>']
 
     def zone(x, y, largeur, hauteur, fond, rayon=0):
@@ -379,7 +379,7 @@ def main():
     nouveaux, traces = lire(base, mesures, 32)
     resume, details = serie32(essais["son"], nouveaux["son"], traces)
     fichiers = {"mesures/comparatif-31.svg": visuel(essais, fluidite)}
-    for nom, produire, ajout in [("README.md", accueil, resume), ("LECTURE-4K.md", lecture, details)]:
+    for nom, produire, ajout in [("HISTORIQUE.md", accueil, resume), ("LECTURE-4K.md", lecture, details)]:
         fichiers[nom] = produire((base / nom).read_text(encoding="utf-8"), essais, fluidite, ajout)
     for nom, contenu in fichiers.items():
         cible = sortie / nom

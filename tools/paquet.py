@@ -2,6 +2,7 @@
 from pathlib import Path
 import hashlib
 import os
+import plistlib
 import shutil
 import stat
 import subprocess
@@ -52,21 +53,56 @@ def run():
             shutil.copyfile(entry, dest)
         (stage / "VERSION.txt").write_text(title + "\n" + subprocess.check_output(
             ["git", "rev-parse", "HEAD"], text=True), encoding="utf-8")
-        with zipfile.ZipFile(archive, "x", zipfile.ZIP_DEFLATED) as z:
-            for path in sorted(stage.rglob("*")):
-                if path.is_file():
-                    z.write(path, path.relative_to(stage.parent))
-        check = Path(tmp) / "controle"
-        with zipfile.ZipFile(archive) as z:
-            z.extractall(check)
-            for dst in [player.name, "sillage-verifier" + ext]:
-                if not ext:
-                    info = z.getinfo(name + "/" + dst)
-                    if not (info.external_attr >> 16) & stat.S_IXUSR:
-                        raise ValueError(dst)
-                    (check / name / dst).chmod(0o755)
-        subprocess.run([check / name / ("sillage-verifier" + ext)], cwd=check / name, check=True)
+        extracted = verify_zip(stage, archive, [player.name, "sillage-verifier" + ext])
+        subprocess.run([extracted / ("sillage-verifier" + ext)], cwd=extracted, check=True)
+
+        lite = Path(tmp) / ("Dock-Player-Lite-" + platform)
+        lite.mkdir()
+        for folder in ["notices", "codecs", "lecteur"]:
+            shutil.copytree(stage / folder, lite / folder)
+        for doc in ["TIERS.md", "VERSION.txt", "player/README.md"]:
+            shutil.copyfile(stage / doc if (stage / doc).exists() else Path(doc), lite / Path(doc).name)
+        exe = lite / ("Dock Player Lite.exe" if ext else "dock-player-lite")
+        if sys.platform == "darwin":
+            app = lite / "Dock Player Lite.app"
+            exe = app / "Contents/MacOS/dock-player-lite"
+            exe.parent.mkdir(parents=True)
+            version = title.split()[1]
+            (app / "Contents/Info.plist").write_bytes(plistlib.dumps({
+                "CFBundleName": "Dock Player Lite",
+                "CFBundleIdentifier": "fr.estrasse.sillage.lite",
+                "CFBundleExecutable": exe.name,
+                "CFBundleShortVersionString": version,
+                "CFBundleVersion": version,
+                "CFBundlePackageType": "APPL",
+                "NSHighResolutionCapable": True,
+            }))
+        shutil.copy2(release / ("sillage-player" + ext), exe)
+        if sys.platform == "darwin":
+            subprocess.run(["codesign", "--force", "--timestamp=none", "-s", "-", app], check=True)
+        filename = exe.relative_to(lite).as_posix()
+        check = verify_zip(lite, output / (lite.name + ".zip"), [filename])
+        if sys.platform == "darwin":
+            subprocess.run(["codesign", "--verify", "--strict", check / app.name], check=True)
+        subprocess.run([check / filename, "--self-test"], cwd=check, check=True, timeout=40)
+
+
+def verify_zip(stage, archive, executables):
+    with zipfile.ZipFile(archive, "x", zipfile.ZIP_DEFLATED) as z:
+        for path in sorted(stage.rglob("*")):
+            if path.is_file():
+                z.write(path, path.relative_to(stage.parent))
+    check = stage.parent / "controle"
+    with zipfile.ZipFile(archive) as z:
+        z.extractall(check)
+        for dst in executables:
+            if os.name != "nt":
+                info = z.getinfo(stage.name + "/" + dst)
+                if not (info.external_attr >> 16) & stat.S_IXUSR:
+                    raise ValueError(dst)
+                (check / stage.name / dst).chmod(0o755)
     print(hashlib.sha256(archive.read_bytes()).hexdigest(), archive.name)
+    return check / stage.name
 
 
 if __name__ == "__main__":

@@ -1,12 +1,12 @@
 [package]
 name = "sillage"
-version = "0.16.1"
+version = "0.17.0"
 edition = "2024"
 publish = false
 description = "Lecteur multimédia expérimental en Rust"
 
 [workspace]
-members = ["codecs/avc", "codecs/hevc", "lecteur"]
+members = ["codecs/avc", "codecs/hevc", "lecteur", "player"]
 default-members = ["."]
 resolver = "3"
 

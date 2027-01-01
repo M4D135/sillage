@@ -1,0 +1,19 @@
+[package]
+name = "sillage-player"
+version = "0.17.0"
+edition = "2024"
+publish = false
+description = "Dock Player Lite, lecteur de vidéos et de listes locales avec Sillage"
+
+[dependencies]
+anyhow = "1"
+ab_glyph = "=0.2.33"
+epaint_default_fonts = "=0.31.1"
+sillage-lecteur = { path = "../lecteur" }
+softbuffer = { version = "=0.4.8", default-features = false, features = ["x11"] }
+tempfile = "3"
+url = "2.5"
+winit = { version = "=0.30.13", default-features = false, features = ["rwh_06", "x11"] }
+
+[target.'cfg(all(target_arch = "x86_64", any(windows, target_os = "linux")))'.dependencies]
+sillage-lecteur = { path = "../lecteur", features = ["reserve"] }

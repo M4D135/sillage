@@ -4,7 +4,7 @@ Les [versions GitHub](https://github.com/M4D135/sillage/releases) proposent les 
 
 ## Historique des premiers paquets
 
-Les trois exécutables proviennent du même lecteur en Rust. Les mesures en mémoire couvrent les trois plateformes. Les premiers paquets utilisent la révision [d566991](https://github.com/M4D135/sillage/commit/d566991aff8aec819e0ff4b6a0b9d4df10c66718). Les paquets de développement sont locaux. Les [sources](GUIDE.md), les mires et les [résultats du comparatif](README.md#spark-linux-arm64) sont publics.
+Les trois exécutables proviennent du même lecteur en Rust. Les mesures en mémoire couvrent les trois plateformes. Les premiers paquets utilisent la révision [d566991](https://github.com/M4D135/sillage/commit/d566991aff8aec819e0ff4b6a0b9d4df10c66718). Les paquets de développement sont locaux. Les [sources](GUIDE.md), les mires et les [résultats du comparatif](HISTORIQUE.md#spark-linux-arm64) sont publics.
 
 | Paquet | Vérifié | Limites |
 |---|---|---|

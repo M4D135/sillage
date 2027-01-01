@@ -2,7 +2,7 @@
 
 Le 30 décembre 2026, sur l’Apple TV HD de test (A8 bicœur, tvOS 26.6.1), Sillage a livré **4 200 images 1080p dans l’ordre sans retard de 40 ms** sur le réglage retenu. Les deux films 4K sont complets mais trop lents. Le logiciel n’ajoute aucun décodeur matériel HEVC à l’A8.
 
-[Comparaison avec libVLC](README.md#comparatif) · [45 relevés](mesures/tvos-demarrage-18.jsonl) · [Empreintes et dépendances système](mesures/provenance-18.json) · [Protocole](tools/tvos/README.md) · [Médias et licences](TIERS.md)
+[Comparaison avec libVLC](HISTORIQUE.md#apple-tv-hd--chambre) · [45 relevés](mesures/tvos-demarrage-18.jsonl) · [Empreintes et dépendances système](mesures/provenance-18.json) · [Protocole](tools/tvos/README.md) · [Médias et licences](TIERS.md)
 
 ## Quatre configurations sur le même appareil
 
