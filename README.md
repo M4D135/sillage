@@ -6,9 +6,9 @@
 | [Mac M5](LECTURE-4K.md#série-31) · fenêtre et son | 🟢 **28,75 s** | 47,24 s | −39,1 % | 12/12 | `fe0f42a` |
 | [Mac M5](LECTURE-4K.md#série-31) · mémoire · 200 images | 🟢 **22,44 s** | 31,10 s | −27,8 % | 9/9 | `fe0f42a` |
 | [Mac M5](LECTURE-4K.md#série-31) · mémoire · tous les duels | 26,62 s | 36,06 s | −26,2 % | 12/12 | `fe0f42a` |
-| [Windows x64](#windows-x64) · mémoire | 60,08 s | 🟢 **33,16 s** | 81,2 % de plus | 0/7 | version antérieure |
+| [Windows x64](#windows-x64) · mémoire · 200 images | 🟢 **11,59 s** | 12,47 s | −7,0 % | 4/4 | `fe0f42a` |
 
-En mémoire sur Mac, VLC livre 199 images dans trois lectures sur douze. La ligne « 200 images » retient les neuf duels complets. La ligne suivante donne les douze mesures, y compris ces trois duels. Sous Windows, seuls les sept duels à 200 images sont classés. La révision mesurée sur ce PC précède le [décodage par blocs](PLATEFORMES.md#décodage-par-blocs-série-sur-le-spark).
+En mémoire sur Mac, VLC livre 199 images dans trois lectures sur douze. La ligne « 200 images » retient les neuf duels complets. La ligne suivante donne les douze mesures, y compris ces trois duels. Sous Windows, 4 duels sur 12 livrent exactement 200 images de chaque côté. Le [détail par film](#windows-x64) précise les exclusions.
 
 ## [Comparatif sur Mac M5](LECTURE-4K.md#série-31)
 
@@ -311,6 +311,42 @@ Les deux modes utilisent la session ouverte. La [série 26](LECTURE-4K.md#série
 </details>
 
 ### Windows x64
+
+#### Série 31 · lecteur autonome
+
+Le 1er janvier 2027, la variante finale `fe0f42a` compilée pour x86-64-v3 a lu les quatre films à 25 images/s face à libVLC 3.0.21. Les deux lecteurs décodent en logiciel, sans fenêtre ni son. Les résultats concernent le lecteur autonome. Dock Player utilise une révision et un banc distincts.
+
+Le temps CPU cumulé couvre les images 10 à 185. Les mesures comparent les mêmes films aux mêmes numéros de passage, après exclusion du tour accéléré et de toute paire dont un lecteur ne livre pas exactement 200 images.
+
+| Film | Sillage | VLC | Écart CPU | Victoires Sillage / duels retenus |
+|---|---:|---:|---:|---:|
+| H.264 1080p | 🟢 **3,47 s** | 3,97 s | −12,6 % | 2/2 |
+| HEVC 1080p | 🟢 **1,72 s** | 1,75 s | −1,8 % | 1/1 |
+| H.264 4K | 🟢 **6,41 s** | 6,75 s | −5,1 % | 1/1 |
+| HEVC 4K | — | — | — | 0/0 |
+| **Total** | 🟢 **11,59 s** | 12,47 s | −7,0 % | 4/4 |
+
+| Duel exclu | Essai | Images Sillage | Images VLC |
+|---|---:|---:|---:|
+| H.264 1080p | 3 | 200 | 199 |
+| HEVC 1080p | 2 | 200 | 201 |
+| HEVC 1080p | 3 | 200 | 199 |
+| H.264 4K | 2 | 200 | 199 |
+| H.264 4K | 3 | 200 | 201 |
+| HEVC 4K | 1 | 200 | 199 |
+| HEVC 4K | 2 | 200 | 199 |
+| HEVC 4K | 3 | 200 | 199 |
+
+La charge CPU du PC au début des passages mesurés varie de 3 à 76 %. Sur 2 400 images, Sillage signale un retard de 45,7 ms pendant la deuxième lecture HEVC 4K. Aucun des trois passages de ce film ne permet de classer le coût CPU.
+
+Les 24 lectures de fluidité se déroulent séparément. Chaque lecteur doit livrer 2 400 images distinctes. Le seuil de retard est de 40 ms. Une compilation concurrente a commencé pendant les dernières traces 4K.
+
+| Lecteur | Images distinctes | Manquantes | Répétitions | Retards |
+|---|---:|---:|---:|
+| Sillage | 2400 | 0 | 0 | 0 |
+| VLC | 2397 | 3 | 1 | 0 |
+
+#### Archives · série 16
 
 Mesures de la révision [ccd7496](https://github.com/M4D135/sillage/commit/ccd7496), antérieure au décodage par blocs.
 

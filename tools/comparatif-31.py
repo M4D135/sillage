@@ -153,7 +153,7 @@ def accueil(ancien, essais, fluidite):
     return ancien[:debut] + "\n".join(lignes) + f"""
 {windows}
 
-En mémoire sur Mac, VLC livre 199 images dans trois lectures sur douze. La ligne « 200 images » retient les neuf duels complets. La ligne suivante donne les douze mesures, y compris ces trois duels. Sous Windows, seuls les sept duels à 200 images sont classés. La révision mesurée sur ce PC précède le [décodage par blocs](PLATEFORMES.md#décodage-par-blocs-série-sur-le-spark).
+En mémoire sur Mac, VLC livre 199 images dans trois lectures sur douze. La ligne « 200 images » retient les neuf duels complets. La ligne suivante donne les douze mesures, y compris ces trois duels. Sous Windows, 4 duels sur 12 livrent exactement 200 images de chaque côté. Le [détail par film](#windows-x64) précise les exclusions.
 
 ## [Comparatif sur Mac M5](LECTURE-4K.md#série-31)
 
