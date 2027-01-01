@@ -37,7 +37,7 @@ Un direct est refusé dès sa table si ses pistes ne conviennent pas, et dès so
 
 ## Fichiers 4K et mémoire
 
-Sur Windows x64 et Linux x64, un fichier HEVC de 3 840 × 2 160 peut occuper trois fils de décodage, dans la limite des cœurs disponibles. La file accepte onze images et partage ses places avec le premier lot. Les flux en direct, les fragments et les fichiers HD conservent leurs réglages.
+Sur Windows x64 et Linux x64, un fichier HEVC de 3 840 × 2 160 peut occuper trois fils de décodage, dans la limite des cœurs disponibles. En H.264 à cette résolution, la limite est de trois fils sous Linux x64 et de cinq sous Windows x64. La file accepte neuf images en H.264 et onze en HEVC. Elle partage ses places avec le premier lot. Les flux en direct, les fragments et les fichiers HD conservent leurs réglages.
 
 La fonction Cargo optionnelle `reserve` active la réserve de Sillage sous Windows et Linux. Elle choisit l’allocateur Rust du programme entier. Le lecteur garde jusqu’à 256 Mio de blocs réutilisables pendant la lecture et les libère à la fin de la dernière session. Laisser cette fonction désactivée si l’application fournit son propre allocateur.
 

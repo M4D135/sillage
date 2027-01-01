@@ -1,6 +1,6 @@
 [package]
 name = "sillage"
-version = "0.16.0"
+version = "0.16.1"
 edition = "2024"
 publish = false
 description = "Lecteur multimédia expérimental en Rust"

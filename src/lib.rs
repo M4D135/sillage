@@ -36,7 +36,10 @@ use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering as AtomicOrder};
 pub use symphonia::core::io::MediaSource;
 use symphonia::core::{
-    codecs::video::well_known::{CODEC_ID_H264, CODEC_ID_HEVC, extra_data::*},
+    codecs::video::{
+        VideoCodecId,
+        well_known::{CODEC_ID_H264, CODEC_ID_HEVC, extra_data::*},
+    },
     formats::{
         FormatReader, Track, TrackType,
         probe::Hint,
@@ -373,13 +376,31 @@ fn adaptive_file(pixels: u32) -> bool {
     cfg!(target_os = "macos") && (FULL_HD..=UHD).contains(&pixels)
 }
 
+// Le premier lot utilise les mêmes places que la file. En 4K locale,
+// absorber les pointes de décodage sans retarder le direct ni les fragments.
+fn pc_file_slots(pixels: u32, reuse: bool, codec: Option<VideoCodecId>) -> Option<usize> {
+    if !reuse || pixels != UHD {
+        return None;
+    }
+    let x64 = cfg!(all(
+        target_arch = "x86_64",
+        any(windows, target_os = "linux")
+    ));
+    match codec {
+        Some(CODEC_ID_H264) if x64 => Some(9),
+        Some(CODEC_ID_HEVC) if x64 => Some(11),
+        Some(CODEC_ID_H264) if cfg!(all(target_os = "linux", target_arch = "aarch64")) => Some(2),
+        _ => None,
+    }
+}
+
 fn file_workers(pixels: u32, hevc: bool) -> usize {
     // Sur les PC x64, deux images en vol peuvent ne pas tenir la cadence
     // UHD. Les flux en direct, les fragments et les images HD gardent leur
     // limite actuelle. Respecter le nombre de cœurs disponibles.
     #[cfg(all(target_arch = "x86_64", any(windows, target_os = "linux")))]
-    if pixels == UHD && (hevc || cfg!(windows)) {
-        let cap = if hevc { 3 } else { 5 };
+    if pixels == UHD {
+        let cap = if cfg!(windows) && !hevc { 5 } else { 3 };
         return std::thread::available_parallelism().map_or(2, |n| n.get().min(cap));
     }
     if adaptive_file(pixels) {
@@ -1223,32 +1244,14 @@ impl Input {
         // Fichiers locaux avec réemploi uniquement. Après le premier lot,
         // publier chaque image dès sa disponibilité. En AVC sur Linux ARM64,
         // trois images suffisent pour amorcer la file du décodeur à deux fils.
-        let pc_uhd = reuse
-            && pixels == UHD
-            && match codec {
-                Some(CODEC_ID_H264) => cfg!(any(
-                    all(windows, target_arch = "x86_64"),
-                    all(target_os = "linux", target_arch = "aarch64")
-                )),
-                Some(CODEC_ID_HEVC) => {
-                    cfg!(all(target_arch = "x86_64", any(windows, target_os = "linux")))
-                }
-                _ => false,
-            };
+        let pc_slots = pc_file_slots(pixels, reuse, codec);
+        let pc_uhd = pc_slots.is_some();
         let avc_uhd = mac_uhd && pixels == UHD && codec == Some(CODEC_ID_H264);
         let hevc_uhd = mac_uhd && pixels == UHD && codec == Some(CODEC_ID_HEVC);
         let avc_full_hd = full_hd && codec == Some(CODEC_ID_H264);
         // La taille du canal en régime établi est distincte du premier lot.
-        let slots = if pc_uhd {
-            // Le premier lot et la file partagent les mêmes places.
-            // HEVC garde deux périodes de plus pour les changements de plan.
-            if cfg!(all(target_os = "linux", target_arch = "aarch64")) {
-                2
-            } else if codec == Some(CODEC_ID_HEVC) {
-                11
-            } else {
-                9
-            }
+        let slots = if let Some(slots) = pc_slots {
+            slots
         } else if group.is_some() {
             2
         } else if full_hd {
@@ -1734,11 +1737,24 @@ fn presentation_floor_keeps_all_b_frames_after_seek() -> Result<()> {
 }
 
 #[test]
+#[cfg(all(target_arch = "x86_64", any(windows, target_os = "linux")))]
+fn local_uhd_queue_needs_texture_reuse_and_a_supported_codec() {
+    assert_eq!(pc_file_slots(UHD, true, None), None);
+    for (codec, slots) in [(CODEC_ID_H264, 9), (CODEC_ID_HEVC, 11)] {
+        assert_eq!(pc_file_slots(UHD, true, Some(codec)), Some(slots));
+        assert_eq!(pc_file_slots(UHD, false, Some(codec)), None);
+        for pixels in [0, FULL_HD, UHD - 1, UHD + 1] {
+            assert_eq!(pc_file_slots(pixels, true, Some(codec)), None);
+        }
+    }
+}
+
+#[test]
 #[cfg(all(target_os = "linux", target_arch = "x86_64"))]
-fn linux_hevc_uhd_workers_do_not_affect_other_files_or_streams() {
+fn linux_uhd_workers_do_not_affect_other_files_or_streams() {
     let n = std::thread::available_parallelism().map_or(2, |n| n.get().min(3));
     assert_eq!(file_workers(UHD, true), n);
-    assert_eq!(file_workers(UHD, false), 2);
+    assert_eq!(file_workers(UHD, false), n);
     for hevc in [true, false] {
         assert_eq!(file_workers(0, hevc), 1);
         assert_eq!(file_workers(FULL_HD, hevc), 1);
