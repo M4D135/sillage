@@ -17,7 +17,7 @@
 
 Le ZIP de la bibliothèque se compile indépendamment de Lite, sans interface graphique. La démo de Lite dure 12 secondes et reste muette. Les fichiers MP4 et Matroska en H.264 ou HEVC progressif 8 bits 4:2:0 sont pris en charge dans les [limites du moteur](lecteur/README.md#ce-qui-est-lu). Les outils en terminal incluent cinq contrôles hors ligne avec leurs mires. Les versions Linux sont construites sur Ubuntu 24.04 pour X11 ou XWayland. La signature macOS est locale, sans notarisation. [Empreintes SHA-256 des téléchargements](https://github.com/M4D135/vibe-lib/releases/latest/download/SHA256SUMS.txt)
 
-**Apple TV et Android TV** · La [bibliothèque TV](lecteur/README.md#apple-tv-et-android-tv) prend en charge les films UHD jusqu’à 3840 × 2160 dans Vibe Player et les pistes compatibles en PCM 5.1 et 7.1. Si l’ouverture de la sortie multicanale échoue, elle réessaie en stéréo.
+**Apple TV et Android TV** · La [bibliothèque TV autonome](https://github.com/M4D135/vibe-lib/releases/download/tv-0.17.0-r2/vibe-lib-Rust-TV.zip) ([guide](lecteur/README.md#apple-tv-et-android-tv)) prend en charge les films UHD jusqu’à 3840 × 2160 dans Vibe Player et les pistes compatibles en PCM 5.1 et 7.1. Si l’ouverture de la sortie multicanale échoue, elle réessaie en stéréo.
 
 ## Utiliser Vibe Lib
 
@@ -46,18 +46,22 @@ Ubuntu 24.04 en machine virtuelle KVM, huit processeurs virtuels. Vibe Player 0.
 
 Ces mesures concernent le VPS, dont les processeurs sont partagés. Elles ne prédisent pas celles de tous les ordinateurs Linux.
 
-### Mac M5 · macOS ARM64 · 4/4
+### Mac M5 · macOS ARM64 · Auto 4/4 · Logiciel 4/4
 
-Apple Silicon, Vibe Player 0.3.3 et VLCKit 3.0.23. Vibe Lib utilise la puce vidéo.
+**Auto** · Apple Silicon, Vibe Player 0.3.3 et VLCKit 3.0.23. Vibe Lib utilise la puce vidéo. **Logiciel** · La [compilation de contrôle](https://github.com/M4D135/vibe-player/tree/775712f8a42578a40c2c22942c35e855c510727d) désactive la puce pour les deux lecteurs avec `--verify-engines-cpu`. Le moteur de bureau reste à la révision 0.17.0.
 
 | Vidéo | CPU Vibe Lib | CPU VLC | Écart CPU | Pertes Vibe Lib / VLC | Verdict |
 | --- | ---: | ---: | ---: | ---: | --- |
-| H.264 1080p | 0,43 s | 2,02 s | −78,8 % | 0 / 0 | 🟢 Vibe Lib |
-| H.264 4K | 1,04 s | 3,73 s | −72,0 % | 0 / 0 | 🟢 Vibe Lib |
-| HEVC 1080p | 0,37 s | 1,08 s | −66,0 % | 0 / 0 | 🟢 Vibe Lib |
-| HEVC 4K | 1,07 s | 3,29 s | −67,3 % | 0 / 0 | 🟢 Vibe Lib |
+| Auto · H.264 1080p | 0,43 s | 2,02 s | −78,8 % | 0 / 0 | 🟢 Vibe Lib |
+| Auto · H.264 4K | 1,04 s | 3,73 s | −72,0 % | 0 / 0 | 🟢 Vibe Lib |
+| Auto · HEVC 1080p | 0,37 s | 1,08 s | −66,0 % | 0 / 0 | 🟢 Vibe Lib |
+| Auto · HEVC 4K | 1,07 s | 3,29 s | −67,3 % | 0 / 0 | 🟢 Vibe Lib |
+| Logiciel · H.264 1080p | 2,80 s | 4,86 s | −42,5 % | 0 / 0 | 🟢 Vibe Lib |
+| Logiciel · H.264 4K | 5,09 s | 8,49 s | −40,1 % | 0 / 0 | 🟢 Vibe Lib |
+| Logiciel · HEVC 1080p | 1,79 s | 4,01 s | −55,5 % | 0 / 0 | 🟢 Vibe Lib |
+| Logiciel · HEVC 4K | 6,12 s | 14,55 s | −57,9 % | 0 / 0 | 🟢 Vibe Lib |
 
-**Diagnostic Mac, décodage logiciel imposé à Vibe Lib seulement** · Un passage par film face à la moyenne des deux passages VLC. Vibe Lib utilise moins de CPU sur le H.264 1080p et davantage sur les trois autres films. Les écarts, dans l’ordre du tableau, sont de −9,9 %, +60,6 %, +40,8 %, +75,2 %. Aucun passage ne perd d’image. Le réglage de VLC reste inchangé.
+**Vibe Lib en logiciel face à VLC automatique · 1/4** · Sur la compilation de contrôle, le cinquième passage de Vibe Lib est comparé à la moyenne des deux passages VLC. Dans l’ordre du tableau, les écarts sont de +25,4 %, +6,1 %, −29,1 %, +109,4 %. Ce diagnostic reste séparé des duels à réglages identiques. [Résultats et empreintes des séries Mac](mesures/mac-logiciel.json)
 
 ### HP · Windows x64 · 4/4
 
@@ -78,7 +82,7 @@ Les vidéos du banc sont muettes. Les six contrôles de passage au moteur VLC so
 
 Les deux moteurs lisent les mêmes extraits muets de huit secondes à 25 images/s. Le banc de Vibe Player mesure 175 images par passage, de la dixième à la 185ᵉ, conversion pour l’interface comprise. Les colonnes CPU additionnent les temps affichés des deux passages de chaque moteur, dans l’ordre Vibe Lib, VLC, VLC puis Vibe Lib. Le banc calcule l’écart avant arrondi. Les pertes sont celles signalées par chaque moteur pendant ces passages. Les résultats dépendent du matériel et de sa charge.
 
-Pour reproduire un duel, lancer `dock-iptv --verify-engines film.mp4` avec le programme de Vibe Player adapté au système. Pour vérifier les tableaux, lancer `python3 -B tools/duels-dock.py --check` à la racine de Vibe Lib.
+Pour reproduire un duel, lancer `dock-iptv --verify-engines film.mp4` avec le programme de Vibe Player adapté au système. Pour imposer le décodage logiciel aux deux lecteurs, utiliser `dock-iptv --verify-engines-cpu film.mp4` avec la compilation de contrôle. Pour vérifier les tableaux, lancer `python3 -B tools/duels-dock.py --check` à la racine de Vibe Lib.
 
 [Mesures et empreintes des programmes](mesures/duels-dock.json) · [Contrôles de Vibe Player](https://github.com/M4D135/vibe-player/actions/runs/53148181981)
 
@@ -92,7 +96,9 @@ Le HEVC 4K conserve onze places. À six places, un second essai a perdu 12 image
 
 ## Vérifications
 
-Les [quatre tâches de CI](https://github.com/M4D135/vibe-lib/actions/runs/53147099386) testent le moteur, le lecteur Lite et sa playlist, puis extraient chaque paquet. Les cinq contrôles des outils couvrent H.264, HEVC, HLS et DASH. Lite teste son clip, la pause, la navigation et le dessin sans écran. Son accueil animé s’arrête quand la fenêtre perd le focus ou qu’un média est ouvert.
+La dernière CI de la bibliothèque et de Lite compte 1 009 passages réussis, 4 ignorés et 1 138 filtrés sur les quatre plateformes. Les [tests TV](https://github.com/M4D135/vibe-player/actions/runs/53165823353) comptent 256 réussites Apple TV et 179 Android TV. Sur le simulateur Apple TV 4K, les mires AVC 5.1 et HEVC 7.1 passent en 3840 × 2160 avec pause et reprise. Le nombre de canaux PCM soumis au système ne garantit pas leur restitution sur un ampli HDMI. Les boîtiers physiques restent à tester.
+
+Les [quatre tâches de CI](https://github.com/M4D135/vibe-lib/actions/runs/53165761304) testent le moteur, le lecteur Lite et sa playlist, puis extraient chaque paquet. Les cinq contrôles des outils couvrent H.264, HEVC, HLS et DASH. Lite teste son clip, la pause, la navigation et le dessin sans écran. Son accueil animé s’arrête quand la fenêtre perd le focus ou qu’un média est ouvert.
 
 Sur le Mac M5, les [corpus des deux décodeurs](codecs/ORIGINES.md) ont permis de lancer aussi les tests longs écartés en CI. Les 303 tests H.264, 282 tests HEVC et 7 tests matériels ont réussi. En autorisant la puce et son repli logiciel, le lecteur restitue les mêmes 2 559 images que le décodeur Rust sur 99 flux. Le banc a laissé 117 autres flux au décodeur Rust et écarté quatre flux illisibles ou sans ordre certain.
 

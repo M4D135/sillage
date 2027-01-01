@@ -50,18 +50,29 @@ def result(values):
 def tables(data):
     lines = []
     for machine in data["machines"]:
-        series = machine["films"]
-        if set(series) != set(FILMS):
-            raise ValueError("Quatre vidéos requises")
-        wins = sum("🟢" in result(row) for row in series.values())
+        modes = [("", machine)]
+        if "logiciel" in machine:
+            modes = [("Auto", machine), ("Logiciel", machine["logiciel"])]
+        heading = machine["nom"]
+        descriptions = []
+        rows = []
+        for mode, trial in modes:
+            series = trial["films"]
+            if set(series) != set(FILMS):
+                raise ValueError("Quatre vidéos requises pour chaque mode")
+            wins = sum("🟢" in result(row) for row in series.values())
+            heading += f" · {mode + ' ' if mode else ''}{wins}/4"
+            descriptions.append(trial["conditions"])
+            for key, title in FILMS.items():
+                label = f"{mode} · {title}" if mode else title
+                rows.append(f"| {label} | {result(series[key])} |")
         lines.extend([
-            f"### {machine['nom']} · {wins}/4", "",
-            machine["conditions"], "",
+            f"### {heading}", "",
+            " ".join(descriptions), "",
             "| Vidéo | CPU Vibe Lib | CPU VLC | Écart CPU | Pertes Vibe Lib / VLC | Verdict |",
             "| --- | ---: | ---: | ---: | ---: | --- |",
+            *rows,
         ])
-        for key, title in FILMS.items():
-            lines.append(f"| {title} | {result(series[key])} |")
         lines.append("")
         if "complement" in machine:
             lines.extend([machine["complement"], ""])

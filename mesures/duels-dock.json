@@ -88,7 +88,7 @@
     },
     {
       "nom": "Mac M5 · macOS ARM64",
-      "conditions": "Apple Silicon, Vibe Player 0.3.3 et VLCKit 3.0.23. Vibe Lib utilise la puce vidéo.",
+      "conditions": "**Auto** · Apple Silicon, Vibe Player 0.3.3 et VLCKit 3.0.23. Vibe Lib utilise la puce vidéo.",
       "dock": "fa35f5f1b8cc4b152aad3bd8c918d6356a50a9c6",
       "archive_sha256": "8b784249226b701c632a124c25c3222370e4ca701a4a149cc492fe5dcbacfe57",
       "exe_sha256": "3b2368b87145579d61a29b13f78b57b222b3b3be76d6c4fceb186da9d56b0762",
@@ -174,7 +174,77 @@
           }
         }
       },
-      "complement": "**Diagnostic Mac, décodage logiciel imposé à Vibe Lib seulement** · Un passage par film face à la moyenne des deux passages VLC. Vibe Lib utilise moins de CPU sur le H.264 1080p et davantage sur les trois autres films. Les écarts, dans l’ordre du tableau, sont de −9,9 %, +60,6 %, +40,8 %, +75,2 %. Aucun passage ne perd d’image. Le réglage de VLC reste inchangé."
+      "complement": "**Vibe Lib en logiciel face à VLC automatique · 1/4** · Sur la compilation de contrôle, le cinquième passage de Vibe Lib est comparé à la moyenne des deux passages VLC. Dans l’ordre du tableau, les écarts sont de +25,4 %, +6,1 %, −29,1 %, +109,4 %. Ce diagnostic reste séparé des duels à réglages identiques. [Résultats et empreintes des séries Mac](mesures/mac-logiciel.json)",
+      "diagnostic_0_3_3": "**Diagnostic Mac, décodage logiciel imposé à Vibe Lib seulement** · Un passage par film face à la moyenne des deux passages VLC. Vibe Lib utilise moins de CPU sur le H.264 1080p et davantage sur les trois autres films. Les écarts, dans l’ordre du tableau, sont de −9,9 %, +60,6 %, +40,8 %, +75,2 %. Aucun passage ne perd d’image. Le réglage de VLC reste inchangé.",
+      "logiciel": {
+        "nom": "Logiciel",
+        "dock": "775712f8a42578a40c2c22942c35e855c510727d",
+        "sillage": "67642146a1a9baf51c71e8f2d53e413daa7b0987",
+        "exe_sha256": "e14d3190f9b7226b3ec39c3302c8ea3b82f6505263194ad2c1f8a749637c46f7",
+        "films": {
+          "264-1080": {
+            "cpu_s": [
+              1.34,
+              2.46,
+              2.4,
+              1.46
+            ],
+            "pertes": [
+              0,
+              0,
+              0,
+              0
+            ],
+            "ecart_pct": -42.5
+          },
+          "264-2160": {
+            "cpu_s": [
+              2.79,
+              4.46,
+              4.03,
+              2.3
+            ],
+            "pertes": [
+              0,
+              0,
+              0,
+              0
+            ],
+            "ecart_pct": -40.1
+          },
+          "265-1080": {
+            "cpu_s": [
+              0.77,
+              1.93,
+              2.08,
+              1.02
+            ],
+            "pertes": [
+              0,
+              0,
+              0,
+              0
+            ],
+            "ecart_pct": -55.5
+          },
+          "265-2160": {
+            "cpu_s": [
+              3.04,
+              7.28,
+              7.27,
+              3.08
+            ],
+            "pertes": [
+              0,
+              0,
+              0,
+              0
+            ],
+            "ecart_pct": -57.9
+          }
+        },
+        "conditions": "**Logiciel** · La [compilation de contrôle](https://github.com/M4D135/vibe-player/tree/775712f8a42578a40c2c22942c35e855c510727d) désactive la puce pour les deux lecteurs avec `--verify-engines-cpu`. Le moteur de bureau reste à la révision 0.17.0."
+      }
     },
     {
       "nom": "HP · Windows x64",
