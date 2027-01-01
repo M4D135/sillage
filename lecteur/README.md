@@ -53,7 +53,7 @@ Un direct est refusé dès sa table si ses pistes ne conviennent pas, et dès so
 
 ## Fichiers 4K et mémoire
 
-Sur Mac, les images de la puce vidéo arrivent directement dans la file du lecteur. Elle conserve deux images matérielles prêtes, en plus de celle du canal de décodage. Le décodage logiciel garde sa marge de trois images. En HEVC Main 10, Vibe Lib conserve les références à 10 bits en logiciel puis arrondit les échantillons vers sa sortie 8 bits. Ce chemin ne réalise pas de conversion HDR vers SDR.
+Sur Mac, les images de la puce vidéo arrivent directement dans la file du lecteur. Elle conserve deux images matérielles prêtes, en plus de celle du canal de décodage. Sur tous les systèmes, la file conserve au plus deux images prêtes à partir de 3 840 × 2 160 pixels et trois en logiciel en dessous de ce seuil. Pour les fichiers sans piste audio, la deuxième image permet de régler la cadence en tenant compte du temps déjà passé à afficher la première. En HEVC Main 10, Vibe Lib conserve les références à 10 bits en logiciel puis arrondit les échantillons vers sa sortie 8 bits. Ce chemin ne réalise pas de conversion HDR vers SDR.
 
 Sur Windows x64 et Linux x64, un fichier HEVC de 3 840 × 2 160 peut occuper trois fils de décodage, dans la limite des cœurs disponibles. En H.264 à cette résolution, la limite est de trois fils sous Linux x64 et de cinq sous Windows x64. En H.264, la file accepte quatre images sous Linux x64 et neuf sous Windows x64. En HEVC, elle en accepte onze sur les deux plateformes. Elle partage ses places avec le premier lot. Les flux en direct, les fragments et les fichiers HD conservent leurs réglages.
 

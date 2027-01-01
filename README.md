@@ -27,21 +27,32 @@ Le ZIP de la bibliothèque se compile indépendamment de Lite, sans interface gr
 
 ## Vibe Lib et libVLC sur le Mac M5
 
-[Comparatif sur Mac M5 (PDF, 4 pages)](https://flux.estrasse.fr/vibe-lib/statistiques-vibe.pdf) · [Protocole, mesures et sondes](mesures/m5-direct/README.md)
+[Protocole, mesures et sondes](mesures/m5-memoire/README.md) · [Vérifications de la révision mesurée](https://github.com/M4D135/vibe-lib/actions/runs/53184733278)
 
-Sur ce MacBook Air M5, Vibe Lib utilise moins de temps processeur par image reçue que libVLC dans les huit configurations. **libVLC utilise moins de mémoire en automatique** et **Vibe Lib en utilise moins en logiciel**. Les deux bibliothèques livrent les images en mémoire, sans fenêtre.
+Les 32 lectures opposent directement [Vibe Lib 3cce22d](https://github.com/M4D135/vibe-lib/tree/3cce22d763d0a1ef55b7bf817b741b645db0102a) à libVLC 3.0.24 sur un MacBook Air M5. Pour chaque image livrée, Vibe Lib utilise **41,4 % de temps CPU en moins en automatique** et **26,7 % de moins en logiciel**. Son pic moyen de mémoire résidente est inférieur dans **8 cas sur 8**. La première image arrive plus tôt dans **8 cas sur 8**.
 
-| Indicateur | Vibe Lib auto | libVLC auto | Vibe Lib logiciel | libVLC logiciel |
-| --- | ---: | ---: | ---: | ---: |
-| CPU par image reçue | 2,42 ms | 3,96 ms | 10,88 ms | 15,85 ms |
-| Pic mémoire médian | 164 Mio | 137 Mio | 259 Mio | 394 Mio |
-| Première image, médiane | 71 ms | 183 ms | 159 ms | 420 ms |
-| Images reçues sur 1 600 | 1 600 | 1 547 | 1 600 | 1 599 |
-| Intervalles d’au moins 80 ms | 0 | 5 | 0 | 0 |
+**Dans chaque cellule, Vibe Lib puis libVLC.** Le pic et le délai sont les moyennes de deux passages. Les nombres d’images et d’intervalles longs sont cumulés sur les deux passages. Le P95 mesure l’écart à l’intervalle attendu de 40 ms. Une valeur basse est préférable, sauf pour le nombre d’images.
 
-Chaque colonne regroupe huit lectures en H.264 et HEVC, en 1080p et en 4K. Une image répétée peut compter deux fois. Les deux bibliothèques réussissent les 12 sauts et restituent exactement les 16 canaux contrôlés en stéréo, 5.1 et 7.1. Sur les dix combinaisons de codec et de conteneur, libVLC en ouvre dix et Vibe Lib cinq.
+| Mode | Vidéo | CPU (ms/image) | Pic (Mio) | Début (ms) | Images / 400 | Écart P95 (ms) | ≥ 80 ms |
+| --- | --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| Automatique | H.264 1080p | 0,70 / 1,53 | 52,4 / 58,8 | 66,4 / 762,8 | 400 / 386 | 0,48 / 2,13 | 0 / 1 |
+| Automatique | H.264 4K | 5,01 / 7,64 | 152,9 / 218,2 | 80,6 / 262,5 | 400 / 387 | 2,03 / 1,71 | 0 / 1 |
+| Automatique | HEVC 1080p | 1,64 / 3,73 | 51,7 / 59,3 | 52,8 / 165,1 | 400 / 386 | 0,87 / 2,22 | 0 / 1 |
+| Automatique | HEVC 4K | 3,57 / 5,72 | 152,7 / 215,6 | 74,0 / 313,3 | 400 / 387 | 1,75 / 2,06 | 0 / 1 |
+| Logiciel | H.264 1080p | 6,56 / 7,93 | 106,8 / 174,8 | 36,1 / 691,4 | 400 / 398 | 0,60 / 2,49 | 0 / 0 |
+| Logiciel | H.264 4K | 16,22 / 24,94 | 262,5 / 587,3 | 95,3 / 152,0 | 400 / 398 | 0,88 / 2,45 | 0 / 0 |
+| Logiciel | HEVC 1080p | 7,39 / 10,39 | 106,1 / 207,6 | 47,4 / 303,0 | 400 / 398 | 0,74 / 2,75 | 0 / 0 |
+| Logiciel | HEVC 4K | 21,54 / 27,30 | 318,7 / 725,9 | 146,8 / 342,0 | 400 / 398 | 1,69 / 2,61 | 0 / 0 |
 
-Les pixels correspondent aux références de l’UIT sur 16 séquences chez Vibe Lib et 15 chez libVLC. Une séquence HEVC reste indéterminée chez libVLC, faute de sortie de la sonde. Cette sélection ne constitue pas une certification. Les mesures de performance relèvent du protocole du projet.
+Vibe Lib livre 3 200 images sur 3 200 et libVLC en livre 3 138. Aucun intervalle ne dépasse 80 ms chez Vibe Lib. Pour le H.264 4K automatique, libVLC est plus régulier au 95ᵉ centile, avec 1,71 ms d’écart contre 2,03 ms. Un rappel peut correspondre à une répétition. La sortie vidéo en mémoire de libVLC peut limiter son accélération matérielle. Le banc mesure cette intégration, sans fenêtre et sans mesure de consommation électrique.
+
+Les deux moteurs réussissent les 12 sauts et les 16 contrôles de canaux audio. Les pixels correspondent aux références de l’UIT sur 16 séquences chez Vibe Lib et 15 chez libVLC. La sonde libVLC ne rend aucun pixel sur une séquence HEVC. Ce cas reste indéterminé. Les mesures de performance relèvent du protocole du projet, sans certification de l’UIT.
+
+**Formats** · Vibe Lib ouvre 8 extraits sur 10, avec 40 images sur 40 pour chacun des huit. libVLC ouvre les dix. VP9 en WebM et AV1 en MP4 restent à implémenter dans Vibe Lib.
+
+### Noyau vidéo sans dépendance externe
+
+Le [noyau autonome](autonome/README.md) décode deux profils en Rust sûr, MPEG-2 progressif et MPEG-4 Visual simple, avec images I et P. La vue empruntée évite de copier les plans. [Vibe Cinéma sur NES](autonome/README.md#film-du-banc-sur-nes) présente les 200 images de ce même film. Le PC décode le HEVC et prépare les tuiles. La console les lit à 176 × 96 pixels. L’ensemble de Vibe Lib conserve ses [composants tiers](TIERS.md), notamment pour H.264, HEVC et l’audio.
 
 ## Vibe Lib dans Vibe Player
 
@@ -79,7 +90,7 @@ Ces mesures concernent le VPS, dont les processeurs sont partagés. Elles ne pr�
 | Logiciel · HEVC 1080p | 1,79 s | 4,01 s | −55,5 % | 0 / 0 | 🟢 Vibe Lib |
 | Logiciel · HEVC 4K | 6,12 s | 14,55 s | −57,9 % | 0 / 0 | 🟢 Vibe Lib |
 
-Ces résultats mesurent l’intégration dans Vibe Player avec VLCKit. Le [comparatif direct sur M5](mesures/m5-direct/README.md) utilise les bibliothèques sans interface graphique.
+Ces résultats mesurent l’intégration dans Vibe Player avec VLCKit. Le [comparatif direct sur M5](mesures/m5-memoire/README.md) utilise les bibliothèques sans interface graphique.
 
 ### HP · Windows x64 · 4/4
 

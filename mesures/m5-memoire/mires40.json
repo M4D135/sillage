@@ -1,0 +1,26 @@
+{
+  "mpeg2": {
+    "reference_sha256": "1203f2e4fa8b268c09b653e1b27ec9208686635b689aecb9fdae2d943a69509e",
+    "vibe_sha256": "bc682d96cc173b936414426a2d6e367bb9e57dae871fca6a126a295838f21c31",
+    "octets": 13824000,
+    "maximum": 2,
+    "ecart_moyen": 0.004372902199074074,
+    "psnr_db": 71.62648316185879
+  },
+  "visual": {
+    "reference_sha256": "45a5f68cf5e6ff31ccf1b29cc8ed1c1a65478ccff293b9d59366d447804043f5",
+    "vibe_sha256": "1c7640c518eb9610f6f59ecf463924fd86cbec843873613a992317e514de3cb2",
+    "octets": 13824000,
+    "maximum": 3,
+    "ecart_moyen": 0.05474254918981482,
+    "psnr_db": 60.74521261224095
+  },
+  "hevc_main10": {
+    "reference_sha256": "c24ec6f58c0321d278b1371400504166dc7b8cf2e2cb51b3fb701a762817c379",
+    "vibe_sha256": "c24ec6f58c0321d278b1371400504166dc7b8cf2e2cb51b3fb701a762817c379",
+    "octets": 27648000,
+    "maximum": 0,
+    "ecart_moyen": 0.0,
+    "psnr_db": null
+  }
+}

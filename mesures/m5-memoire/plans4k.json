@@ -1,0 +1,64 @@
+{
+  "sha256": "a3b756df744e6d4a7f1850a73ec93fcbecf0cb13d61126bf1746e4cba2854394",
+  "images_par_passage": 20,
+  "passages": [
+    {
+      "mode": "copie",
+      "controle": 31413800480,
+      "cpu_s": 0.413462,
+      "rss_mio": 26.094
+    },
+    {
+      "mode": "vue",
+      "controle": 31413800480,
+      "cpu_s": 0.419156,
+      "rss_mio": 14.172
+    },
+    {
+      "mode": "vue",
+      "controle": 31413800480,
+      "cpu_s": 0.425147,
+      "rss_mio": 14.172
+    },
+    {
+      "mode": "copie",
+      "controle": 31413800480,
+      "cpu_s": 0.433822,
+      "rss_mio": 26.094
+    },
+    {
+      "mode": "vue",
+      "controle": 31413800480,
+      "cpu_s": 0.420951,
+      "rss_mio": 14.172
+    },
+    {
+      "mode": "copie",
+      "controle": 31413800480,
+      "cpu_s": 0.388914,
+      "rss_mio": 26.094
+    },
+    {
+      "mode": "copie",
+      "controle": 31413800480,
+      "cpu_s": 0.386961,
+      "rss_mio": 26.094
+    },
+    {
+      "mode": "vue",
+      "controle": 31413800480,
+      "cpu_s": 0.381439,
+      "rss_mio": 14.172
+    }
+  ],
+  "medianes": {
+    "copie": {
+      "cpu_s": 0.401188,
+      "rss_mio": 26.094
+    },
+    "vue": {
+      "cpu_s": 0.42005349999999997,
+      "rss_mio": 14.172
+    }
+  }
+}

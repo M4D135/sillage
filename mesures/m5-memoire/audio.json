@@ -1,0 +1,126 @@
+{
+  "2": {
+    "vibe": {
+      "trames": 15360,
+      "canaux_valides": 2,
+      "ordre": [
+        0,
+        1
+      ],
+      "code": 0,
+      "ecarts_par_canal": [
+        0,
+        0
+      ]
+    },
+    "vlc": {
+      "trames": 15360,
+      "canaux_valides": 2,
+      "ordre": [
+        0,
+        1
+      ],
+      "code": 0,
+      "ecarts_par_canal": [
+        0,
+        0
+      ]
+    }
+  },
+  "6": {
+    "vibe": {
+      "trames": 15360,
+      "canaux_valides": 6,
+      "ordre": [
+        0,
+        1,
+        2,
+        3,
+        4,
+        5
+      ],
+      "code": 0,
+      "ecarts_par_canal": [
+        0,
+        0,
+        0,
+        0,
+        0,
+        0
+      ]
+    },
+    "vlc": {
+      "trames": 15360,
+      "canaux_valides": 6,
+      "ordre": [
+        0,
+        1,
+        4,
+        5,
+        2,
+        3
+      ],
+      "code": 0,
+      "ecarts_par_canal": [
+        0,
+        0,
+        0,
+        0,
+        0,
+        0
+      ]
+    }
+  },
+  "8": {
+    "vibe": {
+      "trames": 15360,
+      "canaux_valides": 8,
+      "ordre": [
+        0,
+        1,
+        2,
+        3,
+        4,
+        5,
+        6,
+        7
+      ],
+      "code": 0,
+      "ecarts_par_canal": [
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0
+      ]
+    },
+    "vlc": {
+      "trames": 15360,
+      "canaux_valides": 8,
+      "ordre": [
+        0,
+        1,
+        6,
+        7,
+        4,
+        5,
+        2,
+        3
+      ],
+      "code": 0,
+      "ecarts_par_canal": [
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0
+      ]
+    }
+  }
+}
