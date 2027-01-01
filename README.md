@@ -1,8 +1,8 @@
-# Vibe Lib
+# <img src="player/icon.png" width="36" height="36" alt=""> Vibe Lib
 
 **Vibe Lib** est le moteur vidéo Rust de [Vibe Player](https://github.com/M4D135/vibe-player). Pour l’essayer, lancez **Vibe Player Lite** et choisissez **Lire la démo**. Vous pouvez aussi déposer une vidéo, plusieurs fichiers ou une playlist locale M3U ou M3U8. Le lecteur fonctionne sans compte ni installation de VLC.
 
-[Téléchargements](https://github.com/M4D135/vibe-lib/releases) · [Résultats par machine](#vibe-lib-dans-vibe-player) · [Commandes de Lite](player/README.md) · [Bibliothèque Rust](lecteur/README.md) · [Licences](TIERS.md)
+[Site de téléchargement](https://flux.estrasse.fr/vibe-lib/) · [Toutes les versions](https://github.com/M4D135/vibe-lib/releases) · [Résultats par machine](#vibe-lib-dans-vibe-player) · [Commandes de Lite](player/README.md) · [Bibliothèque Rust](lecteur/README.md) · [Licences](TIERS.md)
 
 ## Télécharger Vibe Lib 0.17.0
 
@@ -25,7 +25,7 @@ Le ZIP de la bibliothèque se compile indépendamment de Lite, sans interface gr
 
 ## Vibe Lib dans Vibe Player
 
-**1ᵉʳ janvier 2027** · [Dock Player 0.3.2](https://github.com/M4D135/vibe-player/releases/tag/v0.3.2) et [Sillage 0.16.1](https://github.com/M4D135/vibe-lib/releases/tag/v0.16.1). Le moteur portait le nom Sillage dans cette version. En mode Automatique, Dock essaie Vibe Lib en premier sur ordinateur. Les utilisateurs qui ont choisi VLC conservent leur réglage. VLC reste disponible pour les formats et fonctions qui nécessitent un relais.
+**1ᵉʳ janvier 2027** · [Vibe Player 0.3.3](https://github.com/M4D135/vibe-player/releases/tag/v0.3.3) et [Vibe Lib 0.17.0](https://github.com/M4D135/vibe-lib/releases/tag/v0.17.0). Le mode Automatique démarre avec Vibe Lib sur ordinateur. Une préférence VLC déjà enregistrée reste valable. VLC reste disponible pour les formats et fonctions qui nécessitent un relais.
 
 **Lire les résultats** · Un écart négatif indique que Vibe Lib utilise moins de temps processeur. Le point vert exige une comparaison des images et des pistes réussie, un temps CPU strictement inférieur et aucune perte des deux côtés. Une égalité, une perte ou une lecture incomplète ne vaut jamais une victoire.
 
@@ -33,62 +33,68 @@ Le ZIP de la bibliothèque se compile indépendamment de Lite, sans interface gr
 
 ### VPS · Linux x64 · 4/4
 
-Ubuntu 24.04 en machine virtuelle KVM, huit processeurs virtuels. Dock 0.3.2 et VLC 3.0.20, décodage logiciel.
+Ubuntu 24.04 en machine virtuelle KVM, huit processeurs virtuels. Vibe Player 0.3.3 et VLC 3.0.20, décodage logiciel.
 
 | Vidéo | CPU Vibe Lib | CPU VLC | Écart CPU | Pertes Vibe Lib / VLC | Verdict |
 | --- | ---: | ---: | ---: | ---: | --- |
-| H.264 1080p | 5,48 s | 7,03 s | −22,0 % | 0 / 0 | 🟢 Vibe Lib |
-| H.264 4K | 22,23 s | 26,51 s | −16,1 % | 0 / 0 | 🟢 Vibe Lib |
-| HEVC 1080p | 6,76 s | 8,20 s | −17,6 % | 0 / 0 | 🟢 Vibe Lib |
-| HEVC 4K | 27,96 s | 30,88 s | −9,4 % | 0 / 0 | 🟢 Vibe Lib |
+| H.264 1080p | 5,43 s | 6,28 s | −13,5 % | 0 / 0 | 🟢 Vibe Lib |
+| H.264 4K | 22,10 s | 24,40 s | −9,4 % | 0 / 0 | 🟢 Vibe Lib |
+| HEVC 1080p | 6,72 s | 7,78 s | −13,7 % | 0 / 0 | 🟢 Vibe Lib |
+| HEVC 4K | 29,71 s | 31,18 s | −4,7 % | 0 / 0 | 🟢 Vibe Lib |
 
-Avec [Dock 0.3.1](https://github.com/M4D135/Dock-Player/releases/tag/v0.3.1), le H.264 4K perdait cinq images côté Sillage. Le HEVC 4K était à égalité. Les résultats du VPS ne prédisent pas ceux de tous les PC Linux.
+Ces mesures concernent le VPS, dont les processeurs sont partagés. Elles ne prédisent pas celles de tous les ordinateurs Linux.
 
 ### Mac M5 · macOS ARM64 · 4/4
 
-Apple Silicon, Dock 0.3.2 et VLCKit 3.0.23. Sillage utilise la puce vidéo.
+Apple Silicon, Vibe Player 0.3.3 et VLCKit 3.0.23. Vibe Lib utilise la puce vidéo.
 
 | Vidéo | CPU Vibe Lib | CPU VLC | Écart CPU | Pertes Vibe Lib / VLC | Verdict |
 | --- | ---: | ---: | ---: | ---: | --- |
-| H.264 1080p | 0,36 s | 1,01 s | −64,2 % | 0 / 0 | 🟢 Vibe Lib |
-| H.264 4K | 0,62 s | 2,75 s | −77,2 % | 0 / 0 | 🟢 Vibe Lib |
-| HEVC 1080p | 0,30 s | 1,05 s | −71,5 % | 0 / 0 | 🟢 Vibe Lib |
-| HEVC 4K | 0,93 s | 2,95 s | −68,5 % | 0 / 0 | 🟢 Vibe Lib |
+| H.264 1080p | 0,43 s | 2,02 s | −78,8 % | 0 / 0 | 🟢 Vibe Lib |
+| H.264 4K | 1,04 s | 3,73 s | −72,0 % | 0 / 0 | 🟢 Vibe Lib |
+| HEVC 1080p | 0,37 s | 1,08 s | −66,0 % | 0 / 0 | 🟢 Vibe Lib |
+| HEVC 4K | 1,07 s | 3,29 s | −67,3 % | 0 / 0 | 🟢 Vibe Lib |
 
-**Sans la puce vidéo**, le passage logiciel supplémentaire de Sillage donne +48,3 %, +70,0 %, +59,5 %, +106,1 % face à la moyenne des deux passages VLC, dans l’ordre du tableau. Ce diagnostic ne force pas VLC à décoder en logiciel. Le [banc autonome avec les deux lecteurs en logiciel](LECTURE-4K.md#série-32) utilise une autre méthode.
+**Diagnostic Mac, décodage logiciel imposé à Vibe Lib seulement** · Un passage par film face à la moyenne des deux passages VLC. Vibe Lib utilise moins de CPU sur le H.264 1080p et davantage sur les trois autres films. Les écarts, dans l’ordre du tableau, sont de −9,9 %, +60,6 %, +40,8 %, +75,2 %. Aucun passage ne perd d’image. Le réglage de VLC reste inchangé.
 
 ### HP · Windows x64 · 4/4
 
-Windows 11, Intel Core Ultra 5 325. Dock 0.3.2 et VLC 3.0.21.
+Windows 11, Intel Core Ultra 5 325. Vibe Player 0.3.3 et VLC 3.0.21.
 
 | Vidéo | CPU Vibe Lib | CPU VLC | Écart CPU | Pertes Vibe Lib / VLC | Verdict |
 | --- | ---: | ---: | ---: | ---: | --- |
-| H.264 1080p | 4,86 s | 5,80 s | −16,2 % | 0 / 0 | 🟢 Vibe Lib |
-| H.264 4K | 20,69 s | 23,39 s | −11,6 % | 0 / 0 | 🟢 Vibe Lib |
-| HEVC 1080p | 4,85 s | 7,15 s | −32,3 % | 0 / 0 | 🟢 Vibe Lib |
-| HEVC 4K | 21,85 s | 26,59 s | −17,9 % | 0 / 0 | 🟢 Vibe Lib |
+| H.264 1080p | 5,35 s | 7,39 s | −27,7 % | 0 / 0 | 🟢 Vibe Lib |
+| H.264 4K | 17,89 s | 23,95 s | −25,3 % | 0 / 0 | 🟢 Vibe Lib |
+| HEVC 1080p | 5,02 s | 6,50 s | −22,8 % | 0 / 0 | 🟢 Vibe Lib |
+| HEVC 4K | 19,42 s | 25,53 s | −23,9 % | 0 / 0 | 🟢 Vibe Lib |
 
-[Mesures de la version 0.3.1](HISTORIQUE.md#bibliothèque-sillage-dans-dock-player)
+Les vidéos du banc sont muettes. Les six contrôles de passage au moteur VLC sont exécutés séparément.
 
 <!-- fin-duels-dock -->
 
 ### Méthode
 
-Les deux moteurs lisent les mêmes extraits muets de huit secondes à 25 images/s. Le banc de Dock mesure 175 images par passage, de la dixième à la 185ᵉ, conversion pour l’interface comprise. Les colonnes CPU additionnent les temps affichés des deux passages de chaque moteur, dans l’ordre Vibe Lib, VLC, VLC puis Vibe Lib. Le banc calcule l’écart avant arrondi. Les pertes sont celles signalées par chaque moteur pendant ces passages. Les résultats dépendent du matériel et de sa charge.
+Les deux moteurs lisent les mêmes extraits muets de huit secondes à 25 images/s. Le banc de Vibe Player mesure 175 images par passage, de la dixième à la 185ᵉ, conversion pour l’interface comprise. Les colonnes CPU additionnent les temps affichés des deux passages de chaque moteur, dans l’ordre Vibe Lib, VLC, VLC puis Vibe Lib. Le banc calcule l’écart avant arrondi. Les pertes sont celles signalées par chaque moteur pendant ces passages. Les résultats dépendent du matériel et de sa charge.
 
-Pour reproduire un duel, lancer `dock-iptv --verify-engines film.mp4` avec le programme de Dock adapté au système. Pour vérifier les tableaux, lancer `python3 -B tools/duels-dock.py --check` à la racine de Vibe Lib.
+Pour reproduire un duel, lancer `dock-iptv --verify-engines film.mp4` avec le programme de Vibe Player adapté au système. Pour vérifier les tableaux, lancer `python3 -B tools/duels-dock.py --check` à la racine de Vibe Lib.
 
-[Mesures et empreintes des programmes](mesures/duels-dock.json) · [Contrôles de Dock](https://github.com/M4D135/vibe-player/actions/runs/53142488386)
+[Mesures et empreintes des programmes](mesures/duels-dock.json) · [Contrôles de Vibe Player](https://github.com/M4D135/vibe-player/actions/runs/53148181981)
 
 ## Mémoire du lecteur
 
-Sur le VPS Linux x64, le passage de neuf à quatre images en attente pour le H.264 4K réduit le pic de mémoire résidente de **415,7 à 355,6 Mio** dans une sonde isolée de la bibliothèque, soit 14,5 %. Le fichier de 200 images est lu en entier sans perte dans les deux cas. Il s’agit du pic du processus de test, conversion RGBA comprise. Les duels ci-dessus portent sur la version de Dock publiée avec Vibe Lib 0.16.1.
+**Vibe Player Lite sur le VPS** · La fenêtre de 900 × 552 sous X11 sur écran virtuel atteint 10,5 Mio à l’accueil. Les pics de mémoire résidente du processus, en ouvrant chaque film séparément, atteignent 122 Mio en H.264 1080p, 331 Mio en H.264 4K, 123 Mio en HEVC 1080p et 498 Mio en HEVC 4K. Chaque vidéo a été suivie du démarrage automatique du titre suivant. Ces relevés du lecteur léger sont distincts des duels du lecteur complet.
+
+Sur le VPS Linux x64, le passage de neuf à quatre images en attente pour le H.264 4K réduit le pic de mémoire résidente de **415,7 à 355,6 Mio** dans une sonde isolée de la bibliothèque, soit 14,5 %. Le fichier de 200 images est lu en entier sans perte dans les deux cas. Il s’agit du pic du processus de test, conversion RGBA comprise.
 
 Le HEVC 4K conserve onze places. À six places, un second essai a perdu 12 images sur 200. Pour limiter la mémoire d’affichage de Lite, la conversion vers la fenêtre traite deux lignes à la fois, sans réserver une seconde image RVB 4K complète.
 
-## Lecteur autonome
+## Vérifications
 
-Le [lecteur 0.16.1](https://github.com/M4D135/vibe-lib/releases/tag/v0.16.1) a réussi les [20 contrôles hors ligne](https://github.com/M4D135/vibe-lib/actions/runs/53142302874) des quatre archives, cinq par système. Les mires couvrent H.264, HEVC, HLS et DASH. Ces contrôles vérifient la lecture et les empreintes des médias. Les tableaux ci-dessus mesurent la bibliothèque utilisée dans Dock.
+Les [quatre tâches de CI](https://github.com/M4D135/vibe-lib/actions/runs/53147099386) testent le moteur, le lecteur Lite et sa playlist, puis extraient chaque paquet. Les cinq contrôles des outils couvrent H.264, HEVC, HLS et DASH. Lite teste son clip, la pause, la navigation et le dessin sans écran. Son accueil animé s’arrête quand la fenêtre perd le focus ou qu’un média est ouvert.
+
+Sur le Mac M5, les [corpus des deux décodeurs](codecs/ORIGINES.md) ont permis de lancer aussi les tests longs écartés en CI. Les 303 tests H.264, 282 tests HEVC et 7 tests matériels ont réussi. En autorisant la puce et son repli logiciel, le lecteur restitue les mêmes 2 559 images que le décodeur Rust sur 99 flux. Le banc a laissé 117 autres flux au décodeur Rust et écarté quatre flux illisibles ou sans ordre certain.
+
+[Mesures de Dock Player 0.3.2 avec Sillage 0.16.1](https://github.com/M4D135/vibe-lib/blob/v0.17.0/mesures/duels-dock.json)
 
 ## Historique et autres matériels
 

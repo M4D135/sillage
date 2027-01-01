@@ -2,6 +2,10 @@
 
 Un lecteur de vidéos et de listes locales fourni avec le moteur Vibe Lib. Pas de compte, de catalogue, de serveur ni de dépendance à VLC. La playlist n’est pas enregistrée à la fermeture.
 
+[Télécharger Vibe Player Lite](https://flux.estrasse.fr/vibe-lib/) · [Voir les mesures par machine](../README.md#vibe-lib-dans-vibe-player)
+
+![Accueil de Vibe Player Lite avec le logo lecture et la double commande pour ouvrir une vidéo ou lire la démo](accueil.png)
+
 ## Démarrer
 
 Extraire le ZIP. Sur macOS Apple Silicon, ouvrir **Vibe Player Lite.app** (signature locale, sans notarisation). Sur Windows x64, lancer **Vibe Player Lite.exe**. Sous Linux x64 ou ARM64, lancer **vibe-player-lite** dans une session X11 ou XWayland. Le sélecteur Linux utilise Zenity ou KDialog. Le glisser-déposer et le lancement avec des chemins de fichiers restent disponibles sans ces outils.

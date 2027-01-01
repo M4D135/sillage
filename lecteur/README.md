@@ -6,7 +6,7 @@
 use vibe_lib::{LocalFile, Player, Settings, Source, State};
 use std::sync::Arc;
 
-let source = Source::File(Arc::new(LocalFile("film.mkv".into())));
+let source = Source::File(Arc::new(LocalFile("film.mkv")));
 let player = Player::open(source, Settings::default(), || { /* demander un dessin */ })?;
 // À chaque dessin
 if let Some(picture) = player.picture() {

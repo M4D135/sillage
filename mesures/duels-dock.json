@@ -1,10 +1,10 @@
 {
   "date": "2027-01-01",
   "ordre": [
-    "Sillage",
+    "Vibe Lib",
     "VLC",
     "VLC",
-    "Sillage"
+    "Vibe Lib"
   ],
   "images_par_passage": 175,
   "films_sha256": {
@@ -13,22 +13,22 @@
     "265-1080": "3bede03cffda3c6842800a4478b9485f130f5c2a17a90a6822ad6cf55527403c",
     "265-2160": "334d757db76218ace63ca162ff76b7e484264f8c667ceb5b083d72089039272f"
   },
-  "dock": "e931d211a630a165a546b132c68bf8ba3ace5aba",
-  "sillage": "4a51de58ec63c5921054beadc5cfed5994f54674",
+  "dock": "fa35f5f1b8cc4b152aad3bd8c918d6356a50a9c6",
+  "sillage": "67642146a1a9baf51c71e8f2d53e413daa7b0987",
   "machines": [
     {
       "nom": "VPS · Linux x64",
-      "conditions": "Ubuntu 24.04 en machine virtuelle KVM, huit processeurs virtuels. Dock 0.3.2 et VLC 3.0.20, décodage logiciel.",
-      "dock": "e931d211a630a165a546b132c68bf8ba3ace5aba",
-      "archive_sha256": "54e6400be17bbd42994ff58908c43b74338c6de78eb3624a1ee2c49cb0f9b045",
-      "exe_sha256": "1b6bc2207a317d9eee3ec62b8addf74f8f5bff04ec2f658133fb37eff25f8e67",
+      "conditions": "Ubuntu 24.04 en machine virtuelle KVM, huit processeurs virtuels. Vibe Player 0.3.3 et VLC 3.0.20, décodage logiciel.",
+      "dock": "fa35f5f1b8cc4b152aad3bd8c918d6356a50a9c6",
+      "archive_sha256": "41ea9eeb862a1bea34c985d90d2f0a7b14d1e5e6fae5300d5eba1d5383247ebe",
+      "exe_sha256": "f142808c7803977fd7c354d7a069433245682cd73ecc3095da867951ee5275b4",
       "films": {
         "264-1080": {
           "cpu_s": [
-            2.75,
-            3.46,
-            3.57,
-            2.73
+            2.69,
+            3.21,
+            3.07,
+            2.74
           ],
           "pertes": [
             0,
@@ -36,44 +36,14 @@
             0,
             0
           ],
-          "ecart_pct": -22.0
+          "ecart_pct": -13.5
         },
         "264-2160": {
           "cpu_s": [
-            10.56,
-            13.13,
-            13.38,
-            11.67
-          ],
-          "pertes": [
-            0,
-            0,
-            0,
-            0
-          ],
-          "ecart_pct": -16.1
-        },
-        "265-1080": {
-          "cpu_s": [
-            3.59,
-            4.32,
-            3.88,
-            3.17
-          ],
-          "pertes": [
-            0,
-            0,
-            0,
-            0
-          ],
-          "ecart_pct": -17.6
-        },
-        "265-2160": {
-          "cpu_s": [
-            14.44,
-            15.14,
-            15.74,
-            13.52
+            10.79,
+            12.17,
+            12.23,
+            11.31
           ],
           "pertes": [
             0,
@@ -82,23 +52,53 @@
             0
           ],
           "ecart_pct": -9.4
+        },
+        "265-1080": {
+          "cpu_s": [
+            3.11,
+            3.83,
+            3.95,
+            3.61
+          ],
+          "pertes": [
+            0,
+            0,
+            0,
+            0
+          ],
+          "ecart_pct": -13.7
+        },
+        "265-2160": {
+          "cpu_s": [
+            15.09,
+            16.04,
+            15.14,
+            14.62
+          ],
+          "pertes": [
+            0,
+            0,
+            0,
+            0
+          ],
+          "ecart_pct": -4.7
         }
       },
-      "complement": "Avec [Dock 0.3.1](https://github.com/M4D135/Dock-Player/releases/tag/v0.3.1), le H.264 4K perdait cinq images côté Sillage. Le HEVC 4K était à égalité. Les résultats du VPS ne prédisent pas ceux de tous les PC Linux."
+      "complement": "Ces mesures concernent le VPS, dont les processeurs sont partagés. Elles ne prédisent pas celles de tous les ordinateurs Linux."
     },
     {
       "nom": "Mac M5 · macOS ARM64",
-      "conditions": "Apple Silicon, Dock 0.3.2 et VLCKit 3.0.23. Sillage utilise la puce vidéo.",
-      "dock": "e931d211a630a165a546b132c68bf8ba3ace5aba",
-      "archive_sha256": "cd1a354a5ba57763ec1208f43b6c010c238113f731fb924c9f3de87f0f322b1e",
-      "exe_sha256": "892620e685f2c43c140c96eb8b6dde4fb3aa78757e9b4adaf0d94e057415ee56",
+      "conditions": "Apple Silicon, Vibe Player 0.3.3 et VLCKit 3.0.23. Vibe Lib utilise la puce vidéo.",
+      "dock": "fa35f5f1b8cc4b152aad3bd8c918d6356a50a9c6",
+      "archive_sha256": "8b784249226b701c632a124c25c3222370e4ca701a4a149cc492fe5dcbacfe57",
+      "exe_sha256": "3b2368b87145579d61a29b13f78b57b222b3b3be76d6c4fceb186da9d56b0762",
       "films": {
         "264-1080": {
           "cpu_s": [
-            0.14,
-            0.55,
-            0.46,
-            0.22
+            0.22,
+            0.85,
+            1.17,
+            0.21
           ],
           "pertes": [
             0,
@@ -106,19 +106,19 @@
             0,
             0
           ],
-          "ecart_pct": -64.2,
-          "sillage_logiciel": {
-            "cpu_s": 0.75,
+          "ecart_pct": -78.8,
+          "vibe_lib_logiciel": {
+            "cpu_s": 0.91,
             "pertes": 0,
-            "ecart_pct": 48.3
+            "ecart_pct": -9.9
           }
         },
         "264-2160": {
           "cpu_s": [
-            0.3,
-            1.34,
-            1.41,
-            0.32
+            0.65,
+            2.11,
+            1.62,
+            0.39
           ],
           "pertes": [
             0,
@@ -126,19 +126,19 @@
             0,
             0
           ],
-          "ecart_pct": -77.2,
-          "sillage_logiciel": {
-            "cpu_s": 2.34,
+          "ecart_pct": -72.0,
+          "vibe_lib_logiciel": {
+            "cpu_s": 2.99,
             "pertes": 0,
-            "ecart_pct": 70.0
+            "ecart_pct": 60.6
           }
         },
         "265-1080": {
           "cpu_s": [
-            0.14,
-            0.53,
-            0.52,
-            0.16
+            0.12,
+            0.57,
+            0.51,
+            0.25
           ],
           "pertes": [
             0,
@@ -146,19 +146,19 @@
             0,
             0
           ],
-          "ecart_pct": -71.5,
-          "sillage_logiciel": {
-            "cpu_s": 0.83,
+          "ecart_pct": -66.0,
+          "vibe_lib_logiciel": {
+            "cpu_s": 0.76,
             "pertes": 0,
-            "ecart_pct": 59.5
+            "ecart_pct": 40.8
           }
         },
         "265-2160": {
           "cpu_s": [
-            0.5,
-            1.29,
-            1.66,
-            0.43
+            0.43,
+            1.62,
+            1.67,
+            0.64
           ],
           "pertes": [
             0,
@@ -166,29 +166,29 @@
             0,
             0
           ],
-          "ecart_pct": -68.5,
-          "sillage_logiciel": {
-            "cpu_s": 3.04,
+          "ecart_pct": -67.3,
+          "vibe_lib_logiciel": {
+            "cpu_s": 2.88,
             "pertes": 0,
-            "ecart_pct": 106.1
+            "ecart_pct": 75.2
           }
         }
       },
-      "complement": "**Sans la puce vidéo**, le passage logiciel supplémentaire de Sillage donne +48,3 %, +70,0 %, +59,5 %, +106,1 % face à la moyenne des deux passages VLC, dans l’ordre du tableau. Ce diagnostic ne force pas VLC à décoder en logiciel. Le [banc autonome avec les deux lecteurs en logiciel](LECTURE-4K.md#série-32) utilise une autre méthode."
+      "complement": "**Diagnostic Mac, décodage logiciel imposé à Vibe Lib seulement** · Un passage par film face à la moyenne des deux passages VLC. Vibe Lib utilise moins de CPU sur le H.264 1080p et davantage sur les trois autres films. Les écarts, dans l’ordre du tableau, sont de −9,9 %, +60,6 %, +40,8 %, +75,2 %. Aucun passage ne perd d’image. Le réglage de VLC reste inchangé."
     },
     {
       "nom": "HP · Windows x64",
-      "conditions": "Windows 11, Intel Core Ultra 5 325. Dock 0.3.2 et VLC 3.0.21.",
-      "dock": "e931d211a630a165a546b132c68bf8ba3ace5aba",
-      "archive_sha256": "f6a280f3a7401f506b56d58ff25703e6311773f613ec709b74df6c847256e07f",
-      "exe_sha256": "75da05029c5efa3dd90f273029c15637f2fdccce19851086c71e646402d489e5",
+      "conditions": "Windows 11, Intel Core Ultra 5 325. Vibe Player 0.3.3 et VLC 3.0.21.",
+      "dock": "fa35f5f1b8cc4b152aad3bd8c918d6356a50a9c6",
+      "archive_sha256": "7db2cf868d50a635e540e0e92f0645c3c93cf0f811b5464b57c219457ebbfc4c",
+      "exe_sha256": "4575a130e16a1d655665a28182ced07a01646241415a38e1b2863994f1a080bd",
       "films": {
         "264-1080": {
           "cpu_s": [
-            2.7,
-            2.52,
-            3.28,
-            2.16
+            2.58,
+            3.97,
+            3.42,
+            2.77
           ],
           "pertes": [
             0,
@@ -196,14 +196,14 @@
             0,
             0
           ],
-          "ecart_pct": -16.2
+          "ecart_pct": -27.7
         },
         "264-2160": {
           "cpu_s": [
-            10.52,
-            12.0,
-            11.39,
-            10.17
+            9.0,
+            12.22,
+            11.73,
+            8.89
           ],
           "pertes": [
             0,
@@ -211,14 +211,14 @@
             0,
             0
           ],
-          "ecart_pct": -11.6
+          "ecart_pct": -25.3
         },
         "265-1080": {
           "cpu_s": [
-            2.33,
-            3.48,
-            3.67,
-            2.52
+            2.61,
+            3.14,
+            3.36,
+            2.41
           ],
           "pertes": [
             0,
@@ -226,14 +226,14 @@
             0,
             0
           ],
-          "ecart_pct": -32.3
+          "ecart_pct": -22.8
         },
         "265-2160": {
           "cpu_s": [
-            10.8,
-            12.92,
-            13.67,
-            11.05
+            10.03,
+            12.89,
+            12.64,
+            9.39
           ],
           "pertes": [
             0,
@@ -241,10 +241,10 @@
             0,
             0
           ],
-          "ecart_pct": -17.9
+          "ecart_pct": -23.9
         }
       },
-      "complement": "[Mesures de la version 0.3.1](HISTORIQUE.md#bibliothèque-sillage-dans-dock-player)"
+      "complement": "Les vidéos du banc sont muettes. Les six contrôles de passage au moteur VLC sont exécutés séparément."
     }
   ],
   "reference_linux": {
@@ -398,5 +398,31 @@
         }
       }
     }
-  }
+  },
+  "mémoire_lite_Kio": {
+    "idle": 10768,
+    "264-1080": 125004,
+    "264-2160": 338704,
+    "265-1080": 126100,
+    "265-2160": 510188
+  },
+  "mémoire_lite_archive_sha256": "31d6d53b1584d70fd70861434710f3ad9425efe06de9448535e469fc2208f25e",
+  "contrôles_mac": {
+    "plateforme": "Mac M5",
+    "révision": "67642146a1a9baf51c71e8f2d53e413daa7b0987",
+    "tests": {
+      "AVC": 303,
+      "HEVC": 282,
+      "VideoToolbox": 7,
+      "golden_corpus_digests": "ok"
+    },
+    "flux_comparés": 99,
+    "images_comparées": 2559,
+    "flux_sans_accès_matériel": 1,
+    "flux_laissés_au_décodeur_Rust": 117,
+    "flux_sans_ordre_certain_ou_illisibles": 4
+  },
+  "référence_précédente": "https://github.com/M4D135/vibe-lib/blob/v0.17.0/mesures/duels-dock.json",
+  "vibe_player": "fa35f5f1b8cc4b152aad3bd8c918d6356a50a9c6",
+  "vibe_lib": "67642146a1a9baf51c71e8f2d53e413daa7b0987"
 }
