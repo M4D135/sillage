@@ -1,4 +1,4 @@
-//! Décodage par la puce vidéo du Mac, à travers VideoToolbox.
+//! Décodage par la puce vidéo du Mac ou de l’Apple TV, à travers VideoToolbox.
 //!
 //! Chaque appel rend son image avant de revenir. Les images restent dans la
 //! mémoire du système et sont lues sur place. Au premier refus ou à la première
@@ -205,6 +205,10 @@ impl<'a> Plane<'a> {
 }
 
 impl Buffer {
+    pub(crate) fn pixel_buffer(&self) -> *const c_void {
+        self.0.0
+    }
+
     /// Prête la luminance et les chrominances d’une image de `w` sur `h`.
     pub fn read<T>(
         &self,
@@ -301,14 +305,16 @@ impl Drop for Session {
     }
 }
 
+/// Le système annonce le codec. La session valide ensuite le profil et les dimensions.
+pub(crate) fn available(hevc: bool) -> bool {
+    let codec = u32::from_be_bytes(*if hevc { b"hvc1" } else { b"avc1" });
+    // SAFETY: simple question au système.
+    unsafe { VTIsHardwareDecodeSupported(codec) != 0 }
+}
+
 impl Session {
     fn new(hevc: bool, sets: &[Vec<u8>], shape: Shape, full: bool) -> Result<Self> {
-        let codec = u32::from_be_bytes(*if hevc { b"hvc1" } else { b"avc1" });
-        // SAFETY: simple question au système.
-        ensure!(
-            unsafe { VTIsHardwareDecodeSupported(codec) } != 0,
-            "Pas de puce vidéo pour ce codec"
-        );
+        ensure!(available(hevc), "Pas de puce vidéo pour ce codec");
         let pointers: Vec<_> = sets.iter().map(|s| s.as_ptr()).collect();
         let sizes: Vec<_> = sets.iter().map(Vec::len).collect();
         let mut format = null();

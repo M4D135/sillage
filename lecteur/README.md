@@ -53,19 +53,20 @@ Un direct est refusé dès sa table si ses pistes ne conviennent pas, et dès so
 
 ## Fichiers 4K et mémoire
 
-Sur Mac, les images de la puce vidéo arrivent directement dans la file du lecteur. Elle conserve deux images matérielles prêtes, en plus de celle du canal de décodage. Sur tous les systèmes, la file conserve au plus deux images prêtes à partir de 3 840 × 2 160 pixels et trois en logiciel en dessous de ce seuil. Pour les fichiers sans piste audio, la deuxième image permet de régler la cadence en tenant compte du temps déjà passé à afficher la première. En HEVC Main 10, Vibe Lib conserve les références à 10 bits en logiciel puis arrondit les échantillons vers sa sortie 8 bits. Ce chemin ne réalise pas de conversion HDR vers SDR.
+Sur Mac et Apple TV, les images de la puce vidéo arrivent directement dans la file du lecteur. Elle conserve deux images matérielles prêtes, en plus de celle du canal de décodage. Sur tous les systèmes, la file conserve au plus deux images prêtes à partir de 1 920 × 1 080 pixels et trois en logiciel en dessous de ce seuil. Pour les fichiers sans piste audio, la deuxième image permet de régler la cadence en tenant compte du temps déjà passé à afficher la première. En HEVC Main 10, Vibe Lib conserve les références à 10 bits en logiciel puis arrondit les échantillons vers sa sortie 8 bits. Ce chemin ne réalise pas de conversion HDR vers SDR.
 
 Sur Windows x64 et Linux x64, un fichier HEVC de 3 840 × 2 160 peut occuper trois fils de décodage, dans la limite des cœurs disponibles. En H.264 à cette résolution, la limite est de trois fils sous Linux x64 et de cinq sous Windows x64. En H.264, la file accepte quatre images sous Linux x64 et neuf sous Windows x64. En HEVC, elle en accepte onze sur les deux plateformes. Elle partage ses places avec le premier lot. Les flux en direct, les fragments et les fichiers HD conservent leurs réglages.
 
 La fonction Cargo optionnelle `reserve` active la réserve de Vibe Lib sous Windows et Linux. Elle choisit l’allocateur Rust du programme entier. Le lecteur garde jusqu’à 256 Mio de blocs réutilisables pendant la lecture et les libère à la fin de la dernière session. Laisser cette fonction désactivée si l’application fournit son propre allocateur.
 
-## Puce vidéo du Mac
+## Décodage matériel sur Mac et Apple TV
 
-Sur macOS, la puce vidéo décode les flux H.264 et HEVC qu’elle accepte. `Settings { hardware: false, .. }` garde le décodeur Rust, qui sert aussi sur les autres systèmes.
+Sur macOS et tvOS 17 ou ultérieur, VideoToolbox prend en charge les flux H.264 et HEVC compatibles avec la puce. Le profil, la profondeur des couleurs et la définition peuvent imposer un repli. Le HEVC 10 bits reste en logiciel pour préserver les arrondis. `Settings { hardware: false, .. }` garde le décodeur Rust, qui sert aussi sur les autres systèmes.
 
-- Les images sont les mêmes, au bit près. Les essais comparent les deux décodeurs sur les flux du dépôt, à chaque point de départ.
+- Pour vérifier la couleur, les modes `check-auto` et `check-cpu` du banc `chambre` calculent une empreinte RGBA par image, hors chronométrage. Les modes `auto` et `rgba` mesurent les échéances avec et sans accélération.
+- Sur Apple, `Picture::apple_pixel_buffer()` prête la surface à Core Image sans conversion RGBA. La référence reste valide pendant la vie de l’image. Pour la conserver plus longtemps, le client doit la retenir.
 - Si la puce refuse un flux ou s’arrête en cours de lecture, le décodeur Rust reprend au dernier point d’entrée. Aucune image ne manque ni ne se répète.
-- `Stats::hardware` et `Picture::from_hardware` indiquent qui a décodé.
+- `Stats::hardware` et `Picture::from_hardware` indiquent qui a décodé. Le compteur `hardware_frames` du banc indique combien d’images proviennent réellement de la puce. La valeur `hardware_available` concerne le codec, sans garantie pour un fichier donné.
 
 ## Source de l’application
 

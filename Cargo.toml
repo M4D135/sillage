@@ -23,7 +23,7 @@ cadence = []
 network = ["dep:ureq"]
 # Réserve de blocs vidéo. Remplace l’allocateur du programme sur Linux et Windows.
 reserve = []
-# Décodage par la puce vidéo du Mac, au choix de l’application.
+# Décodage par la puce vidéo du Mac ou de l’Apple TV, au choix de l’application.
 materiel = []
 
 [dependencies]

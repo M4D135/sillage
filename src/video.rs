@@ -316,7 +316,7 @@ pub struct Picture {
     u: Vec<u8>,
     v: Vec<u8>,
     /// Image gardée par le système. Les trois plans sont alors vides.
-    #[cfg(all(feature = "materiel", target_os = "macos"))]
+    #[cfg(all(feature = "materiel", any(target_os = "macos", target_os = "tvos")))]
     chip: Option<crate::hardware::Buffer>,
 }
 // Compare 64×2 pixels at a time, transfer only the changed 16×2 groups.
@@ -661,13 +661,13 @@ impl Picture {
             y,
             u,
             v,
-            #[cfg(all(feature = "materiel", target_os = "macos"))]
+            #[cfg(all(feature = "materiel", any(target_os = "macos", target_os = "tvos")))]
             chip: None,
         }
     }
 
     /// Image que le système garde dans sa mémoire.
-    #[cfg(all(feature = "materiel", target_os = "macos"))]
+    #[cfg(all(feature = "materiel", any(target_os = "macos", target_os = "tvos")))]
     pub(crate) fn from_chip(
         pts: i64,
         width: usize,
@@ -686,9 +686,17 @@ impl Picture {
         }
     }
 
+    /// CVPixelBufferRef en lecture seule, sans transfert de propriété.
+    /// La référence est valide tant que cette image est vivante. Un client
+    /// qui la garde doit la retenir. Aucune adresse pour une image logicielle.
+    #[cfg(all(feature = "materiel", any(target_os = "macos", target_os = "tvos")))]
+    pub fn apple_pixel_buffer(&self) -> Option<*const std::ffi::c_void> {
+        self.chip.as_ref().map(crate::hardware::Buffer::pixel_buffer)
+    }
+
     /// Vrai si l’image vient de la puce vidéo.
     pub fn from_hardware(&self) -> bool {
-        #[cfg(all(feature = "materiel", target_os = "macos"))]
+        #[cfg(all(feature = "materiel", any(target_os = "macos", target_os = "tvos")))]
         if self.chip.is_some() {
             return true;
         }
@@ -808,7 +816,7 @@ impl Picture {
             }
         };
         let cw = w.div_ceil(2);
-        #[cfg(all(feature = "materiel", target_os = "macos"))]
+        #[cfg(all(feature = "materiel", any(target_os = "macos", target_os = "tvos")))]
         if let Some(image) = &self.chip {
             return image.read(w, h, |luma, chroma| {
                 for y in (0..h).step_by(2) {
@@ -839,7 +847,7 @@ impl Picture {
     /// Remplit une texture, quatre octets R, V, B et 255 par pixel. `out`
     /// couvre toute l’image, sans remplissage entre les lignes.
     pub fn write_rgba(&self, out: &mut [u32]) -> Result<()> {
-        #[cfg(all(feature = "materiel", target_os = "macos"))]
+        #[cfg(all(feature = "materiel", any(target_os = "macos", target_os = "tvos")))]
         if let Some(image) = &self.chip {
             let (w, h) = (self.width, self.height);
             ensure!(out.len() == w * h, "Texture de taille différente");
@@ -1212,7 +1220,7 @@ pub(crate) enum Video {
     Visual(Box<crate::autonome::Visual>),
     Avc(AvcDecoder, usize, Option<usize>),
     Hevc(Box<H265Decoder>, usize, VecDeque<i64>, Option<i64>),
-    #[cfg(all(feature = "materiel", target_os = "macos"))]
+    #[cfg(all(feature = "materiel", any(target_os = "macos", target_os = "tvos")))]
     Chip(Box<crate::hardware::Chip>),
 }
 
@@ -1235,7 +1243,7 @@ impl Video {
         match self {
             Self::Mpeg2(_) | Self::Visual(_) => 0,
             Self::Avc(_, width, _) | Self::Hevc(_, width, ..) => *width,
-            #[cfg(all(feature = "materiel", target_os = "macos"))]
+            #[cfg(all(feature = "materiel", any(target_os = "macos", target_os = "tvos")))]
             Self::Chip(chip) => chip.prefix(),
         }
     }
@@ -1244,7 +1252,7 @@ impl Video {
         match self {
             Self::Mpeg2(_) | Self::Visual(_) | Self::Avc(..) => false,
             Self::Hevc(..) => true,
-            #[cfg(all(feature = "materiel", target_os = "macos"))]
+            #[cfg(all(feature = "materiel", any(target_os = "macos", target_os = "tvos")))]
             Self::Chip(chip) => chip.hevc(),
         }
     }
@@ -1253,7 +1261,7 @@ impl Video {
     pub fn on_chip(&self) -> bool {
         match self {
             Self::Mpeg2(_) | Self::Visual(_) | Self::Avc(..) | Self::Hevc(..) => false,
-            #[cfg(all(feature = "materiel", target_os = "macos"))]
+            #[cfg(all(feature = "materiel", any(target_os = "macos", target_os = "tvos")))]
             Self::Chip(chip) => chip.active(),
         }
     }
@@ -1263,7 +1271,7 @@ impl Video {
             Self::Avc(_, _, depth) => depth.unwrap_or(16),
             // La file de sortie HEVC assure déjà le réordonnancement du SPS.
             Self::Mpeg2(_) | Self::Visual(_) | Self::Hevc(..) => 0,
-            #[cfg(all(feature = "materiel", target_os = "macos"))]
+            #[cfg(all(feature = "materiel", any(target_os = "macos", target_os = "tvos")))]
             Self::Chip(chip) => chip.hold(),
         }
     }
@@ -1330,7 +1338,7 @@ impl Video {
         data: Vec<u8>,
         promote: &mut Option<usize>,
     ) -> Result<Vec<Picture>> {
-        #[cfg(all(feature = "materiel", target_os = "macos"))]
+        #[cfg(all(feature = "materiel", any(target_os = "macos", target_os = "tvos")))]
         if let Self::Chip(chip) = self {
             return chip.push(pts, data);
         }
@@ -1346,7 +1354,7 @@ impl Video {
         ensure!(!data.is_empty(), "Paquet vidéo vide");
         let mut out = Vec::new();
         match self {
-            #[cfg(all(feature = "materiel", target_os = "macos"))]
+            #[cfg(all(feature = "materiel", any(target_os = "macos", target_os = "tvos")))]
             Self::Chip(chip) => return chip.push(pts, data.to_vec()),
             Self::Visual(decoder) => {
                 let frame = decoder.decode(data).map_err(anyhow::Error::msg)?;
@@ -1453,7 +1461,7 @@ impl Video {
 
     pub fn finish(&mut self) -> Result<Vec<Picture>> {
         match self {
-            #[cfg(all(feature = "materiel", target_os = "macos"))]
+            #[cfg(all(feature = "materiel", any(target_os = "macos", target_os = "tvos")))]
             Self::Chip(chip) => chip.finish(),
             Self::Mpeg2(_) | Self::Visual(_) => Ok(Vec::new()),
             Self::Avc(d, _, _) => d.finish(),

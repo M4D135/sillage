@@ -582,7 +582,7 @@ impl Feed {
             cancel: Default::default(),
             full_range: Default::default(),
             hardware: false,
-            #[cfg(all(feature = "materiel", target_os = "macos"))]
+            #[cfg(all(feature = "materiel", any(target_os = "macos", target_os = "tvos")))]
             chip: None,
         }
     }

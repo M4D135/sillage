@@ -77,7 +77,7 @@ pub struct Settings {
     pub patience: Duration,
     /// N’ouvre aucune sortie sonore. L’horloge du système la remplace.
     pub silent: bool,
-    /// Décode avec la puce vidéo d’un Mac quand elle accepte la vidéo. Le
+    /// Décode avec la puce vidéo du Mac ou de l’Apple TV quand elle accepte la vidéo. Le
     /// décodeur Rust prend sinon sa place, images identiques.
     pub hardware: bool,
 }

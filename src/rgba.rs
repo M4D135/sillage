@@ -6,7 +6,10 @@
 pub(crate) enum Chroma<'a> {
     Planes(&'a [u8], &'a [u8]),
     /// Les deux valeurs de chaque point se suivent.
-    #[cfg_attr(not(all(feature = "materiel", target_os = "macos")), allow(dead_code))]
+    #[cfg_attr(
+        not(all(feature = "materiel", any(target_os = "macos", target_os = "tvos"))),
+        allow(dead_code)
+    )]
     Mixed(&'a [u8]),
 }
 

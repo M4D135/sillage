@@ -12,7 +12,7 @@ mod webvtt;
 pub use subtitles::Subtitles;
 mod dash;
 mod fragment;
-#[cfg(all(feature = "materiel", target_os = "macos"))]
+#[cfg(all(feature = "materiel", any(target_os = "macos", target_os = "tvos")))]
 mod hardware;
 mod hls;
 #[cfg(any(test, all(feature = "reserve", any(target_os = "linux", windows))))]
@@ -711,11 +711,11 @@ pub struct Input {
     /// Levé en mode strict pour une vidéo en pleine échelle.
     full_range: Arc<AtomicBool>,
     /// Confie [`Input::pictures`] à la puce vidéo si elle accepte la piste.
-    /// Le décodeur Rust prend la suite à la première erreur. Demande un Mac et
-    /// l’option de compilation `materiel`.
+    /// Le décodeur Rust prend la suite à la première erreur.
+    /// Disponible sous macOS ou tvOS avec l’option `materiel`.
     pub hardware: bool,
     /// Décodeur déjà ouvert sur la puce.
-    #[cfg(all(feature = "materiel", target_os = "macos"))]
+    #[cfg(all(feature = "materiel", any(target_os = "macos", target_os = "tvos")))]
     chip: Option<Video>,
 }
 
@@ -759,7 +759,10 @@ impl Input {
                     cancel: Default::default(),
                     full_range: Default::default(),
                     hardware: false,
-                    #[cfg(all(feature = "materiel", target_os = "macos"))]
+                    #[cfg(all(
+                        feature = "materiel",
+                        any(target_os = "macos", target_os = "tvos")
+                    ))]
                     chip: None,
                 }));
             }
@@ -857,7 +860,7 @@ impl Input {
             cancel: Default::default(),
             full_range: Default::default(),
             hardware: false,
-            #[cfg(all(feature = "materiel", target_os = "macos"))]
+            #[cfg(all(feature = "materiel", any(target_os = "macos", target_os = "tvos")))]
             chip: None,
         }))
     }
@@ -1124,8 +1127,21 @@ impl Input {
         config.map_or(Ok(Default::default()), |c| video::admit_config(hevc, c))
     }
 
+    /// Le système annonce un décodeur matériel pour le codec de cette piste.
+    /// La résolution et le profil peuvent encore imposer le décodeur Rust.
+    /// Utiliser `Picture::from_hardware` pour connaître le chemin réellement pris.
+    pub fn hardware_available(&self) -> bool {
+        #[cfg(all(feature = "materiel", any(target_os = "macos", target_os = "tvos")))]
+        {
+            self.video_config()
+                .is_ok_and(|(hevc, _)| hardware::available(hevc))
+        }
+        #[cfg(not(all(feature = "materiel", any(target_os = "macos", target_os = "tvos"))))]
+        false
+    }
+
     /// Décodeur de la puce, si elle accepte la piste.
-    #[cfg(all(feature = "materiel", target_os = "macos"))]
+    #[cfg(all(feature = "materiel", any(target_os = "macos", target_os = "tvos")))]
     fn open_chip(&self) -> Option<Video> {
         let (hevc, config) = self.video_config().ok()?;
         let config = match self.reader {
@@ -1152,7 +1168,7 @@ impl Input {
         if matches!(self.reader, Reader::Avi(_)) {
             return Ok(Video::Visual(Default::default()));
         }
-        #[cfg(all(feature = "materiel", target_os = "macos"))]
+        #[cfg(all(feature = "materiel", any(target_os = "macos", target_os = "tvos")))]
         if self.hardware
             && let Some(decoder) = self.chip.take().or_else(|| self.open_chip())
         {
@@ -1186,6 +1202,8 @@ impl Input {
         mut emit: impl FnMut(Frame) -> Result<(bool, Vec<u32>)>,
     ) -> Result<()> {
         let mut pixels = Vec::new();
+        // Les chemins RGB et par différences travaillent sur des plans Rust.
+        self.hardware = false;
         let mut previous_picture = None;
         let mut subtitles = std::mem::take(&mut self.subtitles);
         let grayscale = self.grayscale;
@@ -1232,12 +1250,16 @@ impl Input {
 
     /// Présentation progressive pour les fenêtres. Appliquer les mises à jour
     /// dans l’ordre, même si une image intermédiaire ne passe pas à l’écran.
-    pub fn video_updates(self, mut emit: impl FnMut(VideoUpdate) -> Result<bool>) -> Result<()> {
+    pub fn video_updates(
+        mut self,
+        mut emit: impl FnMut(VideoUpdate) -> Result<bool>,
+    ) -> Result<()> {
         if self.grayscale || !self.subtitles.is_empty() || !matches!(self.reader, Reader::File(_)) {
             return self.video(|frame| emit(frame.into()));
         }
         let start = self.start;
         let mut last = None;
+        self.hardware = false;
         self.batches(true, true, |picture| {
             let pts = picture.pts - start;
             ensure!(
@@ -1255,7 +1277,7 @@ impl Input {
     /// Images décodées en 4:2:0, entières et dans l’ordre de présentation, pour
     /// une application qui les affiche elle-même. Une image écartée ne coûte
     /// alors ni conversion ni copie. Dates relatives à la position demandée.
-    pub fn pictures(self, mut emit: impl FnMut(Arc<Picture>) -> Result<bool>) -> Result<()> {
+    pub fn pictures(mut self, mut emit: impl FnMut(Arc<Picture>) -> Result<bool>) -> Result<()> {
         ensure!(
             !self.grayscale && self.subtitles.is_empty(),
             "Sous-titres et gris réservés au rendu RGB"
@@ -1273,19 +1295,31 @@ impl Input {
             last = Some(picture.pts);
             emit(Arc::new(picture))
         };
-        // Le lecteur possède son fil et sa file de présentation. Éviter
-        // d'attendre un second lot de sept images, sauf pour la réserve
-        // des fichiers UHD et celle des Apple TV en décodage logiciel.
-        if !matches!(self.reader, Reader::File(_))
-            || cfg!(target_os = "macos")
-            || (cfg!(any(windows, target_os = "linux", target_os = "android"))
-                && (1..=FULL_HD).contains(&self.local_pixels()))
-        {
+        if self.direct_pictures() {
             return self.decode(show);
         }
         self.batches(true, false, |picture| {
             show(picture.into_full().context("Image entière attendue")?)
         })
+    }
+
+    // La file du lecteur suffit pour le direct et les surfaces matérielles.
+    // Sur Apple TV, ouvrir une seule session pour un fichier et conserver
+    // la réserve logicielle si la puce refuse son profil ou ses dimensions.
+    fn direct_pictures(&mut self) -> bool {
+        if !matches!(self.reader, Reader::File(_)) || cfg!(target_os = "macos") {
+            return true;
+        }
+        #[cfg(all(feature = "materiel", target_os = "tvos"))]
+        if self.hardware {
+            if self.chip.is_none() {
+                self.chip = self.open_chip();
+            }
+            self.hardware = self.chip.is_some();
+            return self.hardware;
+        }
+        cfg!(any(windows, target_os = "linux", target_os = "android"))
+            && (1..=FULL_HD).contains(&self.local_pixels())
     }
 
     // `reuse` choisit la réserve des fichiers, `changes` la livraison des

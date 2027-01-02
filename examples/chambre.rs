@@ -98,13 +98,20 @@ fn expected_frames(file: &str) -> usize {
 fn measure(path: &Path, mode: &str) -> Result<()> {
     ensure!(path.is_file(), "Fichier local absent");
     let request = mode;
-    let mode = if request == "rgba" { "paced" } else { request };
+    let check = matches!(request, "check-auto" | "check-cpu");
+    let automatic = matches!(request, "auto" | "check-auto");
+    let mode = match request {
+        "rgba" | "auto" => "paced",
+        "check-auto" | "check-cpu" => "speed",
+        _ => request,
+    };
     ensure!(matches!(mode, "verify" | "speed" | "paced"), "Mode inconnu");
     let file = path.file_name().context("Nom absent")?.to_string_lossy();
     let expected = expected_frames(&file);
     let mut checkpoints = Vec::new();
     let media = Media::new(path, None)?;
     let video = media.select(Video, None, 0)?.context("Vidéo absente")?;
+    let hardware_available = video.hardware_available();
     let mut audio = None;
     if mode == "verify" {
         let input = media.select(Audio, None, 0)?.context("AAC absent")?;
@@ -188,7 +195,11 @@ fn measure(path: &Path, mode: &str) -> Result<()> {
         Ok(true)
     };
     let mut hardware_frames = 0usize;
-    if request == "rgba" {
+    let mut fingerprints = Vec::new();
+    if request == "rgba" || automatic || check {
+        let mut video = video;
+        video.hardware = automatic;
+        video.strict = true;
         // Même chemin que le lecteur TV, sans écran ni file de l'application.
         let mut pixels = Vec::new();
         video.pictures(|picture| {
@@ -196,6 +207,18 @@ fn measure(path: &Path, mode: &str) -> Result<()> {
             pixels.resize(width.checked_mul(height).context("Dimensions")?, 0);
             picture.write_rgba(&mut pixels)?;
             hardware_frames += usize::from(picture.from_hardware());
+            if check {
+                // Contrôle séparé des chronos. Couvrir les quatre octets de
+                // chaque pixel et chaque image, dans l’ordre des PTS.
+                let mut hash = Hasher::new();
+                #[cfg(target_arch = "aarch64")]
+                hash.update(bytemuck::cast_slice(&pixels));
+                #[cfg(not(target_arch = "aarch64"))]
+                for pixel in &pixels {
+                    hash.update(&pixel.to_ne_bytes());
+                }
+                fingerprints.push(hash.finalize());
+            }
             let frame = vibe_lib_core::Frame {
                 pts: picture.pts,
                 width,
@@ -219,7 +242,8 @@ fn measure(path: &Path, mode: &str) -> Result<()> {
         "max_ready_late_us":(mode=="paced").then_some(decode_late),
         "max_wake_late_us":(mode=="paced").then_some(wake_late),
         "late_frames":(mode=="paced").then_some(late),"max_late_us":(mode=="paced").then_some(worst),
-        "media":file, "mode":request, "hardware_frames":hardware_frames, "platform":std::env::consts::OS,
+        "media":file, "mode":request, "hardware_frames":hardware_frames,
+        "hardware_available":hardware_available, "platform":std::env::consts::OS,
         "size":size,"frames":count, "first_us":first, "wall_s":seconds,
         "cpu_s":end-begin, "fps":count as f64/seconds, "rss_bytes":peak,
         "pts_crc32":format!("{:08x}",pts.finalize()),
@@ -230,6 +254,9 @@ fn measure(path: &Path, mode: &str) -> Result<()> {
         result["interactive_qos"] = tvos::INTERACTIVE
             .load(std::sync::atomic::Ordering::Relaxed)
             .into();
+    }
+    if check {
+        result["rgba_crc32"] = fingerprints.into();
     }
     if !checkpoints.is_empty() {
         result["checkpoints"] = checkpoints.into();
@@ -245,7 +272,9 @@ fn main() -> Result<()> {
     let path = args.next().context("MP4 attendu")?;
     measure(
         Path::new(&path),
-        &args.next().context("verify, speed, paced ou rgba")?,
+        &args
+            .next()
+            .context("verify, speed, paced, rgba, auto, check-auto ou check-cpu")?,
     )
 }
 

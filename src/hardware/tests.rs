@@ -6,13 +6,6 @@ fn root() -> PathBuf {
     PathBuf::from(env!("CARGO_MANIFEST_DIR"))
 }
 
-/// Faux sur une machine virtuelle ou un Mac sans décodeur pour ce codec.
-fn available(hevc: bool) -> bool {
-    let codec = u32::from_be_bytes(*if hevc { b"hvc1" } else { b"avc1" });
-    // SAFETY: simple question au système.
-    unsafe { VTIsHardwareDecodeSupported(codec) != 0 }
-}
-
 /// Date, taille et empreinte d’une image.
 type Print = (i64, usize, usize, u32);
 
@@ -184,6 +177,10 @@ fn film(path: &Path, start: i64, chip: Option<Chip>, hardware: bool) -> (Vec<Pri
     let (mut out, mut by_chip) = (Vec::new(), 0);
     input
         .pictures(|p| {
+            assert_eq!(
+                p.apple_pixel_buffer().is_some_and(|ptr| !ptr.is_null()),
+                p.from_hardware()
+            );
             by_chip += usize::from(p.from_hardware());
             out.push(print(&p));
             Ok(true)
@@ -395,4 +392,30 @@ fn history_bytes_follow_closed_and_open_entry_points() {
     chip.keep(12, vec![1, 2], Entry::Open, true);
     assert_eq!(chip.bytes, 2);
     assert!(!chip.lost);
+}
+
+#[test]
+fn rgb_consumers_keep_their_planar_input_when_hardware_is_requested() {
+    for (path, _) in films() {
+        let read = |hardware| {
+            let mut input = Input::seekable(&LocalFile(&path), TrackKind::Video, 1, 0)
+                .unwrap()
+                .unwrap();
+            assert!(input.hardware_available());
+            input.hardware = hardware;
+            let mut prints = Vec::new();
+            input
+                .video_ref(|f| {
+                    let mut h = crc32fast::Hasher::new();
+                    crate::rgb_crc(&mut h, &f.pixels);
+                    prints.push((f.pts, h.finalize()));
+                    Ok(prints.len() < 3)
+                })
+                .unwrap();
+            prints
+        };
+        let expected = read(false);
+        assert!(!expected.is_empty());
+        assert_eq!(read(true), expected);
+    }
 }
