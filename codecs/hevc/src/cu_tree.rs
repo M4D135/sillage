@@ -1415,6 +1415,7 @@ fn decode_part_mode(
 /// When `log2_parallel_merge_level > 2`, small PUs inside the region share
 /// a single merge candidate list and must not reference each other (spec
 /// 8.5.3.2.2, `is_diff_mer` in FFmpeg).
+#[inline]
 fn is_diff_mer(log2_parallel_merge_level: u8, x_n: i32, y_n: i32, x_p: i32, y_p: i32) -> bool {
     let pl = log2_parallel_merge_level;
     if pl >= 32 {
@@ -1424,22 +1425,63 @@ fn is_diff_mer(log2_parallel_merge_level: u8, x_n: i32, y_n: i32, x_p: i32, y_p:
 }
 
 /// Read the MvField from `tab_mvf` at luma sample position `(x, y)`.
+#[inline]
 fn tab_mvf_at<P: Pixel>(state: &PictureState<P>, x: i32, y: i32) -> MvField {
     let x_pu = (x as u32 >> state.log2_min_pu_size) as usize;
     let y_pu = (y as u32 >> state.log2_min_pu_size) as usize;
     state.tab_mvf[y_pu * state.min_pu_width + x_pu]
 }
 
+/// Compare two positions known to lie in the same CTB in within-CTB min-TB
+/// Z-scan order (`nb <= cur`).
+#[inline(always)]
+fn zscan_same_ctb_le(log2_ctb: u8, log2_min_tb: u32, x0: i32, y0: i32, x_n: i32, y_n: i32) -> bool {
+    let log2_diff = (log2_ctb as u32).saturating_sub(log2_min_tb);
+    let mask = (1u32 << log2_diff) - 1;
+    let lxn = ((x_n as u32) >> log2_min_tb) & mask;
+    let lyn = ((y_n as u32) >> log2_min_tb) & mask;
+    let lx0 = ((x0 as u32) >> log2_min_tb) & mask;
+    let ly0 = ((y0 as u32) >> log2_min_tb) & mask;
+    zscan_in_ctb(lxn as i32, lyn as i32) <= zscan_in_ctb(lx0 as i32, ly0 as i32)
+}
+
 /// Whether the A0 / B0 candidate at `(x_n, y_n)` is decoded before the PU
 /// at `(x0, y0)` (spec 6.4.1 z-scan order; FFmpeg `PRED_BLOCK_AVAILABLE`).
-/// Within a tile, raster CTB order is decode order, so the picture-wide
-/// z-scan table orders them (the caller has checked slice and tile).
-/// Without it, a below-left or later above-right position is taken as
-/// available whenever its motion field holds an inter PU, as it can after a
-/// slice overlapping an earlier one in a damaged stream. Only for A0 / B0:
-/// A1, B1 and B2 always precede the PU or lie in its own coding block,
-/// where spec 6.4.2 makes them available whatever their z-scan order.
+/// Within a tile, raster CTB order is decode order, so comparing CTB raster
+/// position `(ctb_y, ctb_x)` and then within-CTB Z-order matches the
+/// picture-wide `min_tb_addr_zs` table without touching that multi-megabyte
+/// table on the hot path.
+/// Only for A0 / B0: A1, B1 and B2 always precede the PU or lie in its own
+/// coding block, where spec 6.4.2 makes them available whatever their z-scan
+/// order.
+#[cfg(test)]
 fn zscan_available<P: Pixel>(
+    state: &PictureState<P>,
+    x0: i32,
+    y0: i32,
+    x_n: i32,
+    y_n: i32,
+) -> bool {
+    if x_n < 0 || y_n < 0 || x_n >= state.width as i32 || y_n >= state.height as i32 {
+        return false;
+    }
+    let log2_ctb = state.log2_ctb_size;
+    let ctb_yn = (y_n as usize) >> log2_ctb;
+    let ctb_y0 = (y0 as usize) >> log2_ctb;
+    if ctb_yn != ctb_y0 {
+        return ctb_yn < ctb_y0;
+    }
+    let ctb_xn = (x_n as usize) >> log2_ctb;
+    let ctb_x0 = (x0 as usize) >> log2_ctb;
+    if ctb_xn != ctb_x0 {
+        return ctb_xn < ctb_x0;
+    }
+    zscan_same_ctb_le(log2_ctb, state.log2_min_tb_size, x0, y0, x_n, y_n)
+}
+
+/// Table-backed Z-scan check kept as the differential reference for tests.
+#[cfg(test)]
+fn zscan_available_table<P: Pixel>(
     state: &PictureState<P>,
     x0: i32,
     y0: i32,
@@ -1450,10 +1492,306 @@ fn zscan_available<P: Pixel>(
     state.zscan_addr(x_n >> s, y_n >> s) <= state.zscan_addr(x0 >> s, y0 >> s)
 }
 
+/// Cached CTB/slice/tile state for spatial motion-vector neighbor queries
+/// around a single PU origin `(x0, y0)`. Each neighbor is fetched from
+/// `tab_mvf` at most once; same-CTB neighbors skip `tab_slice_addr_rs` and
+/// `tab_tile_id` reads completely, and cross-CTB queries cache the current
+/// CTB's slice and tile IDs once per PU.
+struct SpatialNeighborCtx<'a, P: Pixel> {
+    state: &'a PictureState<P>,
+    x0: i32,
+    y0: i32,
+    curr_ctb_x: usize,
+    curr_ctb_y: usize,
+    curr_slice_tile: Option<(i32, u32)>,
+}
+
+impl<'a, P: Pixel> SpatialNeighborCtx<'a, P> {
+    #[inline]
+    fn new(state: &'a PictureState<P>, x0: i32, y0: i32) -> Self {
+        let log2_ctb = state.log2_ctb_size;
+        Self {
+            state,
+            x0,
+            y0,
+            curr_ctb_x: (x0 as usize) >> log2_ctb,
+            curr_ctb_y: (y0 as usize) >> log2_ctb,
+            curr_slice_tile: None,
+        }
+    }
+
+    #[inline]
+    fn mvf_at(&mut self, x_n: i32, y_n: i32) -> Option<MvField> {
+        self.mvf_at_inner::<false>(x_n, y_n)
+    }
+
+    #[inline]
+    fn mvf_at_zscan(&mut self, x_n: i32, y_n: i32) -> Option<MvField> {
+        self.mvf_at_inner::<true>(x_n, y_n)
+    }
+
+    #[inline]
+    fn mvf_at_inner<const CHECK_ZSCAN: bool>(&mut self, x_n: i32, y_n: i32) -> Option<MvField> {
+        let state = self.state;
+        if x_n < 0 || y_n < 0 || x_n >= state.width as i32 || y_n >= state.height as i32 {
+            return None;
+        }
+        let log2_ctb = state.log2_ctb_size;
+        let n_ctb_x = (x_n as usize) >> log2_ctb;
+        let n_ctb_y = (y_n as usize) >> log2_ctb;
+        let same_ctb = n_ctb_x == self.curr_ctb_x && n_ctb_y == self.curr_ctb_y;
+        if CHECK_ZSCAN {
+            if !same_ctb {
+                if n_ctb_y != self.curr_ctb_y {
+                    if n_ctb_y > self.curr_ctb_y {
+                        return None;
+                    }
+                } else if n_ctb_x > self.curr_ctb_x {
+                    return None;
+                }
+            } else if !zscan_same_ctb_le(
+                log2_ctb,
+                state.log2_min_tb_size,
+                self.x0,
+                self.y0,
+                x_n,
+                y_n,
+            ) {
+                return None;
+            }
+        }
+        if !same_ctb {
+            let ctb_w = state.width_in_ctbs;
+            let (curr_slice, curr_tile) = *self.curr_slice_tile.get_or_insert_with(|| {
+                let curr_rs = self.curr_ctb_y * ctb_w + self.curr_ctb_x;
+                (state.tab_slice_addr_rs[curr_rs], state.tab_tile_id[curr_rs])
+            });
+            let n_rs = n_ctb_y * ctb_w + n_ctb_x;
+            if state.tab_slice_addr_rs[n_rs] != curr_slice || state.tab_tile_id[n_rs] != curr_tile {
+                return None;
+            }
+        }
+        let mvf = tab_mvf_at(state, x_n, y_n);
+        (mvf.pred_flag != 0).then_some(mvf)
+    }
+}
+
+/// Select the merge candidate at `merge_idx` directly (HEVC spec 8.5.3.2.2),
+/// loading each spatial neighbor at most once, skipping the 2 MB Z-scan table,
+/// sharing the collocated lookup across L0/L1 in B-slices, and returning as
+/// soon as slot `merge_idx` is populated.
+#[allow(clippy::too_many_arguments)]
+fn select_merge_candidate<P: Pixel>(
+    state: &PictureState<P>,
+    slice_params: &SliceParams,
+    x0: u32,
+    y0: u32,
+    n_pb_w: u32,
+    n_pb_h: u32,
+    merge_idx: usize,
+    part_mode: PartMode,
+    part_idx: u8,
+    single_mcl_flag: bool,
+) -> MvField {
+    debug_assert!(merge_idx < 5);
+
+    let x0i = x0 as i32;
+    let y0i = y0 as i32;
+    let w = n_pb_w as i32;
+    let h = n_pb_h as i32;
+    let pl = slice_params.log2_parallel_merge_level;
+    let mut nb = SpatialNeighborCtx::new(state, x0i, y0i);
+
+    // --- A1 (left) ---
+    let x_a1 = x0i - 1;
+    let y_a1 = y0i + h - 1;
+    let suppressed_a1 = (!single_mcl_flag
+        && part_idx == 1
+        && matches!(
+            part_mode,
+            PartMode::PartNx2N | PartMode::PartnLx2N | PartMode::PartnRx2N
+        ))
+        || is_diff_mer(pl, x_a1, y_a1, x0i, y0i);
+    let cand_a1 = if suppressed_a1 {
+        None
+    } else {
+        nb.mvf_at(x_a1, y_a1)
+    };
+    if let Some(mvf_a1) = cand_a1
+        && merge_idx == 0
+    {
+        return mvf_a1;
+    }
+
+    // At most 4 original candidates are needed for combined bi-prediction.
+    let mut list = [MvField::default(); 4];
+    let mut len = 0usize;
+    if let Some(mvf_a1) = cand_a1 {
+        list[0] = mvf_a1;
+        len = 1;
+    }
+
+    let x_b1 = x0i + w - 1;
+    let y_b1 = y0i - 1;
+    let x_b0 = x0i + w;
+    let y_b0 = y0i - 1;
+    let x_a0 = x0i - 1;
+    let y_a0 = y0i + h;
+    let x_b2 = x0i - 1;
+    let y_b2 = y0i - 1;
+
+    // --- B1 (above) ---
+    // `cand_b1` keeps the raw spatial candidate (without A1 pruning) so B0
+    // and B2 prune against B1 even when B1 itself was pruned against A1.
+    let suppressed_b1 = (!single_mcl_flag
+        && part_idx == 1
+        && matches!(
+            part_mode,
+            PartMode::Part2NxN | PartMode::Part2NxnU | PartMode::Part2NxnD
+        ))
+        || is_diff_mer(pl, x_b1, y_b1, x0i, y0i);
+    let cand_b1 = if suppressed_b1 {
+        None
+    } else {
+        nb.mvf_at(x_b1, y_b1)
+    };
+    if let Some(mvf_b1) = cand_b1
+        && !cand_a1.is_some_and(|a1| mvf_b1.merge_eq(&a1))
+    {
+        if len == merge_idx {
+            return mvf_b1;
+        }
+        list[len] = mvf_b1;
+        len += 1;
+    }
+
+    // --- B0 (above-right) ---
+    if !is_diff_mer(pl, x_b0, y_b0, x0i, y0i)
+        && let Some(mvf_b0) = nb.mvf_at_zscan(x_b0, y_b0)
+        && !cand_b1.is_some_and(|b1| mvf_b0.merge_eq(&b1))
+    {
+        if len == merge_idx {
+            return mvf_b0;
+        }
+        list[len] = mvf_b0;
+        len += 1;
+    }
+
+    // --- A0 (below-left) ---
+    if !is_diff_mer(pl, x_a0, y_a0, x0i, y0i)
+        && let Some(mvf_a0) = nb.mvf_at_zscan(x_a0, y_a0)
+        && !cand_a1.is_some_and(|a1| mvf_a0.merge_eq(&a1))
+    {
+        if len == merge_idx {
+            return mvf_a0;
+        }
+        list[len] = mvf_a0;
+        len += 1;
+    }
+
+    // --- B2 (above-left) — only if fewer than 4 candidates so far ---
+    if len < 4
+        && !is_diff_mer(pl, x_b2, y_b2, x0i, y0i)
+        && let Some(mvf_b2) = nb.mvf_at(x_b2, y_b2)
+        && !cand_a1.is_some_and(|a1| mvf_b2.merge_eq(&a1))
+        && !cand_b1.is_some_and(|b1| mvf_b2.merge_eq(&b1))
+    {
+        if len == merge_idx {
+            return mvf_b2;
+        }
+        list[len] = mvf_b2;
+        len += 1;
+    }
+
+    // --- Temporal merge candidate (spec 8.5.3.2.3) ---
+    if slice_params.slice_temporal_mvp_enabled_flag
+        && let Some(mvf_col) = temporal_merge_candidate(state, slice_params, x0i, y0i, w, h)
+    {
+        if len == merge_idx {
+            return mvf_col;
+        }
+        if len < list.len() {
+            list[len] = mvf_col;
+        }
+        len += 1;
+    }
+
+    // --- Combined bi-predictive candidates (B-slice only, spec 8.5.3.2.4) ---
+    let nb_orig_merge_cand = len;
+    if slice_params.slice_type == SliceType::B && nb_orig_merge_cand > 1 {
+        const L0_L1_CAND_IDX: [[usize; 2]; 12] = [
+            [0, 1],
+            [1, 0],
+            [0, 2],
+            [2, 0],
+            [1, 2],
+            [2, 1],
+            [0, 3],
+            [3, 0],
+            [1, 3],
+            [3, 1],
+            [2, 3],
+            [3, 2],
+        ];
+        let max_comb = nb_orig_merge_cand * (nb_orig_merge_cand - 1);
+        for entry in L0_L1_CAND_IDX.iter().take(max_comb.min(12)) {
+            let l0_idx = entry[0];
+            let l1_idx = entry[1];
+            if l0_idx >= nb_orig_merge_cand || l1_idx >= nb_orig_merge_cand {
+                continue;
+            }
+            let l0_cand = list[l0_idx];
+            let l1_cand = list[l1_idx];
+
+            if (l0_cand.pred_flag & 1 != 0)
+                && (l1_cand.pred_flag & 2 != 0)
+                && (slice_params.ref_pic_list_pocs[0].get(l0_cand.ref_idx[0] as usize)
+                    != slice_params.ref_pic_list_pocs[1].get(l1_cand.ref_idx[1] as usize)
+                    || l0_cand.mv[0] != l1_cand.mv[1])
+            {
+                if len == merge_idx {
+                    return MvField {
+                        mv: [l0_cand.mv[0], l1_cand.mv[1]],
+                        ref_idx: [l0_cand.ref_idx[0], l1_cand.ref_idx[1]],
+                        pred_flag: 3, // PF_BI
+                    };
+                }
+                len += 1;
+            }
+        }
+    }
+
+    // --- Zero MV fill ---
+    let nb_refs = if slice_params.slice_type == SliceType::P {
+        slice_params.num_ref_idx_l0_active
+    } else {
+        slice_params
+            .num_ref_idx_l0_active
+            .min(slice_params.num_ref_idx_l1_active)
+    };
+    let zero_idx = (merge_idx - len) as u32;
+    let ref_idx = if zero_idx < nb_refs {
+        zero_idx as i8
+    } else {
+        0
+    };
+    let pred = if slice_params.slice_type == SliceType::B {
+        3 // PF_BI = L0 + L1
+    } else {
+        1 // PF_L0
+    };
+    MvField {
+        mv: [Mv::default(), Mv::default()],
+        ref_idx: [ref_idx, ref_idx],
+        pred_flag: pred,
+    }
+}
+
 /// Check whether the neighbor at `(x_n, y_n)` is available as a spatial
 /// merge candidate for a PU at `(x0, y0)`.  The position must be inside
 /// the picture, belong to an inter-coded PU (`pred_flag != 0`), be in the
 /// same slice and same tile, and already decoded (z-scan order).
+#[cfg(test)]
 fn spatial_cand_available<P: Pixel>(
     state: &PictureState<P>,
     x0: i32,
@@ -1484,13 +1822,9 @@ fn spatial_cand_available<P: Pixel>(
 
 /// Build the merge candidate list for a PU, per HEVC spec 8.5.3.2.2.
 ///
-/// Only the prefix through merge_idx is needed. Later candidates can depend
-/// on earlier ones, never the reverse. The slice header limits the list
-/// to five entries. Stop before temporal lookup when spatial motion wins.
-///
-/// `single_mcl_flag` is set when `log2_parallel_merge_level > 2` and
-/// `cb_size == 8`; in that case the candidate list is derived once for the
-/// whole CU (part_idx forced to 0, PU size = CU size).
+/// Reference full-list builder kept under `#[cfg(test)]` to cross-check
+/// `select_merge_candidate`.
+#[cfg(test)]
 #[allow(clippy::too_many_arguments)]
 fn build_merge_candidates<P: Pixel>(
     state: &PictureState<P>,
@@ -1577,7 +1911,7 @@ fn build_merge_candidates<P: Pixel>(
 
     // --- B0 (above-right) ---
     let is_available_b0 = spatial_cand_available(state, x0i, y0i, x_b0, y_b0)
-        && zscan_available(state, x0i, y0i, x_b0, y_b0)
+        && zscan_available_table(state, x0i, y0i, x_b0, y_b0)
         && x_b0 < state.width as i32
         && !is_diff_mer(pl, x_b0, y_b0, x0i, y0i)
         && !(is_available_b1
@@ -1592,7 +1926,7 @@ fn build_merge_candidates<P: Pixel>(
 
     // --- A0 (below-left) ---
     let is_available_a0 = spatial_cand_available(state, x0i, y0i, x_a0, y_a0)
-        && zscan_available(state, x0i, y0i, x_a0, y_a0)
+        && zscan_available_table(state, x0i, y0i, x_a0, y_a0)
         && y_a0 < state.height as i32
         && !is_diff_mer(pl, x_a0, y_a0, x0i, y0i)
         && !(is_available_a1
@@ -1885,17 +2219,12 @@ fn derive_temporal_colocated_mvs(
 
     // Bi-prediction: choose based on DiffPicCount heuristic.
     // Check if any reference in any list has POC > current POC.
-    let mut check_diffpicount = 0;
-    for list_pocs in &slice_params.ref_pic_list_pocs {
-        for &ref_poc in list_pocs {
-            if ref_poc > curr_poc {
-                check_diffpicount += 1;
-                break;
-            }
-        }
-    }
+    let has_future_ref = slice_params.ref_pic_list_pocs[0]
+        .iter()
+        .chain(&slice_params.ref_pic_list_pocs[1])
+        .any(|&ref_poc| ref_poc > curr_poc);
 
-    if check_diffpicount == 0 {
+    if !has_future_ref {
         // All references are before current picture: use same list.
         if x == 0 {
             check_mvset(
@@ -2054,10 +2383,377 @@ fn temporal_luma_motion_vector<P: Pixel>(
     result
 }
 
+/// Derive the temporal merge candidate (spec 8.5.3.2.3) for L0 and, in
+/// B-slices, L1 in one pass over the collocated picture: waits on its
+/// decoding progress once and reuses the collocated `MvField` and slice
+/// reference lists across both lists while preserving per-list fallback to
+/// the PU center.
+#[allow(clippy::too_many_arguments)]
+fn temporal_merge_candidate<P: Pixel>(
+    state: &PictureState<P>,
+    slice_params: &SliceParams,
+    x0: i32,
+    y0: i32,
+    n_pb_w: i32,
+    n_pb_h: i32,
+) -> Option<MvField> {
+    let col_ref = slice_params.collocated_ref.as_ref()?;
+    if col_ref.tab_mvf.is_empty() {
+        return None;
+    }
+    let bottom = (y0 + n_pb_h).max(0) as usize;
+    col_ref
+        .progress
+        .wait_decoded_ctb_rows((bottom >> col_ref.log2_ctb_size) + 1);
+
+    let col_pic_poc = col_ref.poc;
+    let min_pu_width = col_ref.min_pu_width;
+    let inside = |x: usize, y: usize| x < col_ref.width as usize && y < col_ref.height as usize;
+    let log2_min_pu = col_ref.log2_min_pu_size;
+    let log2_ctb = state.log2_ctb_size;
+    let is_b = slice_params.slice_type == SliceType::B;
+
+    let mut available_l0: Option<Mv> = None;
+    let mut available_l1: Option<Mv> = None;
+
+    // Bottom-right collocated position (spec 8.5.3.2.3).
+    let xbr = x0 + n_pb_w;
+    let ybr = y0 + n_pb_h;
+    if (y0 >> log2_ctb) == (ybr >> log2_ctb)
+        && ybr < state.height as i32
+        && xbr < state.width as i32
+    {
+        let xc = (xbr & !15) as usize;
+        let yc = (ybr & !15) as usize;
+        let x_pu = xc >> log2_min_pu;
+        let y_pu = yc >> log2_min_pu;
+        if inside(xc, yc)
+            && y_pu * min_pu_width + x_pu < col_ref.tab_mvf.len()
+            && let Some(lists) = col_ref.ref_lists_at(xc as u32, yc as u32)
+        {
+            let temp_col = col_ref.tab_mvf[y_pu * min_pu_width + x_pu];
+            if temp_col.pred_flag != 0 {
+                available_l0 =
+                    derive_temporal_colocated_mvs(temp_col, 0, 0, col_pic_poc, lists, slice_params);
+                if is_b {
+                    available_l1 = derive_temporal_colocated_mvs(
+                        temp_col,
+                        0,
+                        1,
+                        col_pic_poc,
+                        lists,
+                        slice_params,
+                    );
+                }
+            }
+        }
+    }
+
+    // Fallback: center of the PU, only for whichever list(s) still need it.
+    let need_l0 = available_l0.is_none();
+    let need_l1 = is_b && available_l1.is_none();
+    if need_l0 || need_l1 {
+        let xc = ((x0 + (n_pb_w >> 1)) & !15) as usize;
+        let yc = ((y0 + (n_pb_h >> 1)) & !15) as usize;
+        let x_pu = xc >> log2_min_pu;
+        let y_pu = yc >> log2_min_pu;
+        if inside(xc, yc)
+            && y_pu * min_pu_width + x_pu < col_ref.tab_mvf.len()
+            && let Some(lists) = col_ref.ref_lists_at(xc as u32, yc as u32)
+        {
+            let temp_col = col_ref.tab_mvf[y_pu * min_pu_width + x_pu];
+            if temp_col.pred_flag != 0 {
+                if need_l0 {
+                    available_l0 = derive_temporal_colocated_mvs(
+                        temp_col,
+                        0,
+                        0,
+                        col_pic_poc,
+                        lists,
+                        slice_params,
+                    );
+                }
+                if need_l1 {
+                    available_l1 = derive_temporal_colocated_mvs(
+                        temp_col,
+                        0,
+                        1,
+                        col_pic_poc,
+                        lists,
+                        slice_params,
+                    );
+                }
+            }
+        }
+    }
+
+    if available_l0.is_some() || available_l1.is_some() {
+        let pred_flag = available_l0.is_some() as u8 | ((available_l1.is_some() as u8) << 1);
+        Some(MvField {
+            mv: [
+                available_l0.unwrap_or_default(),
+                available_l1.unwrap_or_default(),
+            ],
+            ref_idx: [0, 0],
+            pred_flag,
+        })
+    } else {
+        None
+    }
+}
+
+/// Lazily fetched AMVP spatial neighbors (`[A0, A1]` and `[B0, B1, B2]`)
+/// shared across all passes and, for bi-predicted PUs, across both L0 and L1.
+struct AmvpNeighbors<'a, P: Pixel> {
+    nb: SpatialNeighborCtx<'a, P>,
+    left: Option<[Option<MvField>; 2]>,
+    above: Option<[Option<MvField>; 3]>,
+    w: i32,
+    h: i32,
+}
+
+impl<'a, P: Pixel> AmvpNeighbors<'a, P> {
+    #[inline]
+    fn new(state: &'a PictureState<P>, x0: i32, y0: i32, w: i32, h: i32) -> Self {
+        Self {
+            nb: SpatialNeighborCtx::new(state, x0, y0),
+            left: None,
+            above: None,
+            w,
+            h,
+        }
+    }
+
+    #[inline]
+    fn left(&mut self) -> [Option<MvField>; 2] {
+        if let Some(cands) = self.left {
+            return cands;
+        }
+        let (x0, y0, h) = (self.nb.x0, self.nb.y0, self.h);
+        let cands = [
+            self.nb.mvf_at_zscan(x0 - 1, y0 + h),
+            self.nb.mvf_at(x0 - 1, y0 + h - 1),
+        ];
+        self.left = Some(cands);
+        cands
+    }
+
+    #[inline]
+    fn above(&mut self) -> [Option<MvField>; 3] {
+        if let Some(cands) = self.above {
+            return cands;
+        }
+        let (x0, y0, w) = (self.nb.x0, self.nb.y0, self.w);
+        let cands = [
+            self.nb.mvf_at_zscan(x0 + w, y0 - 1),
+            self.nb.mvf_at(x0 + w - 1, y0 - 1),
+            self.nb.mvf_at(x0 - 1, y0 - 1),
+        ];
+        self.above = Some(cands);
+        cands
+    }
+}
+
+/// Same-ref AMVP check on an already-fetched neighbor `MvField`
+/// (FFmpeg `mv_mp_mode_mx`).
+#[inline]
+fn amvp_same_ref_mvf(
+    mvf: MvField,
+    slice_params: &SliceParams,
+    pred_flag_idx: usize,
+    curr_poc: i32,
+) -> Option<Mv> {
+    if (mvf.pred_flag & (1 << pred_flag_idx)) == 0 {
+        return None;
+    }
+    let neighbor_ref_idx = mvf.ref_idx[pred_flag_idx] as usize;
+    let neighbor_poc = *slice_params.ref_pic_list_pocs[pred_flag_idx].get(neighbor_ref_idx)?;
+    (neighbor_poc == curr_poc).then_some(mvf.mv[pred_flag_idx])
+}
+
+/// Scaled-ref AMVP check on an already-fetched neighbor `MvField`
+/// (FFmpeg `mv_mp_mode_mx_lt`).
+#[inline]
+fn amvp_scaled_ref_mvf(
+    mvf: MvField,
+    slice_params: &SliceParams,
+    pred_flag_idx: usize,
+    curr_ref_poc: i32,
+    curr_lt: bool,
+) -> Option<Mv> {
+    if (mvf.pred_flag & (1 << pred_flag_idx)) == 0 {
+        return None;
+    }
+    let neighbor_ref_idx = mvf.ref_idx[pred_flag_idx] as usize;
+    let neighbor_ref_poc = *slice_params.ref_pic_list_pocs[pred_flag_idx].get(neighbor_ref_idx)?;
+    let neighbor_lt = slice_params.ref_pic_list_is_lt[pred_flag_idx]
+        .get(neighbor_ref_idx)
+        .copied()
+        .unwrap_or(false);
+    if neighbor_lt != curr_lt {
+        return None;
+    }
+    let neighbor_mv = mvf.mv[pred_flag_idx];
+    if curr_lt || neighbor_ref_poc == curr_ref_poc {
+        Some(neighbor_mv)
+    } else {
+        let td = match slice_params.poc.saturating_sub(neighbor_ref_poc) {
+            0 => 1,
+            td => td,
+        };
+        let tb = slice_params.poc.saturating_sub(curr_ref_poc);
+        Some(mv_scale(neighbor_mv, td, tb))
+    }
+}
+
+#[inline]
+fn amvp_pass_same_ref(
+    cands: &[Option<MvField>],
+    slice_params: &SliceParams,
+    list_idx: usize,
+    curr_poc: i32,
+) -> Option<Mv> {
+    let pred_flag_l0 = list_idx;
+    let pred_flag_l1 = 1 - list_idx;
+    for &cand in cands {
+        let Some(mvf) = cand else {
+            continue;
+        };
+        if let Some(mv) = amvp_same_ref_mvf(mvf, slice_params, pred_flag_l0, curr_poc) {
+            return Some(mv);
+        }
+        if let Some(mv) = amvp_same_ref_mvf(mvf, slice_params, pred_flag_l1, curr_poc) {
+            return Some(mv);
+        }
+    }
+    None
+}
+
+#[inline]
+fn amvp_pass_scaled_ref(
+    cands: &[Option<MvField>],
+    slice_params: &SliceParams,
+    list_idx: usize,
+    curr_ref_poc: i32,
+    curr_lt: bool,
+) -> Option<Mv> {
+    let pred_flag_l0 = list_idx;
+    let pred_flag_l1 = 1 - list_idx;
+    for &cand in cands {
+        let Some(mvf) = cand else {
+            continue;
+        };
+        if let Some(mv) =
+            amvp_scaled_ref_mvf(mvf, slice_params, pred_flag_l0, curr_ref_poc, curr_lt)
+        {
+            return Some(mv);
+        }
+        if let Some(mv) =
+            amvp_scaled_ref_mvf(mvf, slice_params, pred_flag_l1, curr_ref_poc, curr_lt)
+        {
+            return Some(mv);
+        }
+    }
+    None
+}
+
+/// Select the AMVP predictor at `mvp_flag` (0 or 1) directly (spec 8.5.3.2.6),
+/// fetching each spatial neighbor at most once (and sharing them across L0/L1
+/// in bi-predicted PUs) and stopping early once slot `mvp_flag` is fixed.
+fn select_amvp_candidate<P: Pixel>(
+    amvp_nb: &mut AmvpNeighbors<'_, P>,
+    slice_params: &SliceParams,
+    ref_idx: i8,
+    list_idx: usize,
+    mvp_flag: usize,
+) -> Mv {
+    debug_assert!(mvp_flag <= 1);
+    let Some(&curr_ref_poc) = slice_params.ref_pic_list_pocs[list_idx].get(ref_idx as usize) else {
+        return Mv::default();
+    };
+    let curr_lt = slice_params.ref_pic_list_is_lt[list_idx]
+        .get(ref_idx as usize)
+        .copied()
+        .unwrap_or(false);
+
+    // Left candidates: A0 (below-left, z-scan gated), A1 (left).
+    let left_cands = amvp_nb.left();
+    let is_scaled_flag_l0 = left_cands[0].is_some() || left_cands[1].is_some();
+
+    let mut left_mv = if is_scaled_flag_l0 {
+        amvp_pass_same_ref(&left_cands, slice_params, list_idx, curr_ref_poc).or_else(|| {
+            amvp_pass_scaled_ref(&left_cands, slice_params, list_idx, curr_ref_poc, curr_lt)
+        })
+    } else {
+        None
+    };
+
+    // Slot 0 is final whenever a left candidate exists (`is_scaled_flag_l0` is
+    // necessarily true, so the above-to-left promotion cannot run).
+    if mvp_flag == 0
+        && let Some(mv) = left_mv
+    {
+        return mv;
+    }
+
+    // Above candidates: B0 (above-right, z-scan gated), B1 (above), B2 (above-left).
+    let above_cands = amvp_nb.above();
+    let mut above_mv = amvp_pass_same_ref(&above_cands, slice_params, list_idx, curr_ref_poc);
+    if !is_scaled_flag_l0 && above_mv.is_none() {
+        above_mv =
+            amvp_pass_scaled_ref(&above_cands, slice_params, list_idx, curr_ref_poc, curr_lt);
+    }
+
+    // FFmpeg `scalef` block: when !isScaledFlag_L0, promote the above
+    // candidate to slot 0 and re-derive above with scaling only.
+    if !is_scaled_flag_l0 && let Some(mv) = above_mv {
+        if mvp_flag == 0 {
+            return mv;
+        }
+        left_mv = Some(mv);
+        above_mv =
+            amvp_pass_scaled_ref(&above_cands, slice_params, list_idx, curr_ref_poc, curr_lt);
+    }
+
+    let mut mvp_list = [Mv::default(); 2];
+    let mut num_cand = 0usize;
+    if let Some(l) = left_mv {
+        mvp_list[num_cand] = l;
+        num_cand += 1;
+    }
+    if let Some(a) = above_mv
+        && (num_cand == 0 || a != mvp_list[0])
+    {
+        mvp_list[num_cand] = a;
+        num_cand += 1;
+    }
+
+    // Temporal candidate fills slot `num_cand`; it can affect
+    // `mvp_list[mvp_flag]` only when `num_cand == mvp_flag`.
+    if num_cand == mvp_flag
+        && slice_params.slice_temporal_mvp_enabled_flag
+        && let Some(mv_col) = temporal_luma_motion_vector(
+            amvp_nb.nb.state,
+            slice_params,
+            amvp_nb.nb.x0,
+            amvp_nb.nb.y0,
+            amvp_nb.w,
+            amvp_nb.h,
+            ref_idx,
+            list_idx,
+        )
+    {
+        return mv_col;
+    }
+
+    mvp_list[mvp_flag]
+}
+
 /// Check if a spatial neighbor at `(x_n, y_n)` has a MV on list `pred_flag_idx`
 /// that references the same picture as `ref_idx` on list `ref_idx_curr` (i.e.
 /// same POC). If so, returns `Some(neighbor_mv)`. This corresponds to FFmpeg's
 /// `mv_mp_mode_mx`.
+#[cfg(test)]
 fn amvp_same_ref_mv<P: Pixel>(
     state: &PictureState<P>,
     slice_params: &SliceParams,
@@ -2088,6 +2784,7 @@ fn amvp_same_ref_mv<P: Pixel>(
 /// Check if a spatial neighbor at `(x_n, y_n)` has a MV on list `pred_flag_idx`,
 /// and if so return that MV scaled by POC distance. This is the "long-term
 /// compatible" fallback (FFmpeg `mv_mp_mode_mx_lt`). For short-term refs only.
+#[cfg(test)]
 fn amvp_scaled_ref_mv<P: Pixel>(
     state: &PictureState<P>,
     slice_params: &SliceParams,
@@ -2145,6 +2842,7 @@ fn amvp_scaled_ref_mv<P: Pixel>(
 ///
 /// `positions` is the list of (x, y) neighbor positions to check (e.g.
 /// [A0, A1] for the left group, [B0, B1, B2] for the above group).
+#[cfg(test)]
 #[allow(clippy::too_many_arguments)]
 fn amvp_spatial_candidate<P: Pixel>(
     state: &PictureState<P>,
@@ -2162,7 +2860,7 @@ fn amvp_spatial_candidate<P: Pixel>(
     // Pass 1: same-ref check (exact POC match, no scaling).
     for (i, &(x_n, y_n)) in positions.iter().enumerate() {
         if !spatial_cand_available(state, x0, y0, x_n, y_n)
-            || (i == 0 && !zscan_available(state, x0, y0, x_n, y_n))
+            || (i == 0 && !zscan_available_table(state, x0, y0, x_n, y_n))
         {
             continue;
         }
@@ -2201,7 +2899,7 @@ fn amvp_spatial_candidate<P: Pixel>(
     }
     for (i, &(x_n, y_n)) in positions.iter().enumerate() {
         if !spatial_cand_available(state, x0, y0, x_n, y_n)
-            || (i == 0 && !zscan_available(state, x0, y0, x_n, y_n))
+            || (i == 0 && !zscan_available_table(state, x0, y0, x_n, y_n))
         {
             continue;
         }
@@ -2236,8 +2934,9 @@ fn amvp_spatial_candidate<P: Pixel>(
 ///
 /// Implements HEVC spec 8.5.3.2.6 / FFmpeg `ff_hevc_luma_mv_mvp_mode`.
 ///
-/// `ref_idx` is the decoded `ref_idx_lX` for the current list.
-/// `list_idx` is 0 for L0, 1 for L1.
+/// Reference full-list builder kept under `#[cfg(test)]` to cross-check
+/// `select_amvp_candidate`.
+#[cfg(test)]
 #[allow(clippy::too_many_arguments)]
 fn build_amvp_candidates<P: Pixel>(
     state: &PictureState<P>,
@@ -2270,7 +2969,7 @@ fn build_amvp_candidates<P: Pixel>(
             return false;
         }
         spatial_cand_available(state, x0i, y0i, x_n, y_n)
-            && (i != 0 || zscan_available(state, x0i, y0i, x_n, y_n))
+            && (i != 0 || zscan_available_table(state, x0i, y0i, x_n, y_n))
     });
 
     let (left_mv, left_available) = amvp_spatial_candidate(
@@ -2316,7 +3015,7 @@ fn build_amvp_candidates<P: Pixel>(
             let mut new_above_mv = None;
             for (i, &(x_n, y_n)) in above_positions.iter().enumerate() {
                 if !spatial_cand_available(state, x0i, y0i, x_n, y_n)
-                    || (i == 0 && !zscan_available(state, x0i, y0i, x_n, y_n))
+                    || (i == 0 && !zscan_available_table(state, x0i, y0i, x_n, y_n))
                 {
                     continue;
                 }
@@ -2446,7 +3145,22 @@ fn decode_prediction_unit<P: Pixel>(
         } else {
             (x0, y0, n_pb_w, n_pb_h, part_idx)
         };
-        let candidates = |limit| {
+        let idx = merge_idx as usize;
+        current_mv = select_merge_candidate(
+            state,
+            slice_params,
+            mx0,
+            my0,
+            mw,
+            mh,
+            idx,
+            part_mode,
+            m_part_idx,
+            single_mcl_flag,
+        );
+        #[cfg(test)]
+        assert_eq!(
+            current_mv,
             build_merge_candidates(
                 state,
                 slice_params,
@@ -2454,18 +3168,11 @@ fn decode_prediction_unit<P: Pixel>(
                 my0,
                 mw,
                 mh,
-                limit,
+                slice_params.max_num_merge_cand as usize,
                 part_mode,
                 m_part_idx,
                 single_mcl_flag,
-            )
-        };
-        let idx = merge_idx as usize;
-        current_mv = candidates(idx + 1)[idx];
-        #[cfg(test)]
-        assert_eq!(
-            current_mv,
-            candidates(slice_params.max_num_merge_cand as usize)[idx]
+            )[idx]
         );
 
         // Spec: when bi-prediction and the PU is tiny (w+h == 12), demote
@@ -2480,6 +3187,14 @@ fn decode_prediction_unit<P: Pixel>(
         } else {
             InterPredIdc::PredL0
         };
+        let state_ref: &PictureState<P> = state;
+        let mut amvp_nb = AmvpNeighbors::new(
+            state_ref,
+            x0 as i32,
+            y0 as i32,
+            n_pb_w as i32,
+            n_pb_h as i32,
+        );
 
         // L0.
         if inter_pred_idc != InterPredIdc::PredL1 {
@@ -2491,17 +3206,27 @@ fn decode_prediction_unit<P: Pixel>(
             current_mv.pred_flag |= 1; // PF_L0
             let mvd = decode_mvd_coding(cabac, contexts);
             let mvp_l0_flag = cabac.decode_bin(&mut contexts.state[ctx::MVP_LX_FLAG]);
-            let mvp_list = build_amvp_candidates(
-                state,
+            let mvp = select_amvp_candidate(
+                &mut amvp_nb,
                 slice_params,
-                x0,
-                y0,
-                n_pb_w,
-                n_pb_h,
                 current_mv.ref_idx[0],
                 0,
+                mvp_l0_flag as usize,
             );
-            let mvp = mvp_list[mvp_l0_flag as usize];
+            #[cfg(test)]
+            assert_eq!(
+                mvp,
+                build_amvp_candidates(
+                    state_ref,
+                    slice_params,
+                    x0,
+                    y0,
+                    n_pb_w,
+                    n_pb_h,
+                    current_mv.ref_idx[0],
+                    0,
+                )[mvp_l0_flag as usize]
+            );
             current_mv.mv[0] = Mv {
                 x: mvp.x.wrapping_add(mvd.x),
                 y: mvp.y.wrapping_add(mvd.y),
@@ -2522,17 +3247,27 @@ fn decode_prediction_unit<P: Pixel>(
             };
             current_mv.pred_flag |= 2; // PF_L1
             let mvp_l1_flag = cabac.decode_bin(&mut contexts.state[ctx::MVP_LX_FLAG]);
-            let mvp_list = build_amvp_candidates(
-                state,
+            let mvp = select_amvp_candidate(
+                &mut amvp_nb,
                 slice_params,
-                x0,
-                y0,
-                n_pb_w,
-                n_pb_h,
                 current_mv.ref_idx[1],
                 1,
+                mvp_l1_flag as usize,
             );
-            let mvp = mvp_list[mvp_l1_flag as usize];
+            #[cfg(test)]
+            assert_eq!(
+                mvp,
+                build_amvp_candidates(
+                    state_ref,
+                    slice_params,
+                    x0,
+                    y0,
+                    n_pb_w,
+                    n_pb_h,
+                    current_mv.ref_idx[1],
+                    1,
+                )[mvp_l1_flag as usize]
+            );
             current_mv.mv[1] = Mv {
                 x: mvp.x.wrapping_add(mvd.x),
                 y: mvp.y.wrapping_add(mvd.y),
@@ -2546,9 +3281,8 @@ fn decode_prediction_unit<P: Pixel>(
     let pu_w = (n_pb_w >> state.log2_min_pu_size).max(1) as usize;
     let pu_h = (n_pb_h >> state.log2_min_pu_size).max(1) as usize;
     for j in 0..pu_h {
-        for i in 0..pu_w {
-            state.tab_mvf[(y_pu + j) * state.min_pu_width + x_pu + i] = current_mv;
-        }
+        let row = (y_pu + j) * state.min_pu_width + x_pu;
+        state.tab_mvf[row..row + pu_w].fill(current_mv);
     }
 
     Ok(merge_flag)
@@ -5787,6 +6521,359 @@ mod tests {
                     expected = -1;
                 }
                 assert_eq!(zscan_in_ctb(x, y), expected, "({x}, {y})");
+            }
+        }
+    }
+
+    /// Load the baseline SPS from `testdata/tiny_intra.h265` and override its
+    /// geometry for synthetic differential tests.
+    fn test_sps_with_geometry(width: u32, height: u32, log2_ctb: u8, log2_min_tb: u8) -> Sps {
+        let path = concat!(env!("CARGO_MANIFEST_DIR"), "/testdata/tiny_intra.h265");
+        let data = std::fs::read(path).expect("read fixture");
+        let nals = parse_annex_b(&data);
+        let sps_nal = nals
+            .iter()
+            .find(|n| n.nal_unit_type == NalUnitType::Sps)
+            .expect("SPS NAL");
+        let mut sps = parse_sps(&sps_nal.rbsp).expect("parse SPS");
+        sps.pic_width_in_luma_samples = width;
+        sps.pic_height_in_luma_samples = height;
+        sps.ctb_log2_size_y = log2_ctb;
+        sps.ctb_size_y = 1u32 << log2_ctb;
+        sps.min_tb_log2_size_y = log2_min_tb;
+        sps.min_cb_log2_size_y = log2_min_tb + 1;
+        sps
+    }
+
+    /// Arithmetic `zscan_available` matches the `min_tb_addr_zs` table across
+    /// CTB sizes (16/32/64), min-TB sizes (4/8), cropped picture sizes, and
+    /// all A0/B0 neighbor offsets.
+    #[test]
+    fn zscan_available_arithmetic_matches_table() {
+        for &(w, h, log2_ctb, log2_min_tb) in &[
+            (56u32, 40u32, 4u8, 2u8),
+            (104, 72, 5, 2),
+            (136, 136, 6, 2),
+            (144, 112, 6, 3),
+        ] {
+            let sps = test_sps_with_geometry(w, h, log2_ctb, log2_min_tb);
+            let state = PictureState::<u8>::new(&sps);
+            for y0 in (0..h as i32).step_by(4) {
+                for x0 in (0..w as i32).step_by(4) {
+                    for (dx, dy) in [
+                        (-1, 4),
+                        (-1, 8),
+                        (-1, 16),
+                        (4, -1),
+                        (8, -1),
+                        (16, -1),
+                        (32, -1),
+                    ] {
+                        let (xn, yn) = (x0 + dx, y0 + dy);
+                        let in_bounds = xn >= 0 && yn >= 0 && xn < w as i32 && yn < h as i32;
+                        let expected = in_bounds && zscan_available_table(&state, x0, y0, xn, yn);
+                        assert_eq!(
+                            zscan_available(&state, x0, y0, xn, yn),
+                            expected,
+                            "({w}x{h}, ctb=2^{log2_ctb}, tb=2^{log2_min_tb}) cur=({x0},{y0}) nb=({xn},{yn})"
+                        );
+                    }
+                }
+            }
+        }
+    }
+
+    /// Build a synthetic `PictureState`, collocated `DecodedPicture`, and
+    /// `SliceParams` exercising intra/inter/bi-pred neighbors, multi-slice and
+    /// multi-tile boundaries, long-term references, and temporal fallback.
+    fn make_inter_mv_fixture(
+        slice_type: SliceType,
+        log2_parallel_merge_level: u8,
+        col_missing_lists_ctb: Option<usize>,
+        seed: u64,
+    ) -> (PictureState<u8>, SliceParams) {
+        let mut rng = seed;
+        let mut next = || -> u64 {
+            rng ^= rng << 13;
+            rng ^= rng >> 7;
+            rng ^= rng << 17;
+            rng >> 8
+        };
+
+        let sps = test_sps_with_geometry(96, 64, 5, 2); // 3x2 CTBs of 32x32
+        let mut state = PictureState::<u8>::new(&sps);
+
+        // Two slices and two tiles across the 3x2 CTB grid.
+        // CTB layout (rs): 0, 1, 2 (row 0); 3, 4, 5 (row 1).
+        let slices = [0i32, 0, 2, 0, 0, 2];
+        let tiles = [0u32, 0, 1, 0, 0, 1];
+        for rs in 0..6 {
+            state.tab_slice_addr_rs[rs] = slices[rs];
+            state.tab_tile_id[rs] = tiles[rs];
+        }
+
+        let num_l0 = 3usize;
+        let num_l1 = if slice_type == SliceType::B { 3 } else { 0 };
+        let random_mvf = |next: &mut dyn FnMut() -> u64| -> MvField {
+            let pred_flag = match next() % 5 {
+                0 => 0, // intra
+                1 => 1, // L0
+                2 if slice_type == SliceType::B => 2,
+                3 if slice_type == SliceType::B => 3,
+                _ => 1,
+            };
+            let mv0 = Mv {
+                x: ((next() % 41) as i16) - 20,
+                y: ((next() % 41) as i16) - 20,
+            };
+            let mv1 = Mv {
+                x: ((next() % 41) as i16) - 20,
+                y: ((next() % 41) as i16) - 20,
+            };
+            MvField {
+                mv: [mv0, mv1],
+                ref_idx: [
+                    (next() % num_l0 as u64) as i8,
+                    if num_l1 > 0 {
+                        (next() % num_l1 as u64) as i8
+                    } else {
+                        0
+                    },
+                ],
+                pred_flag,
+            }
+        };
+
+        let n_pus = state.tab_mvf.len();
+        for idx in 0..n_pus {
+            state.tab_mvf[idx] = random_mvf(&mut next);
+        }
+
+        let col_mvf: Vec<MvField> = (0..n_pus).map(|_| random_mvf(&mut next)).collect();
+        let mut col_dp = DecodedPicture::new_with_mvf(
+            crate::pixel::PixelData::U8(Vec::new()),
+            crate::pixel::PixelData::U8(Vec::new()),
+            crate::pixel::PixelData::U8(Vec::new()),
+            96,
+            64,
+            12,
+            col_mvf,
+            state.log2_min_pu_size,
+            state.min_pu_width,
+            state.log2_ctb_size,
+            [vec![8, 4, 16], vec![16, 20, 4]],
+        );
+        let mut col_slices = vec![0i32; 6];
+        if let Some(bad_rs) = col_missing_lists_ctb {
+            col_slices[bad_rs] = 99; // absent from slice_ref_pic_list_pocs
+        }
+        col_dp.ctb_slice_addr = col_slices.into();
+        let _ = col_dp.slice_ref_pic_list_pocs.set(vec![(
+            0,
+            crate::dpb::SliceRefLists {
+                pocs: [vec![8, 4, 16], vec![16, 20, 4]],
+                is_long_term: [vec![false, true, false], vec![false, false, true]],
+            },
+        )]);
+
+        let slice_params = SliceParams {
+            slice_type,
+            max_num_merge_cand: 5,
+            num_ref_idx_l0_active: num_l0 as u32,
+            num_ref_idx_l1_active: num_l1 as u32,
+            mvd_l1_zero_flag: false,
+            log2_parallel_merge_level,
+            poc: 10,
+            ref_pic_list_pocs: [
+                vec![8, 4, 16],
+                if slice_type == SliceType::B {
+                    vec![16, 12, 4]
+                } else {
+                    Vec::new()
+                },
+            ],
+            ref_pic_list_is_lt: [
+                vec![false, true, false],
+                if slice_type == SliceType::B {
+                    vec![false, false, true]
+                } else {
+                    Vec::new()
+                },
+            ],
+            picture_slice_ref_lists: Vec::new(),
+            ref_frames_l0: Vec::new(),
+            ref_frames_l1: Vec::new(),
+            collocated_ref: Some(Arc::new(col_dp)),
+            slice_temporal_mvp_enabled_flag: true,
+            collocated_from_l0_flag: (seed & 1) == 0,
+            deblocking_disabled: false,
+            slice_cb_qp_offset: 0,
+            slice_cr_qp_offset: 0,
+            cu_chroma_qp_offset_enabled_flag: false,
+            weighted_pred_flag: false,
+            pred_weight_table: crate::slice::PredWeightTable::default(),
+        };
+
+        (state, slice_params)
+    }
+
+    /// Differential test: `select_merge_candidate` matches the full-list
+    /// reference `build_merge_candidates` across P/B slices, all `merge_idx`,
+    /// partition modes, parallel merge levels, slice/tile borders, and
+    /// temporal L0/L1 fallback edge cases.
+    #[test]
+    fn select_merge_candidate_matches_reference() {
+        let part_modes = [
+            PartMode::Part2Nx2N,
+            PartMode::Part2NxN,
+            PartMode::PartNx2N,
+            PartMode::Part2NxnU,
+            PartMode::Part2NxnD,
+            PartMode::PartnLx2N,
+            PartMode::PartnRx2N,
+        ];
+        for (idx_cfg, &(slice_type, pl, bad_ctb)) in [
+            (SliceType::B, 2u8, None),
+            (SliceType::B, 4, Some(4)),
+            (SliceType::P, 2, None),
+            (SliceType::P, 4, Some(1)),
+        ]
+        .iter()
+        .enumerate()
+        {
+            let (state, mut slice_params) =
+                make_inter_mv_fixture(slice_type, pl, bad_ctb, 0x51a7_0001 + idx_cfg as u64);
+            // Also exercise L0/L1 mixed long-term mismatch on ref_idx=0 so
+            // bottom-right can succeed for one list while the other falls back.
+            if idx_cfg == 1 {
+                slice_params.ref_pic_list_is_lt[1][0] = true;
+            }
+            for &(x0, y0, w, h) in &[
+                (0u32, 0u32, 16u32, 16u32),
+                (16, 0, 16, 16),
+                (32, 0, 32, 32),
+                (64, 0, 16, 16), // tile & slice boundary
+                (0, 32, 16, 16),
+                (16, 32, 16, 16),
+                (32, 32, 8, 8),
+                (40, 40, 8, 4),
+                (48, 32, 16, 32),
+                (64, 32, 32, 32),
+                (80, 48, 16, 16), // bottom-right picture edge
+            ] {
+                for &part_mode in &part_modes {
+                    for part_idx in 0..=1u8 {
+                        for single_mcl in [false, true] {
+                            let expected = build_merge_candidates(
+                                &state,
+                                &slice_params,
+                                x0,
+                                y0,
+                                w,
+                                h,
+                                5,
+                                part_mode,
+                                part_idx,
+                                single_mcl,
+                            );
+                            for (merge_idx, candidate) in expected.into_iter().enumerate() {
+                                let actual = select_merge_candidate(
+                                    &state,
+                                    &slice_params,
+                                    x0,
+                                    y0,
+                                    w,
+                                    h,
+                                    merge_idx,
+                                    part_mode,
+                                    part_idx,
+                                    single_mcl,
+                                );
+                                assert_eq!(
+                                    actual, candidate,
+                                    "cfg={idx_cfg} ({x0},{y0}) {w}x{h} {part_mode:?} p={part_idx} mcl={single_mcl} idx={merge_idx}"
+                                );
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    /// Differential test: `select_amvp_candidate` (with `AmvpNeighbors` shared
+    /// across L0 and L1) matches the reference `build_amvp_candidates` across
+    /// `mvp_flag` 0/1, `isScaledFlagLX` true/false (including above-to-left
+    /// promotion), long-term references, malformed out-of-range `ref_idx`,
+    /// slice/tile borders, and temporal candidates.
+    #[test]
+    fn select_amvp_candidate_matches_reference() {
+        for (idx_cfg, &(slice_type, bad_ctb)) in [
+            (SliceType::B, None),
+            (SliceType::B, Some(3)),
+            (SliceType::P, None),
+        ]
+        .iter()
+        .enumerate()
+        {
+            let (mut state, slice_params) =
+                make_inter_mv_fixture(slice_type, 2, bad_ctb, 0x9e37_1001 + idx_cfg as u64);
+            // Force a CTB column to intra (pred_flag = 0) so we guarantee
+            // hitting `!is_scaled_flag_l0` with available above neighbors
+            // (the `scalef` promotion + Pass-3 scaled-only branch).
+            for y_pu in 8..16 {
+                for x_pu in 0..8 {
+                    state.tab_mvf[y_pu * state.min_pu_width + x_pu].pred_flag = 0;
+                }
+            }
+
+            let lists: &[usize] = if slice_type == SliceType::B {
+                &[0, 1]
+            } else {
+                &[0]
+            };
+            for &(x0, y0, w, h) in &[
+                (0u32, 0u32, 16u32, 16u32),
+                (16, 0, 16, 16),
+                (32, 0, 16, 16),
+                (64, 0, 16, 16),  // tile & slice boundary
+                (0, 32, 16, 16),  // left unavailable, above available
+                (32, 32, 16, 16), // left intra (!is_scaled_flag_l0), above inter
+                (40, 36, 8, 8),
+                (48, 32, 16, 32),
+                (64, 32, 32, 32),
+                (80, 48, 16, 16),
+            ] {
+                // Share `AmvpNeighbors` across L0 and L1 just as bi-pred AMVP does.
+                for mvp_flag in 0..=1usize {
+                    for ref_idx in [-1i8, 0, 1, 2, 5] {
+                        let mut amvp_nb =
+                            AmvpNeighbors::new(&state, x0 as i32, y0 as i32, w as i32, h as i32);
+                        for &list_idx in lists {
+                            let expected = build_amvp_candidates(
+                                &state,
+                                &slice_params,
+                                x0,
+                                y0,
+                                w,
+                                h,
+                                ref_idx,
+                                list_idx,
+                            )[mvp_flag];
+                            let actual = select_amvp_candidate(
+                                &mut amvp_nb,
+                                &slice_params,
+                                ref_idx,
+                                list_idx,
+                                mvp_flag,
+                            );
+                            assert_eq!(
+                                actual, expected,
+                                "cfg={idx_cfg} ({x0},{y0}) {w}x{h} list={list_idx} ref={ref_idx} flag={mvp_flag}"
+                            );
+                        }
+                    }
+                }
             }
         }
     }
