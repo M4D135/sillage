@@ -34,7 +34,6 @@ use crate::cu_tree::PictureState;
 use crate::dpb::DecodedPicture;
 use crate::pixel::Pixel;
 use crate::pps::Pps;
-use crate::shared::SharedTable;
 use crate::sps::Sps;
 
 /// The row-by-row loop filter of one picture.
@@ -49,8 +48,8 @@ pub(crate) struct RowFilter<P: Pixel> {
     deblocked_rows: usize,
     sao_rows: usize,
     sao: bool,
-    /// Deblocked samples for SAO (whole planes, filled row by row).
-    snapshot: [SharedTable<P>; 3],
+    /// One deblocked CTB row and its two neighbouring sample lines.
+    snapshot: [Vec<P>; 3],
 }
 
 impl<P: Pixel> RowFilter<P> {
@@ -66,14 +65,15 @@ impl<P: Pixel> RowFilter<P> {
         let ctb = 1usize << state.log2_ctb_size;
         let h_ctbs = (state.height as usize).div_ceil(ctb);
         let sao = sps.sample_adaptive_offset_enabled_flag;
-        let lens = [
-            state.y_plane.len(),
-            state.u_plane.len(),
-            state.v_plane.len(),
-        ];
         let mut snapshot = std::mem::take(&mut state.sao_snapshot);
         if sao {
-            for (s, &n) in snapshot.iter_mut().zip(&lens) {
+            let chroma = (ctb >> state.chroma_shift_h) + 2;
+            let lens = [
+                (ctb + 2) * state.y_stride,
+                chroma * state.uv_stride,
+                chroma * state.uv_stride,
+            ];
+            for (s, n) in snapshot.iter_mut().zip(lens) {
                 s.resize(n, P::zero());
             }
         }
@@ -86,7 +86,7 @@ impl<P: Pixel> RowFilter<P> {
             deblocked_rows: 0,
             sao_rows: 0,
             sao,
-            snapshot: snapshot.map(SharedTable::from),
+            snapshot,
         }
     }
 
@@ -125,7 +125,7 @@ impl<P: Pixel> RowFilter<P> {
     /// give `state` its SAO snapshot buffers back.
     pub(crate) fn finish(mut self, state: &mut PictureState<P>) {
         self.advance(state, true);
-        state.sao_snapshot = std::mem::take(&mut self.snapshot).map(SharedTable::into_vec);
+        state.sao_snapshot = std::mem::take(&mut self.snapshot);
     }
 
     /// Luma rows `[y0, y1)` of CTB row `r`.
@@ -212,30 +212,42 @@ impl<P: Pixel> RowFilter<P> {
         let (y0, y1) = self.rows(state, r);
         let last = r + 1 == self.h_ctbs;
         let sh = state.chroma_shift_h as usize;
+        let above = usize::from(r != 0);
+        // Keep the preceding line from the snapshot. At this point the
+        // corresponding output pixels have already been filtered and
+        // published to other pictures. Only read the current row and the
+        // first line of the next one from the plane.
+        let cy = y0 >> sh;
+        let columns = state.width_in_ctbs;
+        let active = if state.any_no_filter {
+            // The lossless restore pass needs unfiltered data on all planes.
+            7
+        } else {
+            crate::sao::active_planes(&state.sao_params[r * columns..][..columns])
+        };
+        let row_height = self.ctb;
         let strides = [state.y_stride, state.uv_stride, state.uv_stride];
-        // Snapshot the deblocked rows SAO of this row reads, including the
-        // first row below (the row above was copied with the previous row,
-        // before its SAO).
-        for (p, snap) in self.snapshot.iter_mut().enumerate() {
-            let (r0, r1) = if p == 0 {
-                (y0, y1 + 1)
-            } else {
-                (y0 >> sh, (y1 >> sh) + 1)
-            };
-            let len = snap.len();
-            let (a, b) = ((r0 * strides[p]).min(len), (r1 * strides[p]).min(len));
-            let plane = match p {
-                0 => &state.y_plane,
-                1 => &state.u_plane,
-                _ => &state.v_plane,
-            };
-            snap[a..b].copy_from_slice(&plane[a..b]);
+        let heights = [row_height, row_height >> sh, row_height >> sh];
+        let planes = [&state.y_plane, &state.u_plane, &state.v_plane];
+        for (i, dst) in self.snapshot.iter_mut().enumerate() {
+            let first = if i == 0 { y0 } else { cy };
+            let pitch = strides[i];
+            let start = first * pitch;
+            if active & (1 << i) == 0 {
+                // Even an unfiltered row may border a diagonal edge below.
+                if !last {
+                    let end = start + heights[i] * pitch;
+                    dst[..pitch].copy_from_slice(&planes[i][end - pitch..end]);
+                }
+                continue;
+            }
+            let end = (start + (heights[i] + usize::from(!last)) * pitch).min(planes[i].len());
+            dst[above * pitch..][..end - start].copy_from_slice(&planes[i][start..end]);
         }
-        let src = [
-            &self.snapshot[0][..],
-            &self.snapshot[1][..],
-            &self.snapshot[2][..],
-        ];
+        if active == 0 {
+            return;
+        }
+        let src = self.snapshot.each_ref().map(Vec::as_slice);
         let sps = &*self.sps;
         let end = (!last).then_some(y1);
         let end_c = (!last).then_some(y1 >> sh);
@@ -247,6 +259,7 @@ impl<P: Pixel> RowFilter<P> {
                     st,
                     sps,
                     src,
+                    [y0 - above, cy - above],
                     [(y, y0), (u, y0 >> sh), (v, y0 >> sh)],
                     r..r + 1,
                 );
@@ -254,7 +267,17 @@ impl<P: Pixel> RowFilter<P> {
         );
         let block_rows = state.tab_no_filter.len() / state.min_pu_width.max(1);
         let b1 = if last { block_rows } else { y1 >> 2 };
-        crate::sao::restore_no_filter(state, src, (y0 >> 2)..b1.min(block_rows));
+        let body = std::array::from_fn(|i| &src[i][above * strides[i]..]);
+        crate::sao::restore_no_filter(state, body, (y0 >> 2)..b1.min(block_rows));
+        if !last {
+            for (i, dst) in self.snapshot.iter_mut().enumerate() {
+                if active & (1 << i) == 0 {
+                    continue;
+                }
+                let start = (above + heights[i] - 1) * strides[i];
+                dst.copy_within(start..start + strides[i], 0);
+            }
+        }
     }
 }
 
@@ -343,6 +366,87 @@ impl DecodedRows {
 #[cfg(test)]
 mod tests {
     use super::DecodedRows;
+
+    #[test]
+    fn streamed_sao_matches_whole_planes_across_skipped_rows_and_pcm() {
+        check_sao_window::<u8>(8);
+        check_sao_window::<u16>(10);
+        check_sao_window::<u16>(12);
+    }
+
+    fn check_sao_window<P: crate::pixel::Pixel + std::fmt::Debug + Eq>(depth: u8) {
+        use super::RowFilter;
+        use crate::cu_tree::PictureState;
+        use crate::dpb::DecodedPicture;
+        use crate::nal::{NalUnitType, parse_annex_b};
+        use crate::sao::{SaoType, apply_sao_picture};
+        use std::sync::Arc;
+        let bytes = std::fs::read(concat!(
+            env!("CARGO_MANIFEST_DIR"),
+            "/testdata/tiny_intra.h265"
+        ))
+        .unwrap();
+        let nals = parse_annex_b(&bytes);
+        let rbsp = |kind| &nals.iter().find(|n| n.nal_unit_type == kind).unwrap().rbsp;
+        let mut sps = crate::sps::parse_sps(rbsp(NalUnitType::Sps)).unwrap();
+        let pps = Arc::new(crate::pps::parse_pps(rbsp(NalUnitType::Pps)).unwrap());
+        sps.pic_width_in_luma_samples = 104;
+        sps.pic_height_in_luma_samples = 136;
+        sps.ctb_log2_size_y = 5;
+        sps.ctb_size_y = 32;
+        sps.bit_depth_luma = depth;
+        sps.bit_depth_chroma = depth;
+        sps.sample_adaptive_offset_enabled_flag = true;
+        for format in 0..=3 {
+            sps.chroma_format_idc = format;
+            for protect in [false, true] {
+                let setup = || {
+                    let mut pic = PictureState::<P>::new(&sps);
+                    for plane in [&mut pic.y_plane, &mut pic.u_plane, &mut pic.v_plane] {
+                        for i in 0..plane.len() {
+                            let x = (i * 13 + (i >> 5) * 41) ^ (i >> 7);
+                            plane[i] = P::from_i32_clamped((x & ((1 << depth) - 1)) as i32, depth);
+                        }
+                    }
+                    for i in 0..pic.sao_params.len() {
+                        let row = i / pic.width_in_ctbs;
+                        let p = &mut pic.sao_params[i];
+                        for c in 0..3 {
+                            p.type_idx[c] = if row == 1 || (row == 3 && c != 1) {
+                                SaoType::NotApplied
+                            } else if i % 4 == 0 {
+                                SaoType::Band
+                            } else {
+                                SaoType::Edge
+                            };
+                            p.offset_val[c] = [0, 7, 3, -3, -7];
+                            p.eo_class[c] = (i % 4) as u8;
+                        }
+                    }
+                    pic.any_no_filter = protect;
+                    if protect {
+                        for i in (0..pic.tab_no_filter.len()).step_by(5) {
+                            pic.tab_no_filter[i] = 1;
+                        }
+                    }
+                    pic
+                };
+                let (mut reference, mut actual) = (setup(), setup());
+                apply_sao_picture(&mut reference, &sps, 1);
+                let empty = || P::wrap_vec(Vec::new());
+                let picture = Arc::new(DecodedPicture::new(empty(), empty(), empty(), 104, 136, 0));
+                let mut filter =
+                    RowFilter::new(&mut actual, picture, Arc::new(sps.clone()), pps.clone());
+                assert_eq!(filter.snapshot[0].len(), 34 * actual.y_stride);
+                for r in 0..filter.h_ctbs {
+                    filter.sao_row(&mut actual, r);
+                }
+                assert_eq!(&actual.y_plane[..], &reference.y_plane[..]);
+                assert_eq!(&actual.u_plane[..], &reference.u_plane[..]);
+                assert_eq!(&actual.v_plane[..], &reference.v_plane[..]);
+            }
+        }
+    }
 
     /// `first_frozen` matches the sequential loop: decode CTBs one by one
     /// from `start`, stopping at the first one in a complete row. Random

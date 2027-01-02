@@ -138,12 +138,19 @@ pub const MLPS_STATE: [u8; 256] = [
 
 /// Load by context alone. The four low bytes hold the LPS ranges in
 /// quartile order. The next two bytes are the MPS and LPS successor states.
+/// The high 16 bits hold the four normalization shifts, one per nibble.
 /// As in the test oracle, the high half mirrors the low half for u8 indexing.
 pub static STATE_ROW: [u64; 256] = {
     let mut rows = [0; 256];
     let mut i = 0;
     while i < 256 {
         let s = i & 127;
+        let mut shifts = 0u16;
+        let mut q = 0;
+        while q < 4 {
+            shifts |= (LPS_RANGE[q * 128 + s].leading_zeros() as u16 + 1) << (q * 4);
+            q += 1;
+        }
         rows[i] = u64::from_le_bytes([
             LPS_RANGE[s],
             LPS_RANGE[128 + s],
@@ -151,8 +158,8 @@ pub static STATE_ROW: [u64; 256] = {
             LPS_RANGE[384 + s],
             MLPS_STATE[128 + s],
             MLPS_STATE[127 - s],
-            0,
-            0,
+            shifts as u8,
+            (shifts >> 8) as u8,
         ]);
         i += 1;
     }

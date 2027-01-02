@@ -114,7 +114,7 @@ impl<'a> CabacReader<'a> {
         *state = (row >> if hit { 40 } else { 32 }) as u8;
         // The smallest MPS subinterval is 128, so one shift suffices.
         let m = u32::from(mps < 256);
-        let l = lps.leading_zeros() - 23;
+        let l = ((row >> 48) as u32 >> (turn >> 1)) & 15;
         self.range = if hit { lps << l } else { mps << m };
         let lo = if hit {
             self.low.wrapping_sub(bound)

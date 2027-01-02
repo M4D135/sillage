@@ -719,7 +719,7 @@ pub fn apply_sao_picture<P: Pixel>(state: &mut PictureState<P>, sps: &Sps, threa
         let src = [&snapshot[0][..], &snapshot[1][..], &snapshot[2][..]];
         let state: &PictureState<P> = state;
         crate::parallel::for_each_band(&mut planes, strides, &starts, |i, band| {
-            sao_ctb_rows(state, sps, src, band, bands[i].clone());
+            sao_ctb_rows(state, sps, src, [0, 0], band, bands[i].clone());
         });
     }
     let [y, u, v] = planes;
@@ -737,15 +737,23 @@ pub fn apply_sao_picture<P: Pixel>(state: &mut PictureState<P>, sps: &Sps, threa
 fn sao_rows(params: &[SaoParams], columns: usize, rows: usize) -> Vec<u8> {
     let mut masks = vec![0; rows + 2];
     for (m, row) in masks[1..=rows].iter_mut().zip(params.chunks(columns)) {
-        for p in row {
-            let [y, u, v] = p.type_idx.map(|t| u8::from(t != SaoType::NotApplied));
-            *m |= y | u << 1 | v << 2;
-            if *m == 7 {
-                break;
-            }
-        }
+        *m = active_planes(row);
     }
     masks
+}
+
+/// Bit 0 is Y, bit 1 Cb, bit 2 Cr. A nonzero offset may affect any pixel
+/// of the plane in this row, including those next to another CTB.
+pub(crate) fn active_planes(row: &[SaoParams]) -> u8 {
+    let mut mask = 0;
+    for p in row {
+        let [y, u, v] = p.type_idx.map(|t| u8::from(t != SaoType::NotApplied));
+        mask |= y | u << 1 | v << 2;
+        if mask == 7 {
+            break;
+        }
+    }
+    mask
 }
 
 #[test]
@@ -762,16 +770,20 @@ fn sao_snapshot_includes_vertical_neighbours_on_each_plane() {
 }
 
 /// SAO of CTB rows `rows`, writing `band` (the three planes from rows
-/// `band[c].1` on) and reading the deblocked samples `src` (whole planes,
-/// at least the rows these CTBs and their neighbours cover).
+/// `band[c].1` on) and reading deblocked samples from either full
+/// planes or a window including the top and bottom neighbour lines.
+/// The two source origins are in luma and chroma lines respectively.
 pub(crate) fn sao_ctb_rows<P: Pixel>(
     state: &PictureState<P>,
     sps: &Sps,
     [y_src, u_src, v_src]: [&[P]; 3],
+    [luma_origin, chroma_origin]: [usize; 2],
     band: crate::parallel::Band<'_, P>,
     rows: std::ops::Range<usize>,
 ) {
     let [(y_band, y_row0), (u_band, c_row0), (v_band, _)] = band;
+    let y_row0 = y_row0 - luma_origin;
+    let c_row0 = c_row0 - chroma_origin;
     let pic_w = state.width as usize;
     let pic_h = state.height as usize;
     let pic_w_c = (state.width >> state.chroma_shift_w) as usize;
@@ -807,6 +819,7 @@ pub(crate) fn sao_ctb_rows<P: Pixel>(
                 let y0 = ry * ctb_size;
                 let w = (x0 + ctb_size).min(pic_w) - x0;
                 let h = (y0 + ctb_size).min(pic_h) - y0;
+                let y0 = y0 - luma_origin;
                 let bit_depth_y = sps.bit_depth_luma;
                 match sao.type_idx[0] {
                     SaoType::Band => sao_band_filter::<P>(
@@ -851,6 +864,7 @@ pub(crate) fn sao_ctb_rows<P: Pixel>(
                 let y0_c = ry * ctb_c_h;
                 let w_c = (x0_c + ctb_c_w).min(pic_w_c) - x0_c;
                 let h_c = (y0_c + ctb_c_h).min(pic_h_c) - y0_c;
+                let y0_c = y0_c - chroma_origin;
                 for c_idx in 1..=2 {
                     if sao.type_idx[c_idx] == SaoType::NotApplied {
                         continue;
@@ -901,7 +915,7 @@ pub(crate) fn sao_ctb_rows<P: Pixel>(
 
 /// Samples of lossless or PCM-protected blocks keep their deblocked values
 /// (spec 8.7.3): copy them back from the SAO input `src`, for the 4x4
-/// block rows `block_rows`.
+/// block rows `block_rows`. The source begins at the first requested block row.
 pub(crate) fn restore_no_filter<P: Pixel>(
     state: &mut PictureState<P>,
     [y_src, u_src, v_src]: [&[P]; 3],
@@ -910,6 +924,7 @@ pub(crate) fn restore_no_filter<P: Pixel>(
     if state.any_no_filter {
         let (csw, csh) = (state.chroma_shift_w as usize, state.chroma_shift_h as usize);
         let (ys, uvs) = (state.y_stride, state.uv_stride);
+        let start = block_rows.start * 4;
         for by in block_rows {
             for bx in 0..state.min_pu_width {
                 if state.tab_no_filter[by * state.min_pu_width + bx] == 0 {
@@ -919,15 +934,17 @@ pub(crate) fn restore_no_filter<P: Pixel>(
                 for r in y..y + 4 {
                     let o = r * ys + x;
                     if o + 4 <= state.y_plane.len() {
-                        state.y_plane[o..o + 4].copy_from_slice(&y_src[o..o + 4]);
+                        let at = o - start * ys;
+                        state.y_plane[o..o + 4].copy_from_slice(&y_src[at..at + 4]);
                     }
                 }
                 let (cx, cy, cw, ch) = (x >> csw, y >> csh, 4 >> csw, 4 >> csh);
                 for r in cy..cy + ch {
                     let o = r * uvs + cx;
                     if o + cw <= state.u_plane.len() {
-                        state.u_plane[o..o + cw].copy_from_slice(&u_src[o..o + cw]);
-                        state.v_plane[o..o + cw].copy_from_slice(&v_src[o..o + cw]);
+                        let at = o - (start >> csh) * uvs;
+                        state.u_plane[o..o + cw].copy_from_slice(&u_src[at..at + cw]);
+                        state.v_plane[o..o + cw].copy_from_slice(&v_src[at..at + cw]);
                     }
                 }
             }

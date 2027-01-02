@@ -188,3 +188,10 @@ unlink codecs/hevc/testdata
 
 - `hevc/src/sps.rs` conserve l’échelle des échantillons et le codage par trames que le VUI annonce, pour l’application qui restitue les images. Il en donne aussi la taille et le réordonnancement, et `hevc/src/pps.rs` indique si des images peuvent rester masquées. Ces lectures décident de l’emploi de la puce vidéo. Le décodage n’en dépend pas.
 - `hevc/src/blocks.rs` contrôle la hauteur d’un bloc avant d’y ajouter les lignes du filtre. Les blocs acceptés restent les mêmes.
+
+### 2 janvier 2027 · Mémoire du décodeur HEVC
+
+- Dans `hevc/src/rowfilter.rs` et `hevc/src/sao.rs`, le décodage parallèle par image conserve pour le filtre SAO une rangée de blocs et ses deux lignes voisines. Un plan sans correction sur une rangée ne fournit que la ligne utile à la suivante. Le décodeur préserve les échantillons des blocs sans perte et PCM. Le test `streamed_sao_matches_whole_planes_across_skipped_rows_and_pcm` compare le résultat au filtrage sur les plans entiers pour les quatre formats de chrominance en 8, 10 et 12 bits.
+- Dans `hevc/src/cabac_tables.rs` et `hevc/src/cabac.rs`, les 16 bits disponibles de chaque entrée contiennent les quatre décalages de renormalisation LPS. Le test `sillage_all_bin_transitions` compare les transitions au calcul de référence. Ces modifications conservent les licences du décodeur.
+
+Sur Apple TV HD A8, deux lectures de 200 images HEVC 3 840 × 2 160 par version, en logiciel et avec sortie RGBA hors écran, donnent un pic résident moyen de **208,3 Mio** contre **240,6 Mio** pour `9687a9b`. La cadence passe de 7,13 à 7,19 images/s. Cet écart de vitesse est trop faible pour conclure sur deux passages. La cible de 25 images/s reste hors de portée de cette version sur cet appareil. Les 200 empreintes RGBA de la vidéo 4K et les 200 du 1080p correspondent aux références logicielles du Mac.
