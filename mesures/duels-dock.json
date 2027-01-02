@@ -174,7 +174,7 @@
           }
         }
       },
-      "complement": "Ces résultats mesurent l’intégration dans Vibe Player avec VLCKit. Le [comparatif direct sur M5](mesures/m5-2027-01-02/README.md) utilise les bibliothèques sans interface graphique.",
+      "complement": "Ces résultats mesurent l’intégration dans Vibe Player avec VLCKit. Le [comparatif direct sur M5](mesures/m5-2027-01-02-hevc/README.md) utilise les bibliothèques sans interface graphique.",
       "diagnostic_0_3_3": "**Diagnostic Mac, décodage logiciel imposé à Vibe Lib seulement** · Un passage par film face à la moyenne des deux passages VLC. Vibe Lib utilise moins de CPU sur le H.264 1080p et davantage sur les trois autres films. Les écarts, dans l’ordre du tableau, sont de −9,9 %, +60,6 %, +40,8 %, +75,2 %. Aucun passage ne perd d’image. Le réglage de VLC reste inchangé.",
       "logiciel": {
         "nom": "Logiciel",
