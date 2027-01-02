@@ -732,7 +732,8 @@ fn decode_levels<const BASIC: bool>(
         let x_cg = scan_x_cg[i] as usize;
         let y_cg = scan_y_cg[i] as usize;
         let implicit_non_zero_coeff = i != 0 && i < num_last_subset;
-        let right = u32::from(x_cg + 1 < width_cg && ((group_mask >> (y_cg * 8 + x_cg + 1)) & 1) != 0);
+        let right =
+            u32::from(x_cg + 1 < width_cg && ((group_mask >> (y_cg * 8 + x_cg + 1)) & 1) != 0);
         let bottom =
             u32::from(y_cg + 1 < height_cg && ((group_mask >> ((y_cg + 1) * 8 + x_cg)) & 1) != 0);
         let prev_sig = right | (bottom << 1);

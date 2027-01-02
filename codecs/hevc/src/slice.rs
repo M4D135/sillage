@@ -1188,9 +1188,11 @@ mod tests {
 #[test]
 fn sillage_neutral_weights_use_all_active_planes_and_both_lists() {
     for d in 0..=7 {
-        let mut wt = PredWeightTable::default();
-        wt.luma_log2_weight_denom = d;
-        wt.chroma_log2_weight_denom = 7 - d;
+        let mut wt = PredWeightTable {
+            luma_log2_weight_denom: d,
+            chroma_log2_weight_denom: 7 - d,
+            ..Default::default()
+        };
         wt.luma_weight_l0[0] = 1 << d;
         wt.chroma_weight_l0[0] = [1 << (7 - d); 2];
         wt.luma_weight_l1[0] = 1 << d;
